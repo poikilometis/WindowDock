@@ -4,7 +4,7 @@ WindowDock uses GitHub Actions for validation and GitHub Releases for desktop di
 
 ## CI
 
-Every push to `main` and every pull request runs the shared core tests on Windows, Linux, and macOS. The Windows job also builds the application, runs native/locale integration tests, packages the portable distribution and committed source, and tests the extracted ZIP. Reports and archives are retained as workflow artifacts for 14 days. The final **Required checks** job fails if any required job fails.
+Every push to `main` and every pull request into it runs **Required checks** on Windows. The workflow builds the app, runs the shared core, native, and localization tests, packages the portable distribution and source, and tests the extracted ZIP. Reports and archives are kept for 14 days.
 
 `ci.yml` is reusable: the tag release calls the same jobs instead of maintaining a second implementation. Actions are pinned to reviewed commit SHAs; Dependabot proposes package/action updates. Workflow tokens default to read-only access. Release build attestation and publication jobs receive only their specific additional permissions.
 
