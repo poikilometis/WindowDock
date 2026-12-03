@@ -69,6 +69,14 @@ scoop install poikilometis/windowdock
 
 [Scoop](https://scoop.sh) adds a Start menu shortcut and the `WindowDock` command, and keeps the `data` folder across updates. Update with `scoop update windowdock`.
 
+### Uninstall the portable ZIP
+
+Run `.\Uninstall-WindowDock.ps1` from the extracted folder in Windows PowerShell 5.1 or PowerShell 7. The script closes that copy of WindowDock, returns docked windows to the desktop, and removes the packaged files. It keeps the adjacent `data` folder so you can use it again.
+
+For a clean reinstall, run `.\Uninstall-WindowDock.ps1 -RemoveData` to erase that saved workspace. Add `-WhatIf` to preview either operation. The script uses the ZIP's file list, so upgrades may leave older files that came from another archive.
+
+To undo project hook setup, use **… → Agent integrations → Remove setup** for each project before uninstalling. A profile selected with `--data-dir` or `WINDOWDOCK_DATA_DIR` is managed separately. For Scoop installations, use `scoop uninstall windowdock`.
+
 ### Requirements
 
 - Windows x64 with a graphical desktop. The current build is exercised on Windows 11; compatibility with individual third-party apps varies.
@@ -220,7 +228,7 @@ The current stack is **.NET 10 LTS, C# 14, and Avalonia 12.1.6**. This codebase 
 
 Some elevated, protected, fullscreen, and GPU-rendered apps work best in their original windows. Choose **Link without docking** when adding one, or switch an existing panel to that mode. Normal window ownership lets the original app handle its menus, IME, popups and input. Windows permissions still govern access.
 
-Group restoration reconnects running windows. For reboot recovery, enable **Reopen this project at startup** in each project you want WindowDock to restart. Use **Restore terminal workspace** to enable Windows Terminal's tab and pane layout persistence. **Save terminal history** preserves the available scrollback as a local text snapshot, which opens in WindowDock from the panel or **Saved groups**. Automatic snapshots can be enabled per panel.
+Group restoration reconnects running windows and returns them to their saved slots. To reopen a custom terminal or other application after a reboot, assign its original Windows shortcut from the panel menu or **Workspaces → Pending windows**. Projects can also reopen their configured commands and resume agent conversations. Use **Restore terminal workspace** to enable Windows Terminal's tab and pane layout persistence. **Save terminal history** preserves the available scrollback as a local text snapshot, which opens in WindowDock from the panel or **Pending windows**. Automatic snapshots can be enabled per panel.
 
 Normal shutdown restores native window state. A local recovery journal and guardian process attempt restoration after an unexpected exit. Keep the application folder and `data` available during recovery.
 

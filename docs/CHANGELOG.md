@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3 — Reopen your work and check agents from the toolbar
+
+- **Reopen the right terminal or app.** Assign the original Windows shortcut to a saved window to reopen it through the same launcher after a restart. This is useful for terminals started through a custom or sandboxed shortcut. Pick an open window manually when several candidates look alike.
+- **See which agent needs you from the toolbar.** The bell opens an activity card below the header. Choose a session to jump to its panel, or filter the list to agents that need attention.
+- **Remove a portable copy or start fresh.** The Windows ZIP includes an uninstaller. You can keep your workspace profile for a later reinstall or remove it to start with an empty workspace.
+
 ## 0.2.2 — Make the workspace yours and stay up to date
 
 - **Style windows and tabs.** Set a solid color, a static gradient, or a flowing gradient for window cards, the toolbar, and tabs. Adjust the toolbar and compatible docked windows' opacity, pick a window title color, or customize individual panels and tabs. The Light Beams theme adds an animated workspace background.

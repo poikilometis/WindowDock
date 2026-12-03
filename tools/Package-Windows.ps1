@@ -20,6 +20,16 @@ if ($destination -eq $source -or $destination.StartsWith($source + [IO.Path]::Di
 New-Item -ItemType Directory -Path $destination -Force | Out-Null
 $archive = Join-Path $destination "WindowDock-$version-win-x64.zip"
 if (Test-Path -LiteralPath $archive) { throw "Archive already exists: $archive. Choose a fresh output directory." }
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Uninstall-WindowDock.ps1') -Destination $source -Force
+$uninstallManifest = Join-Path $source 'WindowDock.uninstall.json'
+$packageFiles = @(Get-ChildItem -LiteralPath $source -Recurse -File -Force |
+    Where-Object FullName -NE $uninstallManifest |
+    ForEach-Object { [IO.Path]::GetRelativePath($source, $_.FullName).Replace('\', '/') } |
+    Sort-Object)
+if ($packageFiles -match '^(\.git/|\.windowdock-update)') { throw 'Package from a fresh build directory.' }
+$executableSha256 = (Get-FileHash -LiteralPath (Join-Path $source 'WindowDock.exe')).Hash.ToLowerInvariant()
+@{ product = 'WindowDock'; format = 1; files = $packageFiles; executableSha256 = $executableSha256 } |
+    ConvertTo-Json | Set-Content -LiteralPath $uninstallManifest -Encoding utf8
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 # ZipFile includes hidden .runtime files, unlike Compress-Archive on Windows.
 [IO.Compression.ZipFile]::CreateFromDirectory($source, $archive, [IO.Compression.CompressionLevel]::Optimal, $false)
