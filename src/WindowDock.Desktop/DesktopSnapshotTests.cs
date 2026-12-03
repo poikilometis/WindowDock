@@ -54,7 +54,9 @@ internal static class DesktopSnapshotTests
         {
             await Task.Delay(80);
             import.GetVisualDescendants().OfType<ComboBox>().Single().SelectedIndex = 1;
-            import.GetVisualDescendants().OfType<TextBox>().Single().Text = @"D:\workspace\*";
+            var directoryLabel = L10n.Get("Snapshots.Binding.Directory") + " · " + rule.Name;
+            import.GetVisualDescendants().OfType<TextBox>()
+                .Single(input => AutomationProperties.GetName(input) == directoryLabel).Text = @"D:\workspace\*";
             await Task.Delay(60);
             DesktopSelfTest.Snapshot(import, "avalonia-workspace-template-import.png");
             Click(import, "Snapshots.Import");
