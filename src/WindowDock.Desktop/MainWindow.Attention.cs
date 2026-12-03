@@ -17,7 +17,8 @@ internal sealed partial class MainWindow
         ActiveMenu?.Close();
         RestoreHost();
         var card = new AgentActivityCard(Session, waitingAgentsOnly, () => CloseAgentActivity(focusBell: true),
-            activity => _ = UserActionAsync(() => OpenAgentActivityAsync(activity)));
+            activity => _ = UserActionAsync(() => OpenAgentActivityAsync(activity)),
+            entry => _ = UserActionAsync(() => OpenInboxEntryAsync(entry)));
         var popup = new Popup
         {
             Child = card, PlacementTarget = toolbar, Placement = PlacementMode.BottomEdgeAlignedRight,
@@ -53,6 +54,27 @@ internal sealed partial class MainWindow
     {
         agentActivityPopup?.Close();
         if (focusBell) attention.Focus();
+    }
+
+    private async Task OpenInboxEntryAsync(AgentInboxEntry entry)
+    {
+        var target = Session.InboxPanel(entry);
+        if (target is null && Session.HookSessions.ContainsKey(entry.Key))
+        {
+            var picker = new PanelPicker(Session);
+            if (!await ShowEditorAsync(picker) || picker.Selected is not { } panel) return;
+            Session.BindHook(entry.Key, panel);
+            target = panel;
+        }
+        if (target is null || !Session.Panels.Contains(target) || !Session.Backend.IsAlive(target.Record))
+        {
+            agentActivityCard?.ShowUnavailable();
+            return;
+        }
+        CloseAgentActivity();
+        Session.MarkInboxRead(entry.Id);
+        lastAgentKey = entry.Key;
+        await ActivateAgentAsync(target, entry.Key, fromNotification: true);
     }
 
     private async Task OpenAgentActivityAsync(AgentActivity selected)

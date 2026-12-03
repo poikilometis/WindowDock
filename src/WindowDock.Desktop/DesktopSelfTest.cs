@@ -53,6 +53,7 @@ internal static class DesktopSelfTest
                 var task = main.ShowEditorAsync(dialog); await Task.Delay(100); Snapshot(dialog, "avalonia-" + name + ".png"); dialog.Close(false); await task;
             }
             Pass("Appearance, rules, projects, integrations and pending-group dialogs open and render through Avalonia.");
+            await DesktopSnapshotTests.RunAsync(main);
             await DesktopLocalizationTests.RunAsync(main);
             var full = main.Width; main.Width = 680; main.Height = 520; await Task.Delay(180); Snapshot(main, "avalonia-narrow.png");
             Check(main.TestToolbarHeight == 30, "Narrow window adds another toolbar row."); main.Width = full; await Task.Delay(80);
@@ -183,6 +184,7 @@ internal static class DesktopSelfTest
         await DesktopInteractionTests.RunAsync(main);
         await DesktopWorkflowTests.RunAsync(main);
         await DesktopRecoveryTests.RunAsync(main);
+        await DesktopExternalLayoutTests.RunAsync(main);
     }
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static long Message(nint window, uint message, long wParam = 0, long lParam = 0)

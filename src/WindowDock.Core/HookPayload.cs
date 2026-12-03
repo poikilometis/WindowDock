@@ -11,6 +11,7 @@ namespace WindowDock {
         [DataMember] public string AgentId,Status,Message;
         [DataMember] public string Provider,SessionKey,Directory;
         [DataMember(EmitDefaultValue = false)] public string ConversationId;
+        [DataMember(EmitDefaultValue = false)] public string TestId,TestStep;
         [DataMember] public long ConsoleHandle,EventUtcTicks;
         [DataMember] public System.Collections.Generic.List<HookProcess> ProcessChain;
     }
@@ -49,6 +50,14 @@ internal static class HookPayload {
             string session=root.String("session_id")??root.String("thread_id");
             if(String.IsNullOrWhiteSpace(session)||session.Length>512) return null;
             string directory=root.String("cwd")??""; if(directory.Length>2048) directory=directory.Substring(0,2048);
+            string testId=root.String("windowdock_test_id");
+            if(testId!=null)
+            {
+                if(ev!=HookVerification.EventName||!Guid.TryParseExact(testId,"N",out Guid correlation)||
+                    correlation==Guid.Empty||session!=HookVerification.SessionPrefix+testId) return null;
+                return new AgentSignal { AgentId=agentId,Provider=provider.Id,Directory=directory,TestId=testId,TestStep="callback",
+                    ConsoleHandle=console,ProcessChain=parents,EventUtcTicks=eventTicks,Status="probe" };
+            }
             return new AgentSignal { AgentId=agentId,Provider=provider.Id,SessionKey=SessionKey(provider.Id,session),Directory=directory,
                 ConversationId=AgentResume.ParseId(session),
                 ConsoleHandle=console,ProcessChain=parents,EventUtcTicks=eventTicks,Status=status,

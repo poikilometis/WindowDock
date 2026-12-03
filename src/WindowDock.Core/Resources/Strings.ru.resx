@@ -1638,4 +1638,355 @@
   <data name="Workflow.NoWaitingAgents" xml:space="preserve">
     <value>Нет сессий, требующих внимания.</value>
   </data>
+  <data name="Git.AllWorktrees" xml:space="preserve"><value>Все worktree</value></data>
+  <data name="Git.FilterWorktree" xml:space="preserve"><value>Фильтр по Git worktree</value></data>
+  <data name="Git.ChooseWorktree" xml:space="preserve"><value>Выбрать Git worktree</value></data>
+  <data name="Git.ListWorktrees" xml:space="preserve"><value>Показать worktree</value></data>
+  <data name="Git.Loading" xml:space="preserve"><value>Загрузка worktree…</value></data>
+  <data name="Git.NoWorktrees" xml:space="preserve"><value>В этой папке не найдены Git worktree.</value></data>
+  <data name="Git.SelectWorktree" xml:space="preserve"><value>Выберите worktree.</value></data>
+  <data name="Git.ShortcutOwnSettings" xml:space="preserve"><value>Укажите аргументы и переменные среды в ярлыке Windows или в запускаемой им программе.</value></data>
+  <data name="ExternalLayout.Arrange" xml:space="preserve"><value>Разместить связанные окна на мониторе</value></data>
+  <data name="ExternalLayout.Summary" xml:space="preserve"><value>Размещено связанных окон: {0} из {1}.</value></data>
+  <data name="ExternalLayout.Placed" xml:space="preserve"><value>Размещено</value></data>
+  <data name="ExternalLayout.Gone" xml:space="preserve"><value>Окно закрыто или отвязано</value></data>
+  <data name="ExternalLayout.Unresponsive" xml:space="preserve"><value>Приложение не отвечает</value></data>
+  <data name="ExternalLayout.OtherDesktop" xml:space="preserve"><value>Окно на другом виртуальном рабочем столе</value></data>
+  <data name="ExternalLayout.FullScreen" xml:space="preserve"><value>Окно в полноэкранном режиме</value></data>
+  <data name="ExternalLayout.WindowsRefused" xml:space="preserve"><value>Windows не разрешила переместить окно</value></data>
+  <data name="ExternalLayout.OutsideTile" xml:space="preserve"><value>Окно не поместилось в отведённую область</value></data>
+  <data name="AgentInbox.Inbox" xml:space="preserve">
+    <value>Входящие</value>
+  </data>
+  <data name="AgentInbox.History" xml:space="preserve">
+    <value>История</value>
+  </data>
+  <data name="AgentInbox.Live" xml:space="preserve">
+    <value>Сейчас</value>
+  </data>
+  <data name="AgentInbox.NoUnread" xml:space="preserve">
+    <value>Нет непрочитанных событий агентов.</value>
+  </data>
+  <data name="AgentInbox.OtherSessions" xml:space="preserve">
+    <value>Другие сеансы</value>
+  </data>
+  <data name="AgentInbox.RequestedInput" xml:space="preserve">
+    <value>Запросил ввод</value>
+  </data>
+  <data name="AgentInbox.Elapsed" xml:space="preserve">
+    <value>{0} назад</value>
+  </data>
+  <data name="AgentInbox.MarkRead" xml:space="preserve">
+    <value>Отметить прочитанным</value>
+  </data>
+  <data name="AgentInbox.MarkUnread" xml:space="preserve">
+    <value>Отметить непрочитанным</value>
+  </data>
+  <data name="AgentInbox.Snooze" xml:space="preserve">
+    <value>Отложить на 15 минут</value>
+  </data>
+  <data name="AgentInbox.Resume" xml:space="preserve">
+    <value>Вернуть во входящие</value>
+  </data>
+  <data name="AgentInbox.SnoozedUntil" xml:space="preserve">
+    <value>Отложено до {0}</value>
+  </data>
+  <data name="AgentInbox.UnreadCount" xml:space="preserve">
+    <value>Входящие агентов · Непрочитанных {0}</value>
+  </data>
+  <data name="Snapshots.Menu" xml:space="preserve">
+    <value>Снимки и шаблоны</value>
+  </data>
+  <data name="Snapshots.Save" xml:space="preserve">
+    <value>Сохранить именованный снимок…</value>
+  </data>
+  <data name="Snapshots.Saved" xml:space="preserve">
+    <value>Снимок «{0}» сохранён.</value>
+  </data>
+  <data name="Snapshots.Open" xml:space="preserve">
+    <value>Снимки рабочих пространств…</value>
+  </data>
+  <data name="Snapshots.Empty" xml:space="preserve">
+    <value>Сохраните снимок, чтобы позже сравнить или восстановить рабочее пространство.</value>
+  </data>
+  <data name="Snapshots.Preview" xml:space="preserve">
+    <value>Сравнить раскладки</value>
+  </data>
+  <data name="Snapshots.Restore" xml:space="preserve">
+    <value>Восстановить снимок</value>
+  </data>
+  <data name="Snapshots.RestoreScope" xml:space="preserve">
+    <value>Что восстановить</value>
+  </data>
+  <data name="Snapshots.AllTabs" xml:space="preserve">
+    <value>Все вкладки и правила</value>
+  </data>
+  <data name="Snapshots.Current" xml:space="preserve">
+    <value>Текущая раскладка</value>
+  </data>
+  <data name="Snapshots.Snapshot" xml:space="preserve">
+    <value>Сохранённая раскладка</value>
+  </data>
+  <data name="Snapshots.NoWindows" xml:space="preserve">
+    <value>Нет окон</value>
+  </data>
+  <data name="Snapshots.RestoreHelp" xml:space="preserve">
+    <value>Доступные окна подключатся. Лишние вернутся на рабочий стол, отсутствующие появятся в списке ожидающих.</value>
+  </data>
+  <data name="Snapshots.Restored" xml:space="preserve">
+    <value>Снимок «{0}» восстановлен.</value>
+  </data>
+  <data name="Snapshots.RestoredWithUnreleased" xml:space="preserve">
+    <value>Снимок «{0}» восстановлен. Окна, которые не удалось вернуть на рабочий стол, находятся в отдельной вкладке.</value>
+  </data>
+  <data name="Snapshots.UnreleasedTab" xml:space="preserve">
+    <value>Окна из прежней раскладки</value>
+  </data>
+  <data name="Snapshots.TabWindowCounts" xml:space="preserve">
+    <value>Вкладок {0} · Окон {1}</value>
+  </data>
+  <data name="Snapshots.Change.Added" xml:space="preserve">
+    <value>Добавлена</value>
+  </data>
+  <data name="Snapshots.Change.Removed" xml:space="preserve">
+    <value>Удалена</value>
+  </data>
+  <data name="Snapshots.Change.Modified" xml:space="preserve">
+    <value>Изменена</value>
+  </data>
+  <data name="Snapshots.Change.Same" xml:space="preserve">
+    <value>Без изменений</value>
+  </data>
+  <data name="Snapshots.InvalidSnapshot" xml:space="preserve">
+    <value>Этот снимок рабочего пространства повреждён.</value>
+  </data>
+  <data name="Snapshots.TemplateFile" xml:space="preserve">
+    <value>Шаблон WindowDock</value>
+  </data>
+  <data name="Snapshots.ExportTemplate" xml:space="preserve">
+    <value>Экспортировать шаблон…</value>
+  </data>
+  <data name="Snapshots.ImportTemplate" xml:space="preserve">
+    <value>Импортировать шаблон…</value>
+  </data>
+  <data name="Snapshots.Exported" xml:space="preserve">
+    <value>Шаблон рабочего пространства экспортирован.</value>
+  </data>
+  <data name="Snapshots.LocalFileRequired" xml:space="preserve">
+    <value>Выберите локальный файл.</value>
+  </data>
+  <data name="Snapshots.Import" xml:space="preserve">
+    <value>Добавить вкладки</value>
+  </data>
+  <data name="Snapshots.ImportHelp" xml:space="preserve">
+    <value>Вкладки и правила добавятся в текущее рабочее пространство. Проверьте их перед импортом.</value>
+  </data>
+  <data name="Snapshots.MappingHelp" xml:space="preserve">
+    <value>Укажите пути и мониторы для элементов ниже. Правила с неуказанными путями будут пропущены.</value>
+  </data>
+  <data name="Snapshots.EnableRules" xml:space="preserve">
+    <value>Включить импортированные правила захвата</value>
+  </data>
+  <data name="Snapshots.MainWindow" xml:space="preserve">
+    <value>Оставить в главном окне</value>
+  </data>
+  <data name="Snapshots.Binding.Directory" xml:space="preserve">
+    <value>Папка проекта</value>
+  </data>
+  <data name="Snapshots.Binding.Executable" xml:space="preserve">
+    <value>Исполняемый файл</value>
+  </data>
+  <data name="Snapshots.Binding.Image" xml:space="preserve">
+    <value>Фоновое изображение</value>
+  </data>
+  <data name="Snapshots.Binding.Display" xml:space="preserve">
+    <value>Монитор</value>
+  </data>
+  <data name="Snapshots.Exclusion" xml:space="preserve">
+    <value>Исключение</value>
+  </data>
+  <data name="Snapshots.CaptureRule" xml:space="preserve">
+    <value>Правило захвата</value>
+  </data>
+  <data name="Snapshots.InvalidTemplate" xml:space="preserve">
+    <value>Файл не является поддерживаемым шаблоном WindowDock.</value>
+  </data>
+  <data name="Snapshots.Imported" xml:space="preserve">
+    <value>Добавлено вкладок {0}, правил {1}. Пропущено правил {2}.</value>
+  </data>
+  <data name="ExternalLayout.DisplayUnavailable" xml:space="preserve"><value>Выбранный монитор больше недоступен.</value></data>
+  <data name="RecoveryReport.Title" xml:space="preserve">
+    <value>Восстановление окон</value>
+  </data>
+  <data name="RecoveryReport.Empty" xml:space="preserve">
+    <value>Нет ожидающих окон и результатов восстановления.</value>
+  </data>
+  <data name="RecoveryReport.RestoreAll" xml:space="preserve">
+    <value>Восстановить все</value>
+  </data>
+  <data name="RecoveryReport.Retry" xml:space="preserve">
+    <value>Повторить для окна</value>
+  </data>
+  <data name="RecoveryReport.EditShortcut" xml:space="preserve">
+    <value>Проверить ярлык…</value>
+  </data>
+  <data name="RecoveryReport.Unchecked" xml:space="preserve">
+    <value>Ещё не проверено</value>
+  </data>
+  <data name="RecoveryReport.Unavailable" xml:space="preserve">
+    <value>Управление окнами недоступно</value>
+  </data>
+  <data name="RecoveryReport.TabFull" xml:space="preserve">
+    <value>Во вкладке нет свободного места</value>
+  </data>
+  <data name="RecoveryReport.NoMatch" xml:space="preserve">
+    <value>Подходящего открытого окна нет</value>
+  </data>
+  <data name="RecoveryReport.Ambiguous" xml:space="preserve">
+    <value>Нужно подтвердить подходящее окно</value>
+  </data>
+  <data name="RecoveryReport.SeveralMatches" xml:space="preserve">
+    <value>Подходящих окон: {0}. Выберите нужное.</value>
+  </data>
+  <data name="RecoveryReport.AttachFailed" xml:space="preserve">
+    <value>Окно найдено, но подключить его не удалось</value>
+  </data>
+  <data name="RecoveryReport.ShortcutUnavailable" xml:space="preserve">
+    <value>Файл ярлыка отсутствует или недоступен</value>
+  </data>
+  <data name="RecoveryReport.ShortcutManual" xml:space="preserve">
+    <value>Автозапуск этого ярлыка отключён</value>
+  </data>
+  <data name="RecoveryReport.ShortcutStarting" xml:space="preserve">
+    <value>Запускается ярлык. Ожидаем окно…</value>
+  </data>
+  <data name="RecoveryReport.ShortcutTimedOut" xml:space="preserve">
+    <value>Ярлык запустился, ожидаемое окно не появилось</value>
+  </data>
+  <data name="RecoveryReport.ShortcutFailed" xml:space="preserve">
+    <value>Не удалось запустить ярлык</value>
+  </data>
+  <data name="RecoveryReport.ShortcutBusy" xml:space="preserve">
+    <value>Сначала проверьте предыдущий запуск ярлыка</value>
+  </data>
+  <data name="RecoveryReport.ProjectManual" xml:space="preserve">
+    <value>Автозапуск этого проекта отключён</value>
+  </data>
+  <data name="RecoveryReport.ProjectStarting" xml:space="preserve">
+    <value>Команда проекта запущена. Ожидаем окно…</value>
+  </data>
+  <data name="RecoveryReport.ProjectTimedOut" xml:space="preserve">
+    <value>Команда проекта запустилась, ожидаемое окно не появилось</value>
+  </data>
+  <data name="RecoveryReport.ProjectFailed" xml:space="preserve">
+    <value>Не удалось восстановить окно проекта</value>
+  </data>
+  <data name="RecoveryReport.TerminalStarting" xml:space="preserve">
+    <value>Ожидаем Windows Terminal…</value>
+  </data>
+  <data name="RecoveryReport.TerminalTimedOut" xml:space="preserve">
+    <value>Windows Terminal запущен, подходящее окно не найдено</value>
+  </data>
+  <data name="RecoveryReport.TerminalFailed" xml:space="preserve">
+    <value>Не удалось запустить Windows Terminal</value>
+  </data>
+  <data name="RecoveryReport.LiveAttached" xml:space="preserve">
+    <value>Подключено уже открытое окно</value>
+  </data>
+  <data name="RecoveryReport.ShortcutAttached" xml:space="preserve">
+    <value>Восстановлено через сохранённый ярлык</value>
+  </data>
+  <data name="RecoveryReport.ProjectAttached" xml:space="preserve">
+    <value>Восстановлено командой проекта</value>
+  </data>
+  <data name="RecoveryReport.ManualAttached" xml:space="preserve">
+    <value>Восстановлено из выбранного окна</value>
+  </data>
+  <data name="HookTest.Title" xml:space="preserve">
+    <value>Проверить интеграцию</value>
+  </data>
+  <data name="HookTest.DetectWindow" xml:space="preserve">
+    <value>Определить по событию</value>
+  </data>
+  <data name="HookTest.NoConfiguredHook" xml:space="preserve">
+    <value>Сначала настройте {0} для этого проекта. Хук должен указывать на эту копию WindowDock.</value>
+  </data>
+  <data name="HookTest.TerminalHelp" xml:space="preserve">
+    <value>Выполните скопированную команду в PowerShell в нужном терминале, чтобы проверить установленный хук. Или выберите ожидание события и отправьте агенту сообщение, чтобы проверить, что он сам вызывает хук.</value>
+  </data>
+  <data name="HookTest.CopyCommand" xml:space="preserve">
+    <value>Скопировать команду и закрыть</value>
+  </data>
+  <data name="HookTest.ObserveAgent" xml:space="preserve">
+    <value>Ждать событие агента</value>
+  </data>
+  <data name="HookTest.ClipboardUnavailable" xml:space="preserve">
+    <value>Не удалось открыть буфер обмена.</value>
+  </data>
+  <data name="HookTest.Status" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="HookTest.Received" xml:space="preserve">
+    <value>WindowDock получил событие хука.</value>
+  </data>
+  <data name="HookTest.ReceivedWithPanel" xml:space="preserve">
+    <value>Событие хука получено. Найдено окно «{0}».</value>
+  </data>
+  <data name="HookTest.WaitingForCommand" xml:space="preserve">
+    <value>Выполните скопированную команду в нужном терминале.</value>
+  </data>
+  <data name="HookTest.WaitingForAgent" xml:space="preserve">
+    <value>Отправьте сообщение агенту в нужном терминале.</value>
+  </data>
+  <data name="HookTest.CommandStarted" xml:space="preserve">
+    <value>Команда дошла до WindowDock. Ожидаем хук…</value>
+  </data>
+  <data name="HookTest.CallbackMissing" xml:space="preserve">
+    <value>Терминал связался с WindowDock, но хук не доставил событие.</value>
+  </data>
+  <data name="HookTest.NoEvent" xml:space="preserve">
+    <value>За две минуты тестовое событие не пришло.</value>
+  </data>
+  <data name="HookTest.ExecutionFailed" xml:space="preserve">
+    <value>Не удалось запустить установленный хук из этого терминала.</value>
+  </data>
+  <data name="HookTest.NoPanel" xml:space="preserve">
+    <value>Не удалось найти подключённую панель. Привяжите агента в «Сеансах» или добавьте его окно.</value>
+  </data>
+  <data name="HookTest.WrongPanel" xml:space="preserve">
+    <value>Событие пришло от другого окна. Проверьте выбранный терминал и повторите тест.</value>
+  </data>
+  <data name="HookTest.NotificationsOff" xml:space="preserve">
+    <value>Окно найдено. Включите уведомления агентов, чтобы проверить переход по клику.</value>
+  </data>
+  <data name="HookTest.NotificationRejected" xml:space="preserve">
+    <value>Окно найдено, но Windows не приняла уведомление.</value>
+  </data>
+  <data name="HookTest.NotificationSent" xml:space="preserve">
+    <value>Windows приняла тестовое уведомление. Нажмите на него, чтобы проверить переход.</value>
+  </data>
+  <data name="HookTest.Notification" xml:space="preserve">
+    <value>Проверка интеграции для окна «{0}»</value>
+  </data>
+  <data name="HookTest.ClickDeferred" xml:space="preserve">
+    <value>Уведомление нажато. Закройте настройки, чтобы проверить переход.</value>
+  </data>
+  <data name="HookTest.TargetUnavailable" xml:space="preserve">
+    <value>Тестовое окно больше недоступно на этом рабочем столе.</value>
+  </data>
+  <data name="HookTest.TargetOpened" xml:space="preserve">
+    <value>Клик по уведомлению открыл найденное окно.</value>
+  </data>
+  <data name="HookTest.TerminalTargetUnavailable" xml:space="preserve">
+    <value>Окно открыто. Проверьте привязку к вкладке или панели терминала.</value>
+  </data>
+  <data name="HookTest.CannotConnect" xml:space="preserve">
+    <value>Не удалось связаться с WindowDock. Начните новый тест и выполните скопированную команду из нужного терминала.</value>
+  </data>
+  <data name="HookTest.ReadResult" xml:space="preserve">
+    <value>Результат доступен в WindowDock в разделе «Интеграции агентов → Проверить интеграцию».</value>
+  </data>
+  <data name="Snapshots.UndoPending" xml:space="preserve">
+    <value>Действие «{0}» отменено. Окон ожидают подключения {1}.</value>
+  </data>
 </root>

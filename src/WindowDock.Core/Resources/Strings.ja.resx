@@ -1638,4 +1638,355 @@
   <data name="Workflow.NoWaitingAgents" xml:space="preserve">
     <value>対応が必要なセッションはありません。</value>
   </data>
+  <data name="Git.AllWorktrees" xml:space="preserve"><value>すべての worktree</value></data>
+  <data name="Git.FilterWorktree" xml:space="preserve"><value>Git worktree で絞り込む</value></data>
+  <data name="Git.ChooseWorktree" xml:space="preserve"><value>Git worktree を選択</value></data>
+  <data name="Git.ListWorktrees" xml:space="preserve"><value>worktree の一覧を表示</value></data>
+  <data name="Git.Loading" xml:space="preserve"><value>worktree を読み込み中…</value></data>
+  <data name="Git.NoWorktrees" xml:space="preserve"><value>このフォルダーに Git worktree が見つかりません。</value></data>
+  <data name="Git.SelectWorktree" xml:space="preserve"><value>worktree を選択してください。</value></data>
+  <data name="Git.ShortcutOwnSettings" xml:space="preserve"><value>引数と環境変数は Windows ショートカットまたはリンク先で設定してください。</value></data>
+  <data name="ExternalLayout.Arrange" xml:space="preserve"><value>リンクしたウィンドウをディスプレイに配置</value></data>
+  <data name="ExternalLayout.Summary" xml:space="preserve"><value>リンクしたウィンドウ {1} 件中 {0} 件を配置しました。</value></data>
+  <data name="ExternalLayout.Placed" xml:space="preserve"><value>配置済み</value></data>
+  <data name="ExternalLayout.Gone" xml:space="preserve"><value>ウィンドウが閉じられたか、リンクが解除されました</value></data>
+  <data name="ExternalLayout.Unresponsive" xml:space="preserve"><value>アプリケーションが応答していません</value></data>
+  <data name="ExternalLayout.OtherDesktop" xml:space="preserve"><value>ウィンドウは別の仮想デスクトップにあります</value></data>
+  <data name="ExternalLayout.FullScreen" xml:space="preserve"><value>ウィンドウは全画面表示中です</value></data>
+  <data name="ExternalLayout.WindowsRefused" xml:space="preserve"><value>Windows がウィンドウの移動を拒否しました</value></data>
+  <data name="ExternalLayout.OutsideTile" xml:space="preserve"><value>ウィンドウが割り当て領域に収まりませんでした</value></data>
+  <data name="AgentInbox.Inbox" xml:space="preserve">
+    <value>受信トレイ</value>
+  </data>
+  <data name="AgentInbox.History" xml:space="preserve">
+    <value>履歴</value>
+  </data>
+  <data name="AgentInbox.Live" xml:space="preserve">
+    <value>現在</value>
+  </data>
+  <data name="AgentInbox.NoUnread" xml:space="preserve">
+    <value>未読のエージェントイベントはありません。</value>
+  </data>
+  <data name="AgentInbox.OtherSessions" xml:space="preserve">
+    <value>その他のセッション</value>
+  </data>
+  <data name="AgentInbox.RequestedInput" xml:space="preserve">
+    <value>入力を要求</value>
+  </data>
+  <data name="AgentInbox.Elapsed" xml:space="preserve">
+    <value>{0}前</value>
+  </data>
+  <data name="AgentInbox.MarkRead" xml:space="preserve">
+    <value>既読にする</value>
+  </data>
+  <data name="AgentInbox.MarkUnread" xml:space="preserve">
+    <value>未読にする</value>
+  </data>
+  <data name="AgentInbox.Snooze" xml:space="preserve">
+    <value>15分スヌーズ</value>
+  </data>
+  <data name="AgentInbox.Resume" xml:space="preserve">
+    <value>スヌーズを解除</value>
+  </data>
+  <data name="AgentInbox.SnoozedUntil" xml:space="preserve">
+    <value>{0}までスヌーズ中</value>
+  </data>
+  <data name="AgentInbox.UnreadCount" xml:space="preserve">
+    <value>エージェント受信トレイ · 未読 {0}件</value>
+  </data>
+  <data name="Snapshots.Menu" xml:space="preserve">
+    <value>スナップショットとテンプレート</value>
+  </data>
+  <data name="Snapshots.Save" xml:space="preserve">
+    <value>名前を付けてスナップショットを保存…</value>
+  </data>
+  <data name="Snapshots.Saved" xml:space="preserve">
+    <value>スナップショット「{0}」を保存しました。</value>
+  </data>
+  <data name="Snapshots.Open" xml:space="preserve">
+    <value>ワークスペースのスナップショット…</value>
+  </data>
+  <data name="Snapshots.Empty" xml:space="preserve">
+    <value>現在のワークスペースを後で比較・復元できるように保存します。</value>
+  </data>
+  <data name="Snapshots.Preview" xml:space="preserve">
+    <value>変更を確認</value>
+  </data>
+  <data name="Snapshots.Restore" xml:space="preserve">
+    <value>スナップショットを復元</value>
+  </data>
+  <data name="Snapshots.RestoreScope" xml:space="preserve">
+    <value>復元する範囲</value>
+  </data>
+  <data name="Snapshots.AllTabs" xml:space="preserve">
+    <value>すべてのタブとルール</value>
+  </data>
+  <data name="Snapshots.Current" xml:space="preserve">
+    <value>現在のレイアウト</value>
+  </data>
+  <data name="Snapshots.Snapshot" xml:space="preserve">
+    <value>保存したレイアウト</value>
+  </data>
+  <data name="Snapshots.NoWindows" xml:space="preserve">
+    <value>ウィンドウなし</value>
+  </data>
+  <data name="Snapshots.RestoreHelp" xml:space="preserve">
+    <value>利用できるウィンドウは再接続されます。余分なウィンドウはデスクトップに戻り、見つからないものは保留になります。</value>
+  </data>
+  <data name="Snapshots.Restored" xml:space="preserve">
+    <value>スナップショット「{0}」を復元しました。</value>
+  </data>
+  <data name="Snapshots.RestoredWithUnreleased" xml:space="preserve">
+    <value>スナップショット「{0}」を復元しました。デスクトップに戻せなかったウィンドウは別のタブにあります。</value>
+  </data>
+  <data name="Snapshots.UnreleasedTab" xml:space="preserve">
+    <value>以前のレイアウトのウィンドウ</value>
+  </data>
+  <data name="Snapshots.TabWindowCounts" xml:space="preserve">
+    <value>タブ {0} · ウィンドウ {1}</value>
+  </data>
+  <data name="Snapshots.Change.Added" xml:space="preserve">
+    <value>追加</value>
+  </data>
+  <data name="Snapshots.Change.Removed" xml:space="preserve">
+    <value>削除</value>
+  </data>
+  <data name="Snapshots.Change.Modified" xml:space="preserve">
+    <value>変更</value>
+  </data>
+  <data name="Snapshots.Change.Same" xml:space="preserve">
+    <value>変更なし</value>
+  </data>
+  <data name="Snapshots.InvalidSnapshot" xml:space="preserve">
+    <value>このワークスペースのスナップショットは無効です。</value>
+  </data>
+  <data name="Snapshots.TemplateFile" xml:space="preserve">
+    <value>WindowDock テンプレート</value>
+  </data>
+  <data name="Snapshots.ExportTemplate" xml:space="preserve">
+    <value>テンプレートをエクスポート…</value>
+  </data>
+  <data name="Snapshots.ImportTemplate" xml:space="preserve">
+    <value>テンプレートをインポート…</value>
+  </data>
+  <data name="Snapshots.Exported" xml:space="preserve">
+    <value>ワークスペースのテンプレートをエクスポートしました。</value>
+  </data>
+  <data name="Snapshots.LocalFileRequired" xml:space="preserve">
+    <value>ローカルファイルを選択してください。</value>
+  </data>
+  <data name="Snapshots.Import" xml:space="preserve">
+    <value>タブを追加</value>
+  </data>
+  <data name="Snapshots.ImportHelp" xml:space="preserve">
+    <value>現在のワークスペースにタブとルールを追加します。インポート前に内容を確認してください。</value>
+  </data>
+  <data name="Snapshots.MappingHelp" xml:space="preserve">
+    <value>以下のパスとディスプレイを指定してください。パスを指定していないルールはスキップされます。</value>
+  </data>
+  <data name="Snapshots.EnableRules" xml:space="preserve">
+    <value>インポートした取り込みルールを有効にする</value>
+  </data>
+  <data name="Snapshots.MainWindow" xml:space="preserve">
+    <value>メインウィンドウに表示</value>
+  </data>
+  <data name="Snapshots.Binding.Directory" xml:space="preserve">
+    <value>プロジェクトフォルダー</value>
+  </data>
+  <data name="Snapshots.Binding.Executable" xml:space="preserve">
+    <value>実行ファイル</value>
+  </data>
+  <data name="Snapshots.Binding.Image" xml:space="preserve">
+    <value>背景画像</value>
+  </data>
+  <data name="Snapshots.Binding.Display" xml:space="preserve">
+    <value>ディスプレイ</value>
+  </data>
+  <data name="Snapshots.Exclusion" xml:space="preserve">
+    <value>除外</value>
+  </data>
+  <data name="Snapshots.CaptureRule" xml:space="preserve">
+    <value>取り込みルール</value>
+  </data>
+  <data name="Snapshots.InvalidTemplate" xml:space="preserve">
+    <value>このファイルは WindowDock でサポートされているテンプレートではありません。</value>
+  </data>
+  <data name="Snapshots.Imported" xml:space="preserve">
+    <value>タブ {0} 件、ルール {1} 件をインポートしました。ルール {2} 件をスキップしました。</value>
+  </data>
+  <data name="ExternalLayout.DisplayUnavailable" xml:space="preserve"><value>選択したディスプレイは利用できなくなりました。</value></data>
+  <data name="RecoveryReport.Title" xml:space="preserve">
+    <value>ウィンドウの復元</value>
+  </data>
+  <data name="RecoveryReport.Empty" xml:space="preserve">
+    <value>復元待ちのウィンドウや復元結果はありません。</value>
+  </data>
+  <data name="RecoveryReport.RestoreAll" xml:space="preserve">
+    <value>すべて復元</value>
+  </data>
+  <data name="RecoveryReport.Retry" xml:space="preserve">
+    <value>このウィンドウを再試行</value>
+  </data>
+  <data name="RecoveryReport.EditShortcut" xml:space="preserve">
+    <value>ショートカットを確認…</value>
+  </data>
+  <data name="RecoveryReport.Unchecked" xml:space="preserve">
+    <value>未確認</value>
+  </data>
+  <data name="RecoveryReport.Unavailable" xml:space="preserve">
+    <value>ウィンドウを操作できません</value>
+  </data>
+  <data name="RecoveryReport.TabFull" xml:space="preserve">
+    <value>保存先のタブに空きがありません</value>
+  </data>
+  <data name="RecoveryReport.NoMatch" xml:space="preserve">
+    <value>一致するウィンドウが開いていません</value>
+  </data>
+  <data name="RecoveryReport.Ambiguous" xml:space="preserve">
+    <value>一致候補の確認が必要です</value>
+  </data>
+  <data name="RecoveryReport.SeveralMatches" xml:space="preserve">
+    <value>候補が {0} 件あります。ウィンドウを選んでください。</value>
+  </data>
+  <data name="RecoveryReport.AttachFailed" xml:space="preserve">
+    <value>ウィンドウは見つかりましたが、取り込めませんでした</value>
+  </data>
+  <data name="RecoveryReport.ShortcutUnavailable" xml:space="preserve">
+    <value>ショートカットが見つからないか、アクセスできません</value>
+  </data>
+  <data name="RecoveryReport.ShortcutManual" xml:space="preserve">
+    <value>このショートカットの自動起動は無効です</value>
+  </data>
+  <data name="RecoveryReport.ShortcutStarting" xml:space="preserve">
+    <value>ショートカットを開いてウィンドウを待っています…</value>
+  </data>
+  <data name="RecoveryReport.ShortcutTimedOut" xml:space="preserve">
+    <value>ショートカットは開きましたが、ウィンドウが表示されませんでした</value>
+  </data>
+  <data name="RecoveryReport.ShortcutFailed" xml:space="preserve">
+    <value>ショートカットを開けませんでした</value>
+  </data>
+  <data name="RecoveryReport.ShortcutBusy" xml:space="preserve">
+    <value>前回のショートカット起動を確認してください</value>
+  </data>
+  <data name="RecoveryReport.ProjectManual" xml:space="preserve">
+    <value>このプロジェクトの自動起動は無効です</value>
+  </data>
+  <data name="RecoveryReport.ProjectStarting" xml:space="preserve">
+    <value>プロジェクトのコマンドを実行し、ウィンドウを待っています…</value>
+  </data>
+  <data name="RecoveryReport.ProjectTimedOut" xml:space="preserve">
+    <value>コマンドは実行されましたが、ウィンドウが表示されませんでした</value>
+  </data>
+  <data name="RecoveryReport.ProjectFailed" xml:space="preserve">
+    <value>プロジェクトのウィンドウを復元できませんでした</value>
+  </data>
+  <data name="RecoveryReport.TerminalStarting" xml:space="preserve">
+    <value>Windows Terminal を待っています…</value>
+  </data>
+  <data name="RecoveryReport.TerminalTimedOut" xml:space="preserve">
+    <value>Windows Terminal は起動しましたが、一致するウィンドウがありません</value>
+  </data>
+  <data name="RecoveryReport.TerminalFailed" xml:space="preserve">
+    <value>Windows Terminal を開けませんでした</value>
+  </data>
+  <data name="RecoveryReport.LiveAttached" xml:space="preserve">
+    <value>開いていたウィンドウに再接続しました</value>
+  </data>
+  <data name="RecoveryReport.ShortcutAttached" xml:space="preserve">
+    <value>保存済みショートカットから復元しました</value>
+  </data>
+  <data name="RecoveryReport.ProjectAttached" xml:space="preserve">
+    <value>プロジェクトのコマンドから復元しました</value>
+  </data>
+  <data name="RecoveryReport.ManualAttached" xml:space="preserve">
+    <value>選んだウィンドウから復元しました</value>
+  </data>
+  <data name="HookTest.Title" xml:space="preserve">
+    <value>連携をテスト</value>
+  </data>
+  <data name="HookTest.DetectWindow" xml:space="preserve">
+    <value>イベントから検出</value>
+  </data>
+  <data name="HookTest.NoConfiguredHook" xml:space="preserve">
+    <value>先にこのプロジェクトで {0} を設定してください。フックはこの WindowDock を指す必要があります。</value>
+  </data>
+  <data name="HookTest.TerminalHelp" xml:space="preserve">
+    <value>対象のターミナルでコピーしたコマンドを PowerShell で実行すると、インストール済みフックをテストできます。エージェントのイベントを待ってメッセージを送り、エージェント自身がフックを呼び出すことも確認できます。</value>
+  </data>
+  <data name="HookTest.CopyCommand" xml:space="preserve">
+    <value>コマンドをコピーして閉じる</value>
+  </data>
+  <data name="HookTest.ObserveAgent" xml:space="preserve">
+    <value>エージェントイベントを待機</value>
+  </data>
+  <data name="HookTest.ClipboardUnavailable" xml:space="preserve">
+    <value>クリップボードにアクセスできませんでした。</value>
+  </data>
+  <data name="HookTest.Status" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="HookTest.Received" xml:space="preserve">
+    <value>WindowDock がフックイベントを受信しました。</value>
+  </data>
+  <data name="HookTest.ReceivedWithPanel" xml:space="preserve">
+    <value>フックイベント受信。検出したウィンドウは「{0}」です。</value>
+  </data>
+  <data name="HookTest.WaitingForCommand" xml:space="preserve">
+    <value>コピーしたコマンドを対象のターミナルで実行してください。</value>
+  </data>
+  <data name="HookTest.WaitingForAgent" xml:space="preserve">
+    <value>対象のターミナルでエージェントにメッセージを送信してください。</value>
+  </data>
+  <data name="HookTest.CommandStarted" xml:space="preserve">
+    <value>テストコマンドが WindowDock に届きました。フックを待っています…</value>
+  </data>
+  <data name="HookTest.CallbackMissing" xml:space="preserve">
+    <value>ターミナルは接続しましたが、フックの応答が届きませんでした。</value>
+  </data>
+  <data name="HookTest.NoEvent" xml:space="preserve">
+    <value>2 分以内にテストイベントを受信できませんでした。</value>
+  </data>
+  <data name="HookTest.ExecutionFailed" xml:space="preserve">
+    <value>このターミナルからインストール済みフックを実行できませんでした。</value>
+  </data>
+  <data name="HookTest.NoPanel" xml:space="preserve">
+    <value>開いているパネルが見つかりません。セッションでエージェントを割り当てるか、そのウィンドウを取り込んでください。</value>
+  </data>
+  <data name="HookTest.WrongPanel" xml:space="preserve">
+    <value>イベントが別のウィンドウと一致しました。対象のターミナルを確認して再試行してください。</value>
+  </data>
+  <data name="HookTest.NotificationsOff" xml:space="preserve">
+    <value>ウィンドウが一致しました。クリックを試すにはエージェント通知を有効にしてください。</value>
+  </data>
+  <data name="HookTest.NotificationRejected" xml:space="preserve">
+    <value>ウィンドウが一致しましたが、Windows は通知を受け付けませんでした。</value>
+  </data>
+  <data name="HookTest.NotificationSent" xml:space="preserve">
+    <value>Windows がテスト通知を受け付けました。クリックして移動先を確認してください。</value>
+  </data>
+  <data name="HookTest.Notification" xml:space="preserve">
+    <value>「{0}」の連携テスト</value>
+  </data>
+  <data name="HookTest.ClickDeferred" xml:space="preserve">
+    <value>通知がクリックされました。設定を閉じて移動先を確認してください。</value>
+  </data>
+  <data name="HookTest.TargetUnavailable" xml:space="preserve">
+    <value>テストウィンドウはこのデスクトップでは利用できません。</value>
+  </data>
+  <data name="HookTest.TargetOpened" xml:space="preserve">
+    <value>通知をクリックして該当のウィンドウを開きました。</value>
+  </data>
+  <data name="HookTest.TerminalTargetUnavailable" xml:space="preserve">
+    <value>ウィンドウが開きました。保存したターミナルのタブまたはペインを確認してください。</value>
+  </data>
+  <data name="HookTest.CannotConnect" xml:space="preserve">
+    <value>テスト用の WindowDock に接続できませんでした。新しいテストを開き、対象のターミナルでコマンドを実行してください。</value>
+  </data>
+  <data name="HookTest.ReadResult" xml:space="preserve">
+    <value>結果は WindowDock の「エージェント連携 → 連携をテスト」で確認できます。</value>
+  </data>
+  <data name="Snapshots.UndoPending" xml:space="preserve">
+    <value>「{0}」を元に戻しました。再接続を待機中のウィンドウは {1} 件です。</value>
+  </data>
 </root>

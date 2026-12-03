@@ -21,8 +21,10 @@ internal sealed class DockIcon : Control
         ["back"] = "M12 4 L6 10 L12 16",
         ["detach"] = "M10 4 H4 V16 H16 V10 M10 2 H18 V10 M18 2 L8 12",
         ["search"] = "M12 12 L18 18 M14 8 A6 6 0 1 1 2 8 A6 6 0 1 1 14 8",
+        ["folder"] = "M2 5 H8 L10 7 H18 V16 H2 Z",
         ["close"] = "M5 5 L15 15 M15 5 L5 15",
         ["check"] = "M4 10 L8 14 L16 6",
+        ["clock"] = "M18 10 A8 8 0 1 1 2 10 A8 8 0 1 1 18 10 M10 5 V10 L13 12",
         ["bell"] = "M4 14 H16 L14.5 11 V8 A4.5 4.5 0 0 0 5.5 8 V11 Z M8 17 Q10 19 12 17",
         ["update"] = "M10 2 V12 M6 8 L10 12 L14 8 M3 12 V17 H17 V12",
         ["settings"] = "M3 5 H17 M3 10 H17 M3 15 H17 M7 3 V7 M13 8 V12 M8 13 V17"

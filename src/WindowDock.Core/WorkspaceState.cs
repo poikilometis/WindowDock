@@ -119,12 +119,12 @@ namespace WindowDock
         // Avalonia registers a new window-class GUID in each process.
         private static bool AvaloniaClass(string name) => name is not null &&
             name.StartsWith("Avalonia-", StringComparison.Ordinal) && Guid.TryParseExact(name.AsSpan(9), "D", out _);
-        internal static IEnumerable<(SavedPanel Saved, WindowCandidate Window)> RestoreMatches(
+        internal static IEnumerable<(SavedPanel Saved, WindowCandidate Window, int CandidateCount)> RestoreMatches(
             IReadOnlyList<SavedPanel> roles, IReadOnlyList<WindowCandidate> windows)
         {
             // A window must be the unique best candidate for its role, and vice versa.
             // This keeps identical terminal titles from taking the first saved slot by accident.
-            var bestByRole = new (WindowCandidate Window, int Score, bool Tied)[roles.Count];
+            var bestByRole = new (WindowCandidate Window, int Score, int Count)[roles.Count];
             var bestByWindow = new Dictionary<nint, (int Role, int Score, bool Tied)>();
             for (var index = 0; index < roles.Count; index++)
             {
@@ -133,8 +133,8 @@ namespace WindowDock
                     var score = Score(roles[index], window);
                     if (score == 0) continue;
                     var role = bestByRole[index];
-                    if (score > role.Score) bestByRole[index] = (window, score, false);
-                    else if (score == role.Score) bestByRole[index].Tied = true;
+                    if (score > role.Score) bestByRole[index] = (window, score, 1);
+                    else if (score == role.Score) bestByRole[index].Count++;
                     var best = bestByWindow.GetValueOrDefault(window.Handle);
                     if (score > best.Score) bestByWindow[window.Handle] = (index, score, false);
                     else if (score == best.Score) bestByWindow[window.Handle] = (best.Role, best.Score, true);
@@ -143,9 +143,9 @@ namespace WindowDock
             for (var index = 0; index < roles.Count; index++)
             {
                 var best = bestByRole[index];
-                if (best.Window is null || best.Tied) continue;
-                var reverse = bestByWindow[best.Window.Handle];
-                if (reverse.Role == index && !reverse.Tied) yield return (roles[index], best.Window);
+                var reverse = best.Window is null ? default : bestByWindow[best.Window.Handle];
+                var unique = best.Count == 1 && reverse.Role == index && !reverse.Tied;
+                yield return (roles[index], unique ? best.Window : null, best.Count);
             }
         }
     }

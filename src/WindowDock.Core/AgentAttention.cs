@@ -1,6 +1,6 @@
 namespace WindowDock;
 
-internal sealed record AgentActivity(string Key, RuntimePanel? Panel, AgentSignal Signal, DateTime LastSeen, DateTime StateSince)
+internal sealed record AgentActivity(string Key, RuntimePanel? Panel, AgentSignal Signal, DateTime LastSeen, DateTime StateSince, string? InboxId = null)
 {
     internal bool NeedsAttention => Signal.Status is "waiting" or "error";
 }
@@ -116,9 +116,14 @@ internal sealed partial class WorkspaceSession
             foreach (var expired in index.OrderBy(pair => pair.Value.LastSeen).Take(index.Count - 2048).Select(pair => pair.Key).ToArray())
                 index.Remove(expired);
 
-        AgentActivityChanged?.Invoke();
         if (notify && changed && signal.Status is "waiting" or "error" or "done")
-            AgentStatusTransition?.Invoke(new(key, panel, signal, now, since));
+        {
+            var activityKey = ReferenceEquals(index, directSignals) ? "panel:" + key : key;
+            var project = panel?.ProjectId is { } id ? Config.Projects.FirstOrDefault(item => item.Id == id) : null;
+            var inboxId = inbox.Record(activityKey, signal, panel, project, now);
+            AgentStatusTransition?.Invoke(new(activityKey, panel, signal, now, since, inboxId));
+        }
+        AgentActivityChanged?.Invoke();
     }
 
     public void BindHook(string sessionKey, RuntimePanel panel)

@@ -42,6 +42,8 @@ internal static class Program
             Directory.CreateDirectory(CrashDirectory); return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         if (args.FirstOrDefault() == "--agent-status") return AgentBridge.SendAsync(args).GetAwaiter().GetResult();
+        if (OperatingSystem.IsWindows() && args is ["--test-agent-hook", var provider, var project, var correlation])
+            return HookTestCommand.RunAsync(provider, project, correlation).GetAwaiter().GetResult();
         if (args.FirstOrDefault() == "--agent-hook") return RunHookAsync(args).GetAwaiter().GetResult();
         if (args.FirstOrDefault() == "--hover-probe" && args.Length == 2) { HoverProbeDirectory = Path.GetFullPath(args[1]); Directory.CreateDirectory(HoverProbeDirectory); return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
         if (args.FirstOrDefault() == "--test-window") { TestSubjectToken = args.ElementAtOrDefault(1) ?? "fixture"; return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }

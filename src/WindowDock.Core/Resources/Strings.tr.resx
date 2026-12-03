@@ -1638,4 +1638,355 @@
   <data name="Workflow.NoWaitingAgents" xml:space="preserve">
     <value>İlgilenilmesi gereken oturum yok.</value>
   </data>
+  <data name="Git.AllWorktrees" xml:space="preserve"><value>Tüm çalışma ağaçları</value></data>
+  <data name="Git.FilterWorktree" xml:space="preserve"><value>Git çalışma ağacına göre filtrele</value></data>
+  <data name="Git.ChooseWorktree" xml:space="preserve"><value>Git çalışma ağacını seç</value></data>
+  <data name="Git.ListWorktrees" xml:space="preserve"><value>Çalışma ağaçlarını listele</value></data>
+  <data name="Git.Loading" xml:space="preserve"><value>Çalışma ağaçları yükleniyor…</value></data>
+  <data name="Git.NoWorktrees" xml:space="preserve"><value>Bu klasörde Git çalışma ağacı bulunamadı.</value></data>
+  <data name="Git.SelectWorktree" xml:space="preserve"><value>Bir çalışma ağacı seçin.</value></data>
+  <data name="Git.ShortcutOwnSettings" xml:space="preserve"><value>Bağımsız değişkenleri ve ortam değişkenlerini Windows kısayolunda veya hedefinde ayarlayın.</value></data>
+  <data name="ExternalLayout.Arrange" xml:space="preserve"><value>Bağlı pencereleri ekranda düzenle</value></data>
+  <data name="ExternalLayout.Summary" xml:space="preserve"><value>{1} bağlı pencereden {0} tanesi düzenlendi.</value></data>
+  <data name="ExternalLayout.Placed" xml:space="preserve"><value>Düzenlendi</value></data>
+  <data name="ExternalLayout.Gone" xml:space="preserve"><value>Pencere kapatıldı veya bağlantısı kaldırıldı</value></data>
+  <data name="ExternalLayout.Unresponsive" xml:space="preserve"><value>Uygulama yanıt vermiyor</value></data>
+  <data name="ExternalLayout.OtherDesktop" xml:space="preserve"><value>Pencere başka bir sanal masaüstünde</value></data>
+  <data name="ExternalLayout.FullScreen" xml:space="preserve"><value>Pencere tam ekran modunda</value></data>
+  <data name="ExternalLayout.WindowsRefused" xml:space="preserve"><value>Windows pencereyi taşımayı reddetti</value></data>
+  <data name="ExternalLayout.OutsideTile" xml:space="preserve"><value>Pencere ayrılan alana sığmadı</value></data>
+  <data name="AgentInbox.Inbox" xml:space="preserve">
+    <value>Gelen kutusu</value>
+  </data>
+  <data name="AgentInbox.History" xml:space="preserve">
+    <value>Geçmiş</value>
+  </data>
+  <data name="AgentInbox.Live" xml:space="preserve">
+    <value>Canlı</value>
+  </data>
+  <data name="AgentInbox.NoUnread" xml:space="preserve">
+    <value>Okunmamış ajan olayı yok.</value>
+  </data>
+  <data name="AgentInbox.OtherSessions" xml:space="preserve">
+    <value>Diğer oturumlar</value>
+  </data>
+  <data name="AgentInbox.RequestedInput" xml:space="preserve">
+    <value>Girdi istedi</value>
+  </data>
+  <data name="AgentInbox.Elapsed" xml:space="preserve">
+    <value>{0} önce</value>
+  </data>
+  <data name="AgentInbox.MarkRead" xml:space="preserve">
+    <value>Okundu olarak işaretle</value>
+  </data>
+  <data name="AgentInbox.MarkUnread" xml:space="preserve">
+    <value>Okunmadı olarak işaretle</value>
+  </data>
+  <data name="AgentInbox.Snooze" xml:space="preserve">
+    <value>15 dakika ertele</value>
+  </data>
+  <data name="AgentInbox.Resume" xml:space="preserve">
+    <value>Ertelemeyi bitir</value>
+  </data>
+  <data name="AgentInbox.SnoozedUntil" xml:space="preserve">
+    <value>{0} zamanına kadar ertelendi</value>
+  </data>
+  <data name="AgentInbox.UnreadCount" xml:space="preserve">
+    <value>Ajan gelen kutusu · Okunmamış {0}</value>
+  </data>
+  <data name="Snapshots.Menu" xml:space="preserve">
+    <value>Anlık görüntüler ve şablonlar</value>
+  </data>
+  <data name="Snapshots.Save" xml:space="preserve">
+    <value>Adlandırılmış anlık görüntüyü kaydet…</value>
+  </data>
+  <data name="Snapshots.Saved" xml:space="preserve">
+    <value>“{0}” anlık görüntüsü kaydedildi.</value>
+  </data>
+  <data name="Snapshots.Open" xml:space="preserve">
+    <value>Çalışma alanı anlık görüntüleri…</value>
+  </data>
+  <data name="Snapshots.Empty" xml:space="preserve">
+    <value>Bu çalışma alanını daha sonra karşılaştırmak veya geri yüklemek için bir anlık görüntü kaydedin.</value>
+  </data>
+  <data name="Snapshots.Preview" xml:space="preserve">
+    <value>Değişiklikleri önizle</value>
+  </data>
+  <data name="Snapshots.Restore" xml:space="preserve">
+    <value>Anlık görüntüyü geri yükle</value>
+  </data>
+  <data name="Snapshots.RestoreScope" xml:space="preserve">
+    <value>Geri yüklenecekler</value>
+  </data>
+  <data name="Snapshots.AllTabs" xml:space="preserve">
+    <value>Tüm sekmeler ve kurallar</value>
+  </data>
+  <data name="Snapshots.Current" xml:space="preserve">
+    <value>Geçerli düzen</value>
+  </data>
+  <data name="Snapshots.Snapshot" xml:space="preserve">
+    <value>Kaydedilen düzen</value>
+  </data>
+  <data name="Snapshots.NoWindows" xml:space="preserve">
+    <value>Pencere yok</value>
+  </data>
+  <data name="Snapshots.RestoreHelp" xml:space="preserve">
+    <value>Kullanılabilir pencereler yeniden bağlanır. Fazla pencereler masaüstüne döner, eksik pencereler beklemede kalır.</value>
+  </data>
+  <data name="Snapshots.Restored" xml:space="preserve">
+    <value>“{0}” anlık görüntüsü geri yüklendi.</value>
+  </data>
+  <data name="Snapshots.RestoredWithUnreleased" xml:space="preserve">
+    <value>“{0}” anlık görüntüsü geri yüklendi. Ayrılamayan pencereler ayrı bir sekmede duruyor.</value>
+  </data>
+  <data name="Snapshots.UnreleasedTab" xml:space="preserve">
+    <value>Önceki düzenden pencereler</value>
+  </data>
+  <data name="Snapshots.TabWindowCounts" xml:space="preserve">
+    <value>Sekme {0} · Pencere {1}</value>
+  </data>
+  <data name="Snapshots.Change.Added" xml:space="preserve">
+    <value>Eklendi</value>
+  </data>
+  <data name="Snapshots.Change.Removed" xml:space="preserve">
+    <value>Kaldırıldı</value>
+  </data>
+  <data name="Snapshots.Change.Modified" xml:space="preserve">
+    <value>Değişti</value>
+  </data>
+  <data name="Snapshots.Change.Same" xml:space="preserve">
+    <value>Değişmedi</value>
+  </data>
+  <data name="Snapshots.InvalidSnapshot" xml:space="preserve">
+    <value>Bu çalışma alanı anlık görüntüsü geçersiz.</value>
+  </data>
+  <data name="Snapshots.TemplateFile" xml:space="preserve">
+    <value>WindowDock şablonu</value>
+  </data>
+  <data name="Snapshots.ExportTemplate" xml:space="preserve">
+    <value>Şablonu dışa aktar…</value>
+  </data>
+  <data name="Snapshots.ImportTemplate" xml:space="preserve">
+    <value>Şablonu içe aktar…</value>
+  </data>
+  <data name="Snapshots.Exported" xml:space="preserve">
+    <value>Çalışma alanı şablonu dışa aktarıldı.</value>
+  </data>
+  <data name="Snapshots.LocalFileRequired" xml:space="preserve">
+    <value>Yerel bir dosya seçin.</value>
+  </data>
+  <data name="Snapshots.Import" xml:space="preserve">
+    <value>Sekme ekle</value>
+  </data>
+  <data name="Snapshots.ImportHelp" xml:space="preserve">
+    <value>Geçerli çalışma alanına sekmeler ve kurallar ekler. İçe aktarmadan önce inceleyin.</value>
+  </data>
+  <data name="Snapshots.MappingHelp" xml:space="preserve">
+    <value>Aşağıdaki yolları ve ekranları eşleştirin. Yolu eşleştirilmeyen kurallar atlanır.</value>
+  </data>
+  <data name="Snapshots.EnableRules" xml:space="preserve">
+    <value>İçe aktarılan yakalama kurallarını etkinleştir</value>
+  </data>
+  <data name="Snapshots.MainWindow" xml:space="preserve">
+    <value>Ana pencerede tut</value>
+  </data>
+  <data name="Snapshots.Binding.Directory" xml:space="preserve">
+    <value>Proje klasörü</value>
+  </data>
+  <data name="Snapshots.Binding.Executable" xml:space="preserve">
+    <value>Yürütülebilir dosya</value>
+  </data>
+  <data name="Snapshots.Binding.Image" xml:space="preserve">
+    <value>Arka plan resmi</value>
+  </data>
+  <data name="Snapshots.Binding.Display" xml:space="preserve">
+    <value>Ekran</value>
+  </data>
+  <data name="Snapshots.Exclusion" xml:space="preserve">
+    <value>İstisna</value>
+  </data>
+  <data name="Snapshots.CaptureRule" xml:space="preserve">
+    <value>Yakalama kuralı</value>
+  </data>
+  <data name="Snapshots.InvalidTemplate" xml:space="preserve">
+    <value>Bu dosya desteklenen bir WindowDock şablonu değil.</value>
+  </data>
+  <data name="Snapshots.Imported" xml:space="preserve">
+    <value>{0} sekme ve {1} kural içe aktarıldı. {2} kural atlandı.</value>
+  </data>
+  <data name="ExternalLayout.DisplayUnavailable" xml:space="preserve"><value>Seçilen ekran artık kullanılamıyor.</value></data>
+  <data name="RecoveryReport.Title" xml:space="preserve">
+    <value>Pencere kurtarma</value>
+  </data>
+  <data name="RecoveryReport.Empty" xml:space="preserve">
+    <value>Bekleyen pencere veya kurtarma sonucu yok.</value>
+  </data>
+  <data name="RecoveryReport.RestoreAll" xml:space="preserve">
+    <value>Tümünü kurtar</value>
+  </data>
+  <data name="RecoveryReport.Retry" xml:space="preserve">
+    <value>Bu pencereyi yeniden dene</value>
+  </data>
+  <data name="RecoveryReport.EditShortcut" xml:space="preserve">
+    <value>Kısayolu denetle…</value>
+  </data>
+  <data name="RecoveryReport.Unchecked" xml:space="preserve">
+    <value>Henüz denetlenmedi</value>
+  </data>
+  <data name="RecoveryReport.Unavailable" xml:space="preserve">
+    <value>Pencere yönetimi kullanılamıyor</value>
+  </data>
+  <data name="RecoveryReport.TabFull" xml:space="preserve">
+    <value>Kayıtlı sekmede boş yer yok</value>
+  </data>
+  <data name="RecoveryReport.NoMatch" xml:space="preserve">
+    <value>Eşleşen açık pencere yok</value>
+  </data>
+  <data name="RecoveryReport.Ambiguous" xml:space="preserve">
+    <value>Olası eşleşme onay bekliyor</value>
+  </data>
+  <data name="RecoveryReport.SeveralMatches" xml:space="preserve">
+    <value>{0} olası eşleşme. Doğru pencereyi seçin.</value>
+  </data>
+  <data name="RecoveryReport.AttachFailed" xml:space="preserve">
+    <value>Pencere bulundu ancak eklenemedi</value>
+  </data>
+  <data name="RecoveryReport.ShortcutUnavailable" xml:space="preserve">
+    <value>Kısayol dosyası yok veya erişilemiyor</value>
+  </data>
+  <data name="RecoveryReport.ShortcutManual" xml:space="preserve">
+    <value>Bu kısayol için otomatik başlatma kapalı</value>
+  </data>
+  <data name="RecoveryReport.ShortcutStarting" xml:space="preserve">
+    <value>Kısayol açılıyor ve pencere bekleniyor…</value>
+  </data>
+  <data name="RecoveryReport.ShortcutTimedOut" xml:space="preserve">
+    <value>Kısayol açıldı ancak pencere görünmedi</value>
+  </data>
+  <data name="RecoveryReport.ShortcutFailed" xml:space="preserve">
+    <value>Kısayol açılamadı</value>
+  </data>
+  <data name="RecoveryReport.ShortcutBusy" xml:space="preserve">
+    <value>Önceki kısayol çalıştırma girişimini denetleyin</value>
+  </data>
+  <data name="RecoveryReport.ProjectManual" xml:space="preserve">
+    <value>Bu proje için otomatik başlatma kapalı</value>
+  </data>
+  <data name="RecoveryReport.ProjectStarting" xml:space="preserve">
+    <value>Proje komutu başlatıldı. Pencere bekleniyor…</value>
+  </data>
+  <data name="RecoveryReport.ProjectTimedOut" xml:space="preserve">
+    <value>Proje komutu başlatıldı ancak pencere görünmedi</value>
+  </data>
+  <data name="RecoveryReport.ProjectFailed" xml:space="preserve">
+    <value>Proje penceresi kurtarılamadı</value>
+  </data>
+  <data name="RecoveryReport.TerminalStarting" xml:space="preserve">
+    <value>Windows Terminal bekleniyor…</value>
+  </data>
+  <data name="RecoveryReport.TerminalTimedOut" xml:space="preserve">
+    <value>Windows Terminal açıldı ancak eşleşen pencere bulunamadı</value>
+  </data>
+  <data name="RecoveryReport.TerminalFailed" xml:space="preserve">
+    <value>Windows Terminal açılamadı</value>
+  </data>
+  <data name="RecoveryReport.LiveAttached" xml:space="preserve">
+    <value>Açık pencereye yeniden bağlanıldı</value>
+  </data>
+  <data name="RecoveryReport.ShortcutAttached" xml:space="preserve">
+    <value>Kayıtlı kısayolla kurtarıldı</value>
+  </data>
+  <data name="RecoveryReport.ProjectAttached" xml:space="preserve">
+    <value>Proje komutuyla kurtarıldı</value>
+  </data>
+  <data name="RecoveryReport.ManualAttached" xml:space="preserve">
+    <value>Açık pencere seçilerek kurtarıldı</value>
+  </data>
+  <data name="HookTest.Title" xml:space="preserve">
+    <value>Entegrasyonu test et</value>
+  </data>
+  <data name="HookTest.DetectWindow" xml:space="preserve">
+    <value>Olaydan algıla</value>
+  </data>
+  <data name="HookTest.NoConfiguredHook" xml:space="preserve">
+    <value>Önce bu proje için {0} kurulumu yapın. Kanca bu WindowDock kopyasını göstermelidir.</value>
+  </data>
+  <data name="HookTest.TerminalHelp" xml:space="preserve">
+    <value>Kurulu kancayı test etmek için kopyalanan komutu hedef terminalde PowerShell ile çalıştırın. Ya da aracı olayını izlemeyi seçip aracıya mesaj göndererek kancayı çalıştırdığını doğrulayın.</value>
+  </data>
+  <data name="HookTest.CopyCommand" xml:space="preserve">
+    <value>Komutu kopyala ve kapat</value>
+  </data>
+  <data name="HookTest.ObserveAgent" xml:space="preserve">
+    <value>Aracı olayını bekle</value>
+  </data>
+  <data name="HookTest.ClipboardUnavailable" xml:space="preserve">
+    <value>Panoya erişilemedi.</value>
+  </data>
+  <data name="HookTest.Status" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="HookTest.Received" xml:space="preserve">
+    <value>WindowDock kanca olayını aldı.</value>
+  </data>
+  <data name="HookTest.ReceivedWithPanel" xml:space="preserve">
+    <value>Kanca olayı alındı. Eşleşen pencere: {0}</value>
+  </data>
+  <data name="HookTest.WaitingForCommand" xml:space="preserve">
+    <value>Kopyalanan komutu hedef terminalde çalıştırın.</value>
+  </data>
+  <data name="HookTest.WaitingForAgent" xml:space="preserve">
+    <value>Hedef terminaldeki aracıya mesaj gönderin.</value>
+  </data>
+  <data name="HookTest.CommandStarted" xml:space="preserve">
+    <value>Test komutu WindowDock’a ulaştı. Kanca bekleniyor…</value>
+  </data>
+  <data name="HookTest.CallbackMissing" xml:space="preserve">
+    <value>Terminal bağlandı ancak kanca geri çağrısı WindowDock’a ulaşmadı.</value>
+  </data>
+  <data name="HookTest.NoEvent" xml:space="preserve">
+    <value>İki dakika içinde test olayı alınmadı.</value>
+  </data>
+  <data name="HookTest.ExecutionFailed" xml:space="preserve">
+    <value>Kurulu kanca bu terminalden çalıştırılamadı.</value>
+  </data>
+  <data name="HookTest.NoPanel" xml:space="preserve">
+    <value>Açık panel eşleşmedi. Aracıyı Oturumlar’da bağlayın veya penceresini ekleyin.</value>
+  </data>
+  <data name="HookTest.WrongPanel" xml:space="preserve">
+    <value>Olay farklı bir pencereyle eşleşti. Hedef terminali denetleyip testi yineleyin.</value>
+  </data>
+  <data name="HookTest.NotificationsOff" xml:space="preserve">
+    <value>Pencere eşleşti. Tıklamayı test etmek için aracı bildirimlerini açın.</value>
+  </data>
+  <data name="HookTest.NotificationRejected" xml:space="preserve">
+    <value>Pencere eşleşti ancak Windows bildirimi kabul etmedi.</value>
+  </data>
+  <data name="HookTest.NotificationSent" xml:space="preserve">
+    <value>Windows test bildirimini kabul etti. Hedefi denetlemek için tıklayın.</value>
+  </data>
+  <data name="HookTest.Notification" xml:space="preserve">
+    <value>{0} için entegrasyon testi</value>
+  </data>
+  <data name="HookTest.ClickDeferred" xml:space="preserve">
+    <value>Bildirime tıklandı. Hedefi denetlemek için ayarları kapatın.</value>
+  </data>
+  <data name="HookTest.TargetUnavailable" xml:space="preserve">
+    <value>Test penceresi artık bu masaüstünde yok.</value>
+  </data>
+  <data name="HookTest.TargetOpened" xml:space="preserve">
+    <value>Bildirime tıklanınca eşleşen pencere açıldı.</value>
+  </data>
+  <data name="HookTest.TerminalTargetUnavailable" xml:space="preserve">
+    <value>Pencere açıldı. Kayıtlı terminal sekmesi veya bölme eşlemesini denetleyin.</value>
+  </data>
+  <data name="HookTest.CannotConnect" xml:space="preserve">
+    <value>Bu test için WindowDock’a ulaşılamadı. Yeni bir test açıp kopyalanan komutu hedef terminalde çalıştırın.</value>
+  </data>
+  <data name="HookTest.ReadResult" xml:space="preserve">
+    <value>Sonucu WindowDock’ta Aracı entegrasyonları → Entegrasyonu test et altında görün.</value>
+  </data>
+  <data name="Snapshots.UndoPending" xml:space="preserve">
+    <value>“{0}” geri alındı. Yeniden bağlanmayı bekleyen pencere sayısı {1}.</value>
+  </data>
 </root>

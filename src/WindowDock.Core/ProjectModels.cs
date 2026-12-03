@@ -35,6 +35,13 @@ namespace WindowDock
         [DataMember(EmitDefaultValue = false)] public string ReuseProcess, ReuseTitle, ResumeArguments;
         [DataMember(EmitDefaultValue = false)] public string ResumeSessionKey;
         [DataMember] public List<EnvironmentEntry> Environment;
+        internal bool UsesShortcut(string executable) => Path.GetExtension(executable).Equals(".lnk", StringComparison.OrdinalIgnoreCase);
+        internal void ValidateShortcutSettings(string executable)
+        {
+            if (UsesShortcut(executable) && (!string.IsNullOrWhiteSpace(Arguments) || Environment.Count > 0 ||
+                !string.IsNullOrWhiteSpace(ResumeArguments)))
+                throw new InvalidOperationException(L10n.Get("Git.ShortcutOwnSettings"));
+        }
         public static ProjectCommand Create()
         {
             return new ProjectCommand { Id=Guid.NewGuid().ToString("N"),Name=L10n.Get("ProjectModels.Terminal"),Executable=OperatingSystem.IsWindows()?"powershell.exe":System.Environment.GetEnvironmentVariable("SHELL")??"/bin/bash",Arguments=OperatingSystem.IsWindows()?"-NoExit":"",

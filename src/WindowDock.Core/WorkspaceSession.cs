@@ -103,11 +103,12 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
         try { snapshotWriter.Enqueue(CaptureSnapshot()); }
         catch (Exception exception) { Status = L10n.Format("WorkspaceSession.SettingsWereNotSaved", exception.Message); Store.Log(exception.ToString()); }
     }
-    private void Checkpoint(string name)
+    private void Checkpoint(string name, bool includeRules = false)
     {
         if (replaying) return;
         undo.Add(new(name, GroupPersistence.Clone(Config.Workspaces), SelectedWorkspace,
-            Panels.Select(p => new PanelHistory(p.Capture(), p.Record, p.AgentStatus, p.AgentMessage, p.Attention)).ToList(), GroupPersistence.Clone(Pending)));
+            Panels.Select(p => new PanelHistory(p.Capture(), p.Record, p.AgentStatus, p.AgentMessage, p.Attention)).ToList(),
+            GroupPersistence.Clone(Pending), includeRules ? GroupPersistence.Clone(Config.Rules) : null));
         if (undo.Count > 20) undo.RemoveAt(0);
         Notify(nameof(CanUndo)); Notify(nameof(UndoName));
     }
@@ -272,7 +273,7 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
     {
         for (var index = 1; ; index++) { var name = L10n.Format("WorkspaceSession.Tab", index); if (Config.Workspaces.All(w => w.Name != name)) return name; }
     }
-    public void Poll(bool forceRestore = false)
+    public void Poll(bool forceRestore = false, IReadOnlySet<string>? restoreOnly = null)
     {
         using var update = BeginUpdate();
         if (snapshotWriter.TakeError() is { } error) { Status = L10n.Format("WorkspaceSession.SettingsWereNotSaved", error.Message); Store.Log(error.ToString()); }
@@ -294,8 +295,8 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
         }
         DiscoverLaunches(candidates);
         if (Config.RestoreGroups || forceRestore)
-            changed |= RestoreRunningWindows(candidates);
-        if (Config.AutomaticRules)
+            changed |= RestoreRunningWindows(candidates, restoreOnly);
+        if (restoreOnly is null && Config.AutomaticRules)
         {
             foreach (var candidate in candidates)
             {
@@ -313,14 +314,15 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
         }
         if (changed) { RaiseStructureChanged(); RequestSave(); }
     }
-    public bool BindPending(SavedPanel saved, RuntimePanel panel)
+    public bool BindPending(SavedPanel saved, RuntimePanel panel, bool selectWorkspace = true, bool checkpoint = true)
     {
         using var update = BeginUpdate();
         if (!Panels.Contains(panel) || !Pending.Contains(saved) || Config.Workspaces.FirstOrDefault(w => w.Id == saved.WorkspaceId) is not { } target) return false;
         if (panel.WorkspaceId != target.Id && Panels.Count(p => p.WorkspaceId == target.Id) >= target.Capacity) { Status = L10n.Get("WorkspaceSession.TheSavedPanelSTabIsFull"); return false; }
         var slot = ChooseLayoutSlot(target, saved, panel);
         var origin = panel.WorkspaceId;
-        Checkpoint(L10n.Get("WorkspaceSession.LinkSavedPanel")); var oldId = panel.Id;
+        if (checkpoint) Checkpoint(L10n.Get("WorkspaceSession.LinkSavedPanel"));
+        var oldId = panel.Id;
         Backend.Reassign(panel.Record, target.Id); panel.WorkspaceId = target.Id; panel.AssignRoleId(saved.Id);
         AssignLayoutSlot(panel, target, slot);
         if (!string.IsNullOrWhiteSpace(saved.Alias)) panel.Alias = saved.Alias;
@@ -336,8 +338,11 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
         panel.Style ??= saved.Style;
         foreach (var (key, entry) in HookSessions.ToArray()) if (entry.PanelId == oldId) HookSessions[key] = entry with { PanelId = panel.Id };
         Pending.Remove(saved);
+        RecordRecovery(saved, RecoveryState.ManualAttached);
+        shortcutProcesses.Remove(saved.Id);
         if (origin != target.Id) ClearLayoutIfEmpty(origin);
-        SelectedWorkspace = target.Id; focusedPanel = null; RaiseStructureChanged(); RequestSave(); return true;
+        if (selectWorkspace) SelectedWorkspace = target.Id;
+        focusedPanel = null; RaiseStructureChanged(); RequestSave(); return true;
     }
     public void Undo()
     {
@@ -350,15 +355,29 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
             foreach (var panel in Panels.Where(p => !desired.Contains(p.Id)).ToArray())
                 if (Backend.Release(panel.Record, out _)) Panels.Remove(panel);
             Config.Workspaces = GroupPersistence.Clone(frame.Workspaces);
+            if (frame.Rules is not null) Config.Rules = frame.Rules;
             var retained = Panels.ToDictionary(p => p.Id);
             List<RuntimePanel> restored = [];
+            List<SavedPanel> unavailable = [];
             foreach (var old in frame.Panels)
             {
                 if (!retained.TryGetValue(old.Saved.Id, out var panel))
                 {
-                    if (!Backend.IsAlive(old.Record)) continue;
+                    if (!Backend.IsAlive(old.Record))
+                    {
+                        if (frame.Rules is not null) unavailable.Add(old.Saved);
+                        continue;
+                    }
                     var candidate = Candidate(old.Record);
-                    var record = old.Saved.Linked ? Backend.Link(candidate, old.Saved.WorkspaceId) : Backend.Attach(candidate, old.Saved.WorkspaceId);
+                    WindowRecord record;
+                    try { record = old.Saved.Linked ? Backend.Link(candidate, old.Saved.WorkspaceId) : Backend.Attach(candidate, old.Saved.WorkspaceId); }
+                    catch (Exception exception) when (frame.Rules is not null)
+                    {
+                        // Keep other tabs consistent if a returned window cannot be attached again.
+                        unavailable.Add(old.Saved);
+                        Store.Log(exception.ToString());
+                        continue;
+                    }
                     panel = new RuntimePanel(record, old.Saved.Id);
                     suppressed.Remove(WindowMatching.Identity(candidate));
                 }
@@ -369,6 +388,7 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
             // Keep windows whose detach failed visible in a surviving workspace.
             restored.AddRange(Panels.Where(p => !desired.Contains(p.Id)));
             Pending.Clear(); Pending.AddRange(frame.Pending);
+            Pending.AddRange(unavailable);
             Panels.Clear();
             foreach (var panel in restored)
             {
@@ -392,7 +412,10 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
                 Panels.Add(panel);
             }
             selectedWorkspace = Config.SelectedWorkspace = Config.Workspaces.Any(w => w.Id == frame.Selected) ? frame.Selected : Config.Workspaces[0].Id;
-            focusedPanel = null; Status = L10n.Format("WorkspaceSession.Undone", frame.Name); RaiseStructureChanged(); RequestSave();
+            focusedPanel = null;
+            Status = unavailable.Count == 0 ? L10n.Format("WorkspaceSession.Undone", frame.Name) :
+                L10n.Format("Snapshots.UndoPending", frame.Name, unavailable.Count);
+            RaiseStructureChanged(); RequestSave();
         }
         finally { replaying = false; Notify(nameof(CanUndo)); Notify(nameof(UndoName)); }
     }
@@ -405,7 +428,7 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
     public void Dispose()
     {
         if (disposed) return; disposed = true;
-        Save(); Backend.Dispose();
+        Save(); inbox.Dispose(); Backend.Dispose();
     }
 
 }

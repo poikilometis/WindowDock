@@ -21,6 +21,12 @@ Setup merges WindowDock-owned entries, preserves unrelated hooks, and creates pr
 
 Setup never changes an agent's trust decisions, approval policy, or permissions.
 
+### Check delivery from a terminal
+
+In **Agent integrations → Test integration**, select the agent and, optionally, the expected window. **Copy command and close** copies a PowerShell command to run in the target terminal. WindowDock runs the installed callback with a test event, reports whether it arrived, and identifies the matched window. With Windows notifications enabled, click its test notification to verify where it leads.
+
+Use **Wait for agent event** while the agent is running to test the provider's own hook execution and the session's configured tab or pane. The callback test runs with the selected terminal's environment. The agent event test also exercises the provider's trust and configuration.
+
 ## Opening a saved project
 
 A WindowDock project is a saved set of launch commands. Open **… → Projects → Manage projects**, add a project, and configure its commands. For each command you can choose the program, arguments, working folder, title pattern, environment variables, and an optional automatic hook adapter.
@@ -29,7 +35,7 @@ Select a project from **… → Projects** to preview its commands. WindowDock r
 
 To link a running window manually, select **Link to project command** in the panel menu. A command can also match a running application by process name and title. Known project folders disambiguate matching titles when the hook reports the folder.
 
-Each launch receives `WINDOWDOCK_AGENT_ID` and `WINDOWDOCK_EXE`. The literal `{agentId}` in arguments and title patterns is replaced with that launch's ID. An explicit title pattern can help match a window when a terminal delegates creation to an existing terminal process. Compound commands require an explicit shell.
+Direct program launches receive `WINDOWDOCK_AGENT_ID` and `WINDOWDOCK_EXE`. The literal `{agentId}` in arguments and title patterns is replaced with that launch's ID. An explicit title pattern can help match a window when a terminal delegates creation to an existing terminal process. Compound commands require an explicit shell. Windows `.lnk` launchers use their own arguments and environment. Choose a Git worktree in the command editor to set the starting folder and use an exact startup title when a shortcut delegates to another process.
 
 ### Resume after a reboot
 
@@ -51,7 +57,7 @@ A shortcut uses its own startup arguments and environment. To reopen a specific 
 
 ## Routing and privacy
 
-The bell opens an activity card below the header. It lists sessions across tabs and can filter to those that need attention. Select a session to focus its panel. Enable **Agent notifications in Windows** in the integrations dialog or under **View** for alerts about waiting or failed sessions. **Also notify on completion** adds alerts when an agent finishes a turn. Click a Windows notification to open the panel for that session and its assigned Windows Terminal tab or pane. An outline highlights the destination for four seconds.
+The bell opens an activity card below the header. **Inbox** shows unread requests, errors, and completions across projects. **History** retains the latest 250 entries for up to 30 days in the local profile's `agent-inbox.json`. Mark entries read or snooze them for 15 minutes. **Live** shows the current sessions. Select an entry to focus its panel. Enable **Agent notifications in Windows** in the integrations dialog or under **View** for alerts about waiting or failed sessions. **Also notify on completion** adds alerts when an agent finishes a turn. Click a Windows notification to open the panel for that session and its assigned Windows Terminal tab or pane. An outline highlights the destination for four seconds.
 
 Signals are associated using launch identity, persisted session bindings, console handles, or an unambiguous process ancestry match. If WindowDock cannot identify a panel safely, use **Agent integrations → Sessions** to assign it manually. It does not guess when several panels match.
 

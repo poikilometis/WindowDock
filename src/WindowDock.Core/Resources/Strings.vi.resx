@@ -1638,4 +1638,355 @@
   <data name="Workflow.NoWaitingAgents" xml:space="preserve">
     <value>Không có phiên nào cần chú ý.</value>
   </data>
+  <data name="Git.AllWorktrees" xml:space="preserve"><value>Tất cả worktree</value></data>
+  <data name="Git.FilterWorktree" xml:space="preserve"><value>Lọc theo Git worktree</value></data>
+  <data name="Git.ChooseWorktree" xml:space="preserve"><value>Chọn Git worktree</value></data>
+  <data name="Git.ListWorktrees" xml:space="preserve"><value>Liệt kê worktree</value></data>
+  <data name="Git.Loading" xml:space="preserve"><value>Đang tải worktree…</value></data>
+  <data name="Git.NoWorktrees" xml:space="preserve"><value>Không tìm thấy Git worktree trong thư mục này.</value></data>
+  <data name="Git.SelectWorktree" xml:space="preserve"><value>Hãy chọn một worktree.</value></data>
+  <data name="Git.ShortcutOwnSettings" xml:space="preserve"><value>Đặt đối số và biến môi trường trong lối tắt Windows hoặc chương trình đích.</value></data>
+  <data name="ExternalLayout.Arrange" xml:space="preserve"><value>Sắp xếp cửa sổ liên kết trên màn hình</value></data>
+  <data name="ExternalLayout.Summary" xml:space="preserve"><value>Đã sắp xếp {0}/{1} cửa sổ liên kết.</value></data>
+  <data name="ExternalLayout.Placed" xml:space="preserve"><value>Đã sắp xếp</value></data>
+  <data name="ExternalLayout.Gone" xml:space="preserve"><value>Cửa sổ đã đóng hoặc bỏ liên kết</value></data>
+  <data name="ExternalLayout.Unresponsive" xml:space="preserve"><value>Ứng dụng không phản hồi</value></data>
+  <data name="ExternalLayout.OtherDesktop" xml:space="preserve"><value>Cửa sổ nằm trên màn hình nền ảo khác</value></data>
+  <data name="ExternalLayout.FullScreen" xml:space="preserve"><value>Cửa sổ đang ở chế độ toàn màn hình</value></data>
+  <data name="ExternalLayout.WindowsRefused" xml:space="preserve"><value>Windows từ chối di chuyển cửa sổ</value></data>
+  <data name="ExternalLayout.OutsideTile" xml:space="preserve"><value>Cửa sổ không vừa vùng được chỉ định</value></data>
+  <data name="AgentInbox.Inbox" xml:space="preserve">
+    <value>Hộp thư</value>
+  </data>
+  <data name="AgentInbox.History" xml:space="preserve">
+    <value>Lịch sử</value>
+  </data>
+  <data name="AgentInbox.Live" xml:space="preserve">
+    <value>Đang hoạt động</value>
+  </data>
+  <data name="AgentInbox.NoUnread" xml:space="preserve">
+    <value>Không có sự kiện chưa đọc.</value>
+  </data>
+  <data name="AgentInbox.OtherSessions" xml:space="preserve">
+    <value>Phiên khác</value>
+  </data>
+  <data name="AgentInbox.RequestedInput" xml:space="preserve">
+    <value>Đã yêu cầu phản hồi</value>
+  </data>
+  <data name="AgentInbox.Elapsed" xml:space="preserve">
+    <value>{0} trước</value>
+  </data>
+  <data name="AgentInbox.MarkRead" xml:space="preserve">
+    <value>Đánh dấu đã đọc</value>
+  </data>
+  <data name="AgentInbox.MarkUnread" xml:space="preserve">
+    <value>Đánh dấu chưa đọc</value>
+  </data>
+  <data name="AgentInbox.Snooze" xml:space="preserve">
+    <value>Tạm ẩn 15 phút</value>
+  </data>
+  <data name="AgentInbox.Resume" xml:space="preserve">
+    <value>Kết thúc tạm ẩn</value>
+  </data>
+  <data name="AgentInbox.SnoozedUntil" xml:space="preserve">
+    <value>Tạm ẩn đến {0}</value>
+  </data>
+  <data name="AgentInbox.UnreadCount" xml:space="preserve">
+    <value>Hộp thư tác nhân · Chưa đọc {0}</value>
+  </data>
+  <data name="Snapshots.Menu" xml:space="preserve">
+    <value>Ảnh chụp và mẫu</value>
+  </data>
+  <data name="Snapshots.Save" xml:space="preserve">
+    <value>Lưu ảnh chụp có tên…</value>
+  </data>
+  <data name="Snapshots.Saved" xml:space="preserve">
+    <value>Đã lưu ảnh chụp “{0}”.</value>
+  </data>
+  <data name="Snapshots.Open" xml:space="preserve">
+    <value>Ảnh chụp không gian làm việc…</value>
+  </data>
+  <data name="Snapshots.Empty" xml:space="preserve">
+    <value>Lưu ảnh chụp để so sánh hoặc khôi phục không gian làm việc này sau.</value>
+  </data>
+  <data name="Snapshots.Preview" xml:space="preserve">
+    <value>Xem trước thay đổi</value>
+  </data>
+  <data name="Snapshots.Restore" xml:space="preserve">
+    <value>Khôi phục ảnh chụp</value>
+  </data>
+  <data name="Snapshots.RestoreScope" xml:space="preserve">
+    <value>Phạm vi khôi phục</value>
+  </data>
+  <data name="Snapshots.AllTabs" xml:space="preserve">
+    <value>Tất cả tab và quy tắc</value>
+  </data>
+  <data name="Snapshots.Current" xml:space="preserve">
+    <value>Bố cục hiện tại</value>
+  </data>
+  <data name="Snapshots.Snapshot" xml:space="preserve">
+    <value>Bố cục đã lưu</value>
+  </data>
+  <data name="Snapshots.NoWindows" xml:space="preserve">
+    <value>Không có cửa sổ</value>
+  </data>
+  <data name="Snapshots.RestoreHelp" xml:space="preserve">
+    <value>Các cửa sổ khả dụng sẽ được kết nối lại. Cửa sổ dư trở về màn hình nền, cửa sổ chưa tìm thấy tiếp tục chờ.</value>
+  </data>
+  <data name="Snapshots.Restored" xml:space="preserve">
+    <value>Đã khôi phục ảnh chụp “{0}”.</value>
+  </data>
+  <data name="Snapshots.RestoredWithUnreleased" xml:space="preserve">
+    <value>Đã khôi phục ảnh chụp “{0}”. Các cửa sổ không thể tách nằm trong một tab riêng.</value>
+  </data>
+  <data name="Snapshots.UnreleasedTab" xml:space="preserve">
+    <value>Cửa sổ của bố cục trước</value>
+  </data>
+  <data name="Snapshots.TabWindowCounts" xml:space="preserve">
+    <value>Tab {0} · Cửa sổ {1}</value>
+  </data>
+  <data name="Snapshots.Change.Added" xml:space="preserve">
+    <value>Đã thêm</value>
+  </data>
+  <data name="Snapshots.Change.Removed" xml:space="preserve">
+    <value>Đã xóa</value>
+  </data>
+  <data name="Snapshots.Change.Modified" xml:space="preserve">
+    <value>Đã thay đổi</value>
+  </data>
+  <data name="Snapshots.Change.Same" xml:space="preserve">
+    <value>Không thay đổi</value>
+  </data>
+  <data name="Snapshots.InvalidSnapshot" xml:space="preserve">
+    <value>Ảnh chụp không gian làm việc này không hợp lệ.</value>
+  </data>
+  <data name="Snapshots.TemplateFile" xml:space="preserve">
+    <value>Mẫu WindowDock</value>
+  </data>
+  <data name="Snapshots.ExportTemplate" xml:space="preserve">
+    <value>Xuất mẫu…</value>
+  </data>
+  <data name="Snapshots.ImportTemplate" xml:space="preserve">
+    <value>Nhập mẫu…</value>
+  </data>
+  <data name="Snapshots.Exported" xml:space="preserve">
+    <value>Đã xuất mẫu không gian làm việc.</value>
+  </data>
+  <data name="Snapshots.LocalFileRequired" xml:space="preserve">
+    <value>Chọn tệp cục bộ.</value>
+  </data>
+  <data name="Snapshots.Import" xml:space="preserve">
+    <value>Thêm tab</value>
+  </data>
+  <data name="Snapshots.ImportHelp" xml:space="preserve">
+    <value>Thêm tab và quy tắc vào không gian làm việc hiện tại. Hãy xem lại trước khi nhập.</value>
+  </data>
+  <data name="Snapshots.MappingHelp" xml:space="preserve">
+    <value>Chọn đường dẫn và màn hình bên dưới. Quy tắc có đường dẫn chưa được chọn sẽ bị bỏ qua.</value>
+  </data>
+  <data name="Snapshots.EnableRules" xml:space="preserve">
+    <value>Bật quy tắc thu cửa sổ đã nhập</value>
+  </data>
+  <data name="Snapshots.MainWindow" xml:space="preserve">
+    <value>Giữ trong cửa sổ chính</value>
+  </data>
+  <data name="Snapshots.Binding.Directory" xml:space="preserve">
+    <value>Thư mục dự án</value>
+  </data>
+  <data name="Snapshots.Binding.Executable" xml:space="preserve">
+    <value>Tệp thực thi</value>
+  </data>
+  <data name="Snapshots.Binding.Image" xml:space="preserve">
+    <value>Ảnh nền</value>
+  </data>
+  <data name="Snapshots.Binding.Display" xml:space="preserve">
+    <value>Màn hình</value>
+  </data>
+  <data name="Snapshots.Exclusion" xml:space="preserve">
+    <value>Ngoại lệ</value>
+  </data>
+  <data name="Snapshots.CaptureRule" xml:space="preserve">
+    <value>Quy tắc thu cửa sổ</value>
+  </data>
+  <data name="Snapshots.InvalidTemplate" xml:space="preserve">
+    <value>Tệp này không phải mẫu WindowDock được hỗ trợ.</value>
+  </data>
+  <data name="Snapshots.Imported" xml:space="preserve">
+    <value>Đã nhập {0} tab và {1} quy tắc. Bỏ qua {2} quy tắc.</value>
+  </data>
+  <data name="ExternalLayout.DisplayUnavailable" xml:space="preserve"><value>Màn hình đã chọn không còn khả dụng.</value></data>
+  <data name="RecoveryReport.Title" xml:space="preserve">
+    <value>Khôi phục cửa sổ</value>
+  </data>
+  <data name="RecoveryReport.Empty" xml:space="preserve">
+    <value>Không có cửa sổ đang chờ hoặc kết quả khôi phục.</value>
+  </data>
+  <data name="RecoveryReport.RestoreAll" xml:space="preserve">
+    <value>Khôi phục tất cả</value>
+  </data>
+  <data name="RecoveryReport.Retry" xml:space="preserve">
+    <value>Thử lại cửa sổ này</value>
+  </data>
+  <data name="RecoveryReport.EditShortcut" xml:space="preserve">
+    <value>Kiểm tra lối tắt…</value>
+  </data>
+  <data name="RecoveryReport.Unchecked" xml:space="preserve">
+    <value>Chưa kiểm tra</value>
+  </data>
+  <data name="RecoveryReport.Unavailable" xml:space="preserve">
+    <value>Không thể quản lý cửa sổ</value>
+  </data>
+  <data name="RecoveryReport.TabFull" xml:space="preserve">
+    <value>Thẻ đã lưu không còn chỗ</value>
+  </data>
+  <data name="RecoveryReport.NoMatch" xml:space="preserve">
+    <value>Không có cửa sổ đang mở phù hợp</value>
+  </data>
+  <data name="RecoveryReport.Ambiguous" xml:space="preserve">
+    <value>Cần xác nhận cửa sổ có thể khớp</value>
+  </data>
+  <data name="RecoveryReport.SeveralMatches" xml:space="preserve">
+    <value>Có {0} cửa sổ có thể khớp. Hãy chọn đúng cửa sổ.</value>
+  </data>
+  <data name="RecoveryReport.AttachFailed" xml:space="preserve">
+    <value>Đã tìm thấy cửa sổ nhưng không thể gắn</value>
+  </data>
+  <data name="RecoveryReport.ShortcutUnavailable" xml:space="preserve">
+    <value>Tệp lối tắt bị thiếu hoặc không truy cập được</value>
+  </data>
+  <data name="RecoveryReport.ShortcutManual" xml:space="preserve">
+    <value>Đã tắt tự động mở lối tắt này</value>
+  </data>
+  <data name="RecoveryReport.ShortcutStarting" xml:space="preserve">
+    <value>Đang mở lối tắt và chờ cửa sổ…</value>
+  </data>
+  <data name="RecoveryReport.ShortcutTimedOut" xml:space="preserve">
+    <value>Đã mở lối tắt nhưng cửa sổ không xuất hiện</value>
+  </data>
+  <data name="RecoveryReport.ShortcutFailed" xml:space="preserve">
+    <value>Không thể mở lối tắt</value>
+  </data>
+  <data name="RecoveryReport.ShortcutBusy" xml:space="preserve">
+    <value>Hãy kiểm tra lần mở lối tắt trước</value>
+  </data>
+  <data name="RecoveryReport.ProjectManual" xml:space="preserve">
+    <value>Đã tắt tự động mở dự án này</value>
+  </data>
+  <data name="RecoveryReport.ProjectStarting" xml:space="preserve">
+    <value>Đã chạy lệnh dự án. Đang chờ cửa sổ…</value>
+  </data>
+  <data name="RecoveryReport.ProjectTimedOut" xml:space="preserve">
+    <value>Đã chạy lệnh dự án nhưng cửa sổ không xuất hiện</value>
+  </data>
+  <data name="RecoveryReport.ProjectFailed" xml:space="preserve">
+    <value>Không thể khôi phục cửa sổ dự án</value>
+  </data>
+  <data name="RecoveryReport.TerminalStarting" xml:space="preserve">
+    <value>Đang chờ Windows Terminal…</value>
+  </data>
+  <data name="RecoveryReport.TerminalTimedOut" xml:space="preserve">
+    <value>Đã mở Windows Terminal nhưng không có cửa sổ phù hợp</value>
+  </data>
+  <data name="RecoveryReport.TerminalFailed" xml:space="preserve">
+    <value>Không thể mở Windows Terminal</value>
+  </data>
+  <data name="RecoveryReport.LiveAttached" xml:space="preserve">
+    <value>Đã kết nối lại với cửa sổ đang mở</value>
+  </data>
+  <data name="RecoveryReport.ShortcutAttached" xml:space="preserve">
+    <value>Đã khôi phục bằng lối tắt đã lưu</value>
+  </data>
+  <data name="RecoveryReport.ProjectAttached" xml:space="preserve">
+    <value>Đã khôi phục bằng lệnh dự án</value>
+  </data>
+  <data name="RecoveryReport.ManualAttached" xml:space="preserve">
+    <value>Đã khôi phục bằng cách chọn cửa sổ đang mở</value>
+  </data>
+  <data name="HookTest.Title" xml:space="preserve">
+    <value>Kiểm tra tích hợp</value>
+  </data>
+  <data name="HookTest.DetectWindow" xml:space="preserve">
+    <value>Phát hiện từ sự kiện</value>
+  </data>
+  <data name="HookTest.NoConfiguredHook" xml:space="preserve">
+    <value>Hãy thiết lập {0} cho dự án này trước. Hook phải trỏ đến bản WindowDock này.</value>
+  </data>
+  <data name="HookTest.TerminalHelp" xml:space="preserve">
+    <value>Chạy lệnh đã sao chép trong PowerShell ở cửa sổ đích để kiểm tra hook đã cài đặt. Hoặc theo dõi sự kiện agent rồi gửi tin nhắn để kiểm tra agent tự gọi hook.</value>
+  </data>
+  <data name="HookTest.CopyCommand" xml:space="preserve">
+    <value>Sao chép lệnh và đóng</value>
+  </data>
+  <data name="HookTest.ObserveAgent" xml:space="preserve">
+    <value>Chờ sự kiện từ agent</value>
+  </data>
+  <data name="HookTest.ClipboardUnavailable" xml:space="preserve">
+    <value>Không thể truy cập bảng tạm.</value>
+  </data>
+  <data name="HookTest.Status" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="HookTest.Received" xml:space="preserve">
+    <value>WindowDock đã nhận sự kiện hook.</value>
+  </data>
+  <data name="HookTest.ReceivedWithPanel" xml:space="preserve">
+    <value>Đã nhận sự kiện hook. Cửa sổ phù hợp: {0}</value>
+  </data>
+  <data name="HookTest.WaitingForCommand" xml:space="preserve">
+    <value>Chạy lệnh đã sao chép trong cửa sổ đích.</value>
+  </data>
+  <data name="HookTest.WaitingForAgent" xml:space="preserve">
+    <value>Gửi tin nhắn cho agent trong cửa sổ đích.</value>
+  </data>
+  <data name="HookTest.CommandStarted" xml:space="preserve">
+    <value>Lệnh kiểm tra đã đến WindowDock. Đang chờ hook…</value>
+  </data>
+  <data name="HookTest.CallbackMissing" xml:space="preserve">
+    <value>Cửa sổ đã kết nối nhưng phản hồi của hook chưa đến WindowDock.</value>
+  </data>
+  <data name="HookTest.NoEvent" xml:space="preserve">
+    <value>Không nhận được sự kiện kiểm tra sau hai phút.</value>
+  </data>
+  <data name="HookTest.ExecutionFailed" xml:space="preserve">
+    <value>Không thể chạy hook đã cài đặt từ cửa sổ này.</value>
+  </data>
+  <data name="HookTest.NoPanel" xml:space="preserve">
+    <value>Không tìm được bảng đang mở. Gán agent trong Phiên hoặc gắn cửa sổ của agent.</value>
+  </data>
+  <data name="HookTest.WrongPanel" xml:space="preserve">
+    <value>Sự kiện khớp với cửa sổ khác. Hãy kiểm tra cửa sổ đích và thử lại.</value>
+  </data>
+  <data name="HookTest.NotificationsOff" xml:space="preserve">
+    <value>Đã khớp cửa sổ. Bật thông báo agent để kiểm tra thao tác nhấp.</value>
+  </data>
+  <data name="HookTest.NotificationRejected" xml:space="preserve">
+    <value>Đã khớp cửa sổ nhưng Windows không chấp nhận thông báo.</value>
+  </data>
+  <data name="HookTest.NotificationSent" xml:space="preserve">
+    <value>Windows đã chấp nhận thông báo thử. Nhấp để kiểm tra đích.</value>
+  </data>
+  <data name="HookTest.Notification" xml:space="preserve">
+    <value>Kiểm tra tích hợp cho {0}</value>
+  </data>
+  <data name="HookTest.ClickDeferred" xml:space="preserve">
+    <value>Đã nhấp thông báo. Đóng cài đặt để kiểm tra đích.</value>
+  </data>
+  <data name="HookTest.TargetUnavailable" xml:space="preserve">
+    <value>Cửa sổ thử nghiệm không còn trên màn hình nền này.</value>
+  </data>
+  <data name="HookTest.TargetOpened" xml:space="preserve">
+    <value>Nhấp thông báo đã mở cửa sổ phù hợp.</value>
+  </data>
+  <data name="HookTest.TerminalTargetUnavailable" xml:space="preserve">
+    <value>Đã mở cửa sổ. Hãy kiểm tra thẻ hoặc ngăn đã gán trong terminal.</value>
+  </data>
+  <data name="HookTest.CannotConnect" xml:space="preserve">
+    <value>Không thể kết nối WindowDock để kiểm tra. Hãy bắt đầu kiểm tra mới và chạy lệnh đã sao chép trong cửa sổ đích.</value>
+  </data>
+  <data name="HookTest.ReadResult" xml:space="preserve">
+    <value>Xem kết quả trong WindowDock tại Tích hợp agent → Kiểm tra tích hợp.</value>
+  </data>
+  <data name="Snapshots.UndoPending" xml:space="preserve">
+    <value>Đã hoàn tác “{0}”. Có {1} cửa sổ đang chờ kết nối lại.</value>
+  </data>
 </root>

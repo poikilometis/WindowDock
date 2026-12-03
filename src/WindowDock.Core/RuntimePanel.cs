@@ -72,4 +72,5 @@ internal sealed class RuntimePanel(WindowRecord record, string? savedId = null) 
 
 internal sealed record PendingHookSession(AgentSignal Signal, DateTime LastSeen, string? PanelId = null, DateTime? StateSince = null);
 internal sealed record PanelHistory(SavedPanel Saved, WindowRecord Record, string Status, string Message, bool Attention);
-internal sealed record WorkspaceHistory(string Name, List<WorkspaceConfig> Workspaces, string Selected, List<PanelHistory> Panels, List<SavedPanel> Pending);
+internal sealed record WorkspaceHistory(string Name, List<WorkspaceConfig> Workspaces, string Selected, List<PanelHistory> Panels,
+    List<SavedPanel> Pending, List<WindowRule>? Rules);

@@ -13,6 +13,7 @@ internal static class DesktopAdvancedTests
     internal static async Task RunAsync(MainWindow main, RuntimePanel first)
     {
         await HookCallbacksAsync(first);
+        await DesktopHookVerificationTests.RunAsync(main, first);
         await DesktopVersioningTests.RunAsync(first);
         await ConsoleAsync(main);
         await DesktopConsoleWheelTest.RunAsync(main, first);

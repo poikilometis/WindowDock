@@ -126,6 +126,8 @@ internal static partial class Program
         existing.ProjectDirectory = roles[1].ProjectDirectory;
         session.Poll(forceRestore: true);
         Check(session.Panels.Single().Id == roles[1].Id, "A live window with a matching working folder did not restore its own role.");
+        Check(session.RecoveryReportRows().Single(row => row.Saved == roles[1]).State == RecoveryState.LiveAttached,
+            "The live-window result disappeared when the saved role was restored.");
 
         var ordinary = Candidate(3501, "Same title");
         backend.Candidates.Add(ordinary);
@@ -151,6 +153,8 @@ internal static partial class Program
         }
         var recovery = session.RecoverShortcutsAsync(startup: true, Start, CancellationToken.None);
         Check(completions == 1 && session.Pending.Count == 2, "Startup did not wait for its first shortcut launch.");
+        Check(session.DescribeRecovery(roles[0]) is { State: RecoveryState.ShortcutStarting } starting && starting.Launcher == shortcutPath,
+            "The row does not show the current shortcut launch.");
         await session.RecoverShortcutsAsync(startup: false, Start, CancellationToken.None);
         Check(completions == 1, "A second restore request launched the same window again.");
         release.SetResult(new(13510, 3510000));
@@ -160,6 +164,8 @@ internal static partial class Program
         Check(session.Panels.Single(panel => panel.Id == roles[2].Id).Capture().RecoveryShortcutId == shortcut.Id &&
             session.Panels.All(panel => panel.Record.Hwnd != ordinary.Handle) && session.SelectedWorkspace != tab.Id,
             "A changed terminal host lost its shortcut, captured the ordinary terminal or selected a different tab.");
+        Check(session.RecoveryReportRows().Count(row => row.State == RecoveryState.ShortcutAttached && row.Launcher == shortcutPath) == 2,
+            "The individual shortcut results were not kept.");
 
         var missing = new SavedPanel
         {
@@ -172,6 +178,8 @@ internal static partial class Program
         backend.Candidates.Add(pendingPrivate);
         Check(await session.RecoverShortcutsAsync(startup: false, Start, CancellationToken.None) is not null &&
             completions == 2 && session.Pending.Contains(missing), "Recovery duplicated an unmatched live private terminal.");
+        Check(session.DescribeRecovery(missing) is { State: RecoveryState.Ambiguous, Matches: 1 },
+            "The ambiguous private terminal was not identified in its row.");
         session.AttachSavedWindow(missing, pendingPrivate);
         Check(!session.Pending.Contains(missing) && session.Panels.Single(panel => panel.Id == missing.Id).LayoutSlot == 3,
             "Explicit selection failed to dock an open window in the saved slot.");
@@ -187,6 +195,19 @@ internal static partial class Program
             _ => throw new FileNotFoundException("Missing shortcut fixture"), CancellationToken.None);
         Check(failed?.Contains("Missing shortcut fixture", StringComparison.Ordinal) == true && session.Pending.Contains(failedRole),
             "A failed shortcut launch did not report its error and keep the pending window.");
+        Check(session.DescribeRecovery(failedRole) is { State: RecoveryState.ShortcutFailed, Error: "Missing shortcut fixture" },
+            "The launch error was not retained for the individual window.");
+
+        var untouched = GroupPersistence.Clone(failedRole);
+        untouched.Id = "unselected-private";
+        untouched.Order++;
+        session.Pending.Add(untouched);
+        var selected = new HashSet<string> { failedRole.Id };
+        var attempts = completions;
+        Check(await session.RecoverShortcutsAsync(false, Start, CancellationToken.None, restoreOnly: selected) is null &&
+            completions == attempts + 1 && session.Pending.Single() == untouched &&
+            session.RecoveryReportRows().Any(row => row.Saved == failedRole && row.State == RecoveryState.ShortcutAttached),
+            "Retrying one role also launched an unselected saved window or lost the selected result.");
         report.Add("PASS reboot shortcut recovery, running-window disambiguation, cross-host launch matching, retry protection, and saved slots.");
     }
 }

@@ -21,6 +21,7 @@ internal interface IWindowBackend : IDisposable
     WindowRecord Attach(WindowCandidate candidate, string workspace);
     WindowRecord Link(WindowCandidate candidate, string workspace) => throw new PlatformNotSupportedException(UnavailableReason);
     bool KeepExternal(WindowRecord record) => false;
+    ShortcutProcess OpenProjectShortcut(string path, string directory) => throw new PlatformNotSupportedException(UnavailableReason);
     bool Release(WindowRecord record, out string? error);
     bool IsAlive(WindowRecord record);
     string Title(WindowRecord record);

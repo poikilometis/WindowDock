@@ -21,10 +21,12 @@ internal sealed partial class WindowsWindowBackend
         }
     }
 
-    internal void NotifyAgent(string message, Action activate)
+    internal bool NotifyAgent(string message, Action activate)
     {
-        if (attentionTray?.Notify(message, activate) == false)
+        var sent = attentionTray?.Notify(message, activate) == true;
+        if (!sent)
             Store.Log("Windows did not accept a WindowDock agent notification.");
+        return sent;
     }
 }
 

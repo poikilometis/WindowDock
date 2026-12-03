@@ -1638,4 +1638,355 @@
   <data name="Workflow.NoWaitingAgents" xml:space="preserve">
     <value>Ninguna sesión requiere atención.</value>
   </data>
+  <data name="Git.AllWorktrees" xml:space="preserve"><value>Todos los árboles de trabajo</value></data>
+  <data name="Git.FilterWorktree" xml:space="preserve"><value>Filtrar por árbol de trabajo de Git</value></data>
+  <data name="Git.ChooseWorktree" xml:space="preserve"><value>Elegir árbol de trabajo de Git</value></data>
+  <data name="Git.ListWorktrees" xml:space="preserve"><value>Mostrar árboles de trabajo</value></data>
+  <data name="Git.Loading" xml:space="preserve"><value>Cargando árboles de trabajo…</value></data>
+  <data name="Git.NoWorktrees" xml:space="preserve"><value>No se encontraron árboles de trabajo de Git en esta carpeta.</value></data>
+  <data name="Git.SelectWorktree" xml:space="preserve"><value>Selecciona un árbol de trabajo.</value></data>
+  <data name="Git.ShortcutOwnSettings" xml:space="preserve"><value>Configura los argumentos y el entorno en el acceso directo de Windows o en su destino.</value></data>
+  <data name="ExternalLayout.Arrange" xml:space="preserve"><value>Organizar ventanas vinculadas en la pantalla</value></data>
+  <data name="ExternalLayout.Summary" xml:space="preserve"><value>Se organizaron {0} de {1} ventanas vinculadas.</value></data>
+  <data name="ExternalLayout.Placed" xml:space="preserve"><value>Organizada</value></data>
+  <data name="ExternalLayout.Gone" xml:space="preserve"><value>Ventana cerrada o desvinculada</value></data>
+  <data name="ExternalLayout.Unresponsive" xml:space="preserve"><value>La aplicación no responde</value></data>
+  <data name="ExternalLayout.OtherDesktop" xml:space="preserve"><value>La ventana está en otro escritorio virtual</value></data>
+  <data name="ExternalLayout.FullScreen" xml:space="preserve"><value>La ventana está a pantalla completa</value></data>
+  <data name="ExternalLayout.WindowsRefused" xml:space="preserve"><value>Windows rechazó el movimiento de la ventana</value></data>
+  <data name="ExternalLayout.OutsideTile" xml:space="preserve"><value>La ventana no cabe en su espacio</value></data>
+  <data name="AgentInbox.Inbox" xml:space="preserve">
+    <value>Bandeja</value>
+  </data>
+  <data name="AgentInbox.History" xml:space="preserve">
+    <value>Historial</value>
+  </data>
+  <data name="AgentInbox.Live" xml:space="preserve">
+    <value>En directo</value>
+  </data>
+  <data name="AgentInbox.NoUnread" xml:space="preserve">
+    <value>No hay eventos de agentes sin leer.</value>
+  </data>
+  <data name="AgentInbox.OtherSessions" xml:space="preserve">
+    <value>Otras sesiones</value>
+  </data>
+  <data name="AgentInbox.RequestedInput" xml:space="preserve">
+    <value>Solicitó una respuesta</value>
+  </data>
+  <data name="AgentInbox.Elapsed" xml:space="preserve">
+    <value>Hace {0}</value>
+  </data>
+  <data name="AgentInbox.MarkRead" xml:space="preserve">
+    <value>Marcar como leído</value>
+  </data>
+  <data name="AgentInbox.MarkUnread" xml:space="preserve">
+    <value>Marcar como no leído</value>
+  </data>
+  <data name="AgentInbox.Snooze" xml:space="preserve">
+    <value>Posponer 15 minutos</value>
+  </data>
+  <data name="AgentInbox.Resume" xml:space="preserve">
+    <value>Dejar de posponer</value>
+  </data>
+  <data name="AgentInbox.SnoozedUntil" xml:space="preserve">
+    <value>Pospuesto hasta {0}</value>
+  </data>
+  <data name="AgentInbox.UnreadCount" xml:space="preserve">
+    <value>Bandeja de agentes · Sin leer {0}</value>
+  </data>
+  <data name="Snapshots.Menu" xml:space="preserve">
+    <value>Instantáneas y plantillas</value>
+  </data>
+  <data name="Snapshots.Save" xml:space="preserve">
+    <value>Guardar instantánea con nombre…</value>
+  </data>
+  <data name="Snapshots.Saved" xml:space="preserve">
+    <value>Se guardó la instantánea «{0}».</value>
+  </data>
+  <data name="Snapshots.Open" xml:space="preserve">
+    <value>Instantáneas del espacio de trabajo…</value>
+  </data>
+  <data name="Snapshots.Empty" xml:space="preserve">
+    <value>Guarda una instantánea para comparar o restaurar este espacio de trabajo más adelante.</value>
+  </data>
+  <data name="Snapshots.Preview" xml:space="preserve">
+    <value>Ver cambios</value>
+  </data>
+  <data name="Snapshots.Restore" xml:space="preserve">
+    <value>Restaurar instantánea</value>
+  </data>
+  <data name="Snapshots.RestoreScope" xml:space="preserve">
+    <value>Restaurar</value>
+  </data>
+  <data name="Snapshots.AllTabs" xml:space="preserve">
+    <value>Todas las pestañas y reglas</value>
+  </data>
+  <data name="Snapshots.Current" xml:space="preserve">
+    <value>Diseño actual</value>
+  </data>
+  <data name="Snapshots.Snapshot" xml:space="preserve">
+    <value>Diseño guardado</value>
+  </data>
+  <data name="Snapshots.NoWindows" xml:space="preserve">
+    <value>No hay ventanas</value>
+  </data>
+  <data name="Snapshots.RestoreHelp" xml:space="preserve">
+    <value>Las ventanas disponibles se vuelven a conectar. Las adicionales vuelven al escritorio y las que faltan quedan pendientes.</value>
+  </data>
+  <data name="Snapshots.Restored" xml:space="preserve">
+    <value>Se restauró la instantánea «{0}».</value>
+  </data>
+  <data name="Snapshots.RestoredWithUnreleased" xml:space="preserve">
+    <value>Se restauró la instantánea «{0}». Las ventanas que no se pudieron liberar están en una pestaña aparte.</value>
+  </data>
+  <data name="Snapshots.UnreleasedTab" xml:space="preserve">
+    <value>Ventanas del diseño anterior</value>
+  </data>
+  <data name="Snapshots.TabWindowCounts" xml:space="preserve">
+    <value>Pestañas {0} · Ventanas {1}</value>
+  </data>
+  <data name="Snapshots.Change.Added" xml:space="preserve">
+    <value>Añadida</value>
+  </data>
+  <data name="Snapshots.Change.Removed" xml:space="preserve">
+    <value>Eliminada</value>
+  </data>
+  <data name="Snapshots.Change.Modified" xml:space="preserve">
+    <value>Modificada</value>
+  </data>
+  <data name="Snapshots.Change.Same" xml:space="preserve">
+    <value>Sin cambios</value>
+  </data>
+  <data name="Snapshots.InvalidSnapshot" xml:space="preserve">
+    <value>Esta instantánea del espacio de trabajo no es válida.</value>
+  </data>
+  <data name="Snapshots.TemplateFile" xml:space="preserve">
+    <value>Plantilla de WindowDock</value>
+  </data>
+  <data name="Snapshots.ExportTemplate" xml:space="preserve">
+    <value>Exportar plantilla…</value>
+  </data>
+  <data name="Snapshots.ImportTemplate" xml:space="preserve">
+    <value>Importar plantilla…</value>
+  </data>
+  <data name="Snapshots.Exported" xml:space="preserve">
+    <value>Se exportó la plantilla del espacio de trabajo.</value>
+  </data>
+  <data name="Snapshots.LocalFileRequired" xml:space="preserve">
+    <value>Elige un archivo local.</value>
+  </data>
+  <data name="Snapshots.Import" xml:space="preserve">
+    <value>Añadir pestañas</value>
+  </data>
+  <data name="Snapshots.ImportHelp" xml:space="preserve">
+    <value>Añade pestañas y reglas al espacio de trabajo actual. Revísalas antes de importar.</value>
+  </data>
+  <data name="Snapshots.MappingHelp" xml:space="preserve">
+    <value>Asigna las rutas y pantallas de abajo. Se omitirán las reglas con rutas sin asignar.</value>
+  </data>
+  <data name="Snapshots.EnableRules" xml:space="preserve">
+    <value>Activar las reglas de captura importadas</value>
+  </data>
+  <data name="Snapshots.MainWindow" xml:space="preserve">
+    <value>Mantener en la ventana principal</value>
+  </data>
+  <data name="Snapshots.Binding.Directory" xml:space="preserve">
+    <value>Carpeta del proyecto</value>
+  </data>
+  <data name="Snapshots.Binding.Executable" xml:space="preserve">
+    <value>Ejecutable</value>
+  </data>
+  <data name="Snapshots.Binding.Image" xml:space="preserve">
+    <value>Imagen de fondo</value>
+  </data>
+  <data name="Snapshots.Binding.Display" xml:space="preserve">
+    <value>Pantalla</value>
+  </data>
+  <data name="Snapshots.Exclusion" xml:space="preserve">
+    <value>Exclusión</value>
+  </data>
+  <data name="Snapshots.CaptureRule" xml:space="preserve">
+    <value>Regla de captura</value>
+  </data>
+  <data name="Snapshots.InvalidTemplate" xml:space="preserve">
+    <value>Este archivo no es una plantilla compatible con WindowDock.</value>
+  </data>
+  <data name="Snapshots.Imported" xml:space="preserve">
+    <value>Pestañas importadas {0} · Reglas importadas {1} · Reglas omitidas {2}.</value>
+  </data>
+  <data name="ExternalLayout.DisplayUnavailable" xml:space="preserve"><value>La pantalla seleccionada ya no está disponible.</value></data>
+  <data name="RecoveryReport.Title" xml:space="preserve">
+    <value>Recuperación de ventanas</value>
+  </data>
+  <data name="RecoveryReport.Empty" xml:space="preserve">
+    <value>No hay ventanas pendientes ni resultados de recuperación.</value>
+  </data>
+  <data name="RecoveryReport.RestoreAll" xml:space="preserve">
+    <value>Restaurar todo</value>
+  </data>
+  <data name="RecoveryReport.Retry" xml:space="preserve">
+    <value>Reintentar esta ventana</value>
+  </data>
+  <data name="RecoveryReport.EditShortcut" xml:space="preserve">
+    <value>Comprobar acceso directo…</value>
+  </data>
+  <data name="RecoveryReport.Unchecked" xml:space="preserve">
+    <value>Sin comprobar</value>
+  </data>
+  <data name="RecoveryReport.Unavailable" xml:space="preserve">
+    <value>Gestión de ventanas no disponible</value>
+  </data>
+  <data name="RecoveryReport.TabFull" xml:space="preserve">
+    <value>La pestaña guardada está llena</value>
+  </data>
+  <data name="RecoveryReport.NoMatch" xml:space="preserve">
+    <value>No hay una ventana abierta coincidente</value>
+  </data>
+  <data name="RecoveryReport.Ambiguous" xml:space="preserve">
+    <value>Una posible coincidencia requiere confirmación</value>
+  </data>
+  <data name="RecoveryReport.SeveralMatches" xml:space="preserve">
+    <value>{0} coincidencias posibles. Elige la ventana correcta.</value>
+  </data>
+  <data name="RecoveryReport.AttachFailed" xml:space="preserve">
+    <value>Se encontró la ventana, pero no se pudo acoplar</value>
+  </data>
+  <data name="RecoveryReport.ShortcutUnavailable" xml:space="preserve">
+    <value>El acceso directo no existe o no es accesible</value>
+  </data>
+  <data name="RecoveryReport.ShortcutManual" xml:space="preserve">
+    <value>El inicio automático de este acceso está desactivado</value>
+  </data>
+  <data name="RecoveryReport.ShortcutStarting" xml:space="preserve">
+    <value>Abriendo el acceso directo y esperando su ventana…</value>
+  </data>
+  <data name="RecoveryReport.ShortcutTimedOut" xml:space="preserve">
+    <value>Se abrió el acceso directo, pero no apareció su ventana</value>
+  </data>
+  <data name="RecoveryReport.ShortcutFailed" xml:space="preserve">
+    <value>No se pudo abrir el acceso directo</value>
+  </data>
+  <data name="RecoveryReport.ShortcutBusy" xml:space="preserve">
+    <value>Revisa el intento anterior de abrir el acceso directo</value>
+  </data>
+  <data name="RecoveryReport.ProjectManual" xml:space="preserve">
+    <value>El inicio automático de este proyecto está desactivado</value>
+  </data>
+  <data name="RecoveryReport.ProjectStarting" xml:space="preserve">
+    <value>Comando del proyecto iniciado. Esperando su ventana…</value>
+  </data>
+  <data name="RecoveryReport.ProjectTimedOut" xml:space="preserve">
+    <value>Se inició el comando del proyecto, pero no apareció su ventana</value>
+  </data>
+  <data name="RecoveryReport.ProjectFailed" xml:space="preserve">
+    <value>No se pudo recuperar la ventana del proyecto</value>
+  </data>
+  <data name="RecoveryReport.TerminalStarting" xml:space="preserve">
+    <value>Esperando a Windows Terminal…</value>
+  </data>
+  <data name="RecoveryReport.TerminalTimedOut" xml:space="preserve">
+    <value>Se abrió Windows Terminal, pero sin una ventana coincidente</value>
+  </data>
+  <data name="RecoveryReport.TerminalFailed" xml:space="preserve">
+    <value>No se pudo abrir Windows Terminal</value>
+  </data>
+  <data name="RecoveryReport.LiveAttached" xml:space="preserve">
+    <value>Ventana abierta reconectada</value>
+  </data>
+  <data name="RecoveryReport.ShortcutAttached" xml:space="preserve">
+    <value>Recuperada con el acceso directo guardado</value>
+  </data>
+  <data name="RecoveryReport.ProjectAttached" xml:space="preserve">
+    <value>Recuperada con el comando del proyecto</value>
+  </data>
+  <data name="RecoveryReport.ManualAttached" xml:space="preserve">
+    <value>Recuperada al elegir una ventana abierta</value>
+  </data>
+  <data name="HookTest.Title" xml:space="preserve">
+    <value>Probar integración</value>
+  </data>
+  <data name="HookTest.DetectWindow" xml:space="preserve">
+    <value>Detectar a partir del evento</value>
+  </data>
+  <data name="HookTest.NoConfiguredHook" xml:space="preserve">
+    <value>Configura primero {0} para este proyecto. Su hook debe apuntar a esta copia de WindowDock.</value>
+  </data>
+  <data name="HookTest.TerminalHelp" xml:space="preserve">
+    <value>Ejecuta el comando copiado en PowerShell en el terminal de destino para probar el hook instalado. O elige esperar un evento y envía un mensaje al agente para comprobar que ejecute el hook.</value>
+  </data>
+  <data name="HookTest.CopyCommand" xml:space="preserve">
+    <value>Copiar comando y cerrar</value>
+  </data>
+  <data name="HookTest.ObserveAgent" xml:space="preserve">
+    <value>Esperar evento del agente</value>
+  </data>
+  <data name="HookTest.ClipboardUnavailable" xml:space="preserve">
+    <value>No se pudo acceder al portapapeles.</value>
+  </data>
+  <data name="HookTest.Status" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="HookTest.Received" xml:space="preserve">
+    <value>WindowDock recibió el evento del hook.</value>
+  </data>
+  <data name="HookTest.ReceivedWithPanel" xml:space="preserve">
+    <value>Evento recibido. Ventana coincidente: {0}</value>
+  </data>
+  <data name="HookTest.WaitingForCommand" xml:space="preserve">
+    <value>Ejecuta el comando copiado en el terminal de destino.</value>
+  </data>
+  <data name="HookTest.WaitingForAgent" xml:space="preserve">
+    <value>Envía un mensaje al agente en el terminal de destino.</value>
+  </data>
+  <data name="HookTest.CommandStarted" xml:space="preserve">
+    <value>El comando de prueba llegó a WindowDock. Esperando el hook…</value>
+  </data>
+  <data name="HookTest.CallbackMissing" xml:space="preserve">
+    <value>El terminal se conectó, pero el evento del hook no llegó a WindowDock.</value>
+  </data>
+  <data name="HookTest.NoEvent" xml:space="preserve">
+    <value>No llegó un evento de prueba en dos minutos.</value>
+  </data>
+  <data name="HookTest.ExecutionFailed" xml:space="preserve">
+    <value>No se pudo ejecutar el hook instalado desde este terminal.</value>
+  </data>
+  <data name="HookTest.NoPanel" xml:space="preserve">
+    <value>No se encontró un panel abierto. Vincula al agente en Sesiones o acopla su ventana.</value>
+  </data>
+  <data name="HookTest.WrongPanel" xml:space="preserve">
+    <value>El evento coincidió con otra ventana. Comprueba el terminal y repite la prueba.</value>
+  </data>
+  <data name="HookTest.NotificationsOff" xml:space="preserve">
+    <value>Ventana encontrada. Activa las notificaciones de agentes para probar el clic.</value>
+  </data>
+  <data name="HookTest.NotificationRejected" xml:space="preserve">
+    <value>Se encontró la ventana, pero Windows no aceptó la notificación.</value>
+  </data>
+  <data name="HookTest.NotificationSent" xml:space="preserve">
+    <value>Windows aceptó la notificación de prueba. Haz clic para comprobar el destino.</value>
+  </data>
+  <data name="HookTest.Notification" xml:space="preserve">
+    <value>Prueba de integración para {0}</value>
+  </data>
+  <data name="HookTest.ClickDeferred" xml:space="preserve">
+    <value>Has hecho clic en la notificación. Cierra los ajustes para comprobar el destino.</value>
+  </data>
+  <data name="HookTest.TargetUnavailable" xml:space="preserve">
+    <value>La ventana de prueba ya no está disponible en este escritorio.</value>
+  </data>
+  <data name="HookTest.TargetOpened" xml:space="preserve">
+    <value>El clic en la notificación abrió la ventana coincidente.</value>
+  </data>
+  <data name="HookTest.TerminalTargetUnavailable" xml:space="preserve">
+    <value>Ventana abierta. Comprueba la pestaña o el panel del terminal asignado.</value>
+  </data>
+  <data name="HookTest.CannotConnect" xml:space="preserve">
+    <value>No se pudo contactar con WindowDock para esta prueba. Inicia otra prueba y ejecuta el comando copiado en el terminal indicado.</value>
+  </data>
+  <data name="HookTest.ReadResult" xml:space="preserve">
+    <value>Consulta el resultado en WindowDock, en Integraciones de agentes → Probar integración.</value>
+  </data>
+  <data name="Snapshots.UndoPending" xml:space="preserve">
+    <value>Se deshizo «{0}». Ventanas pendientes de volver a conectarse {1}.</value>
+  </data>
 </root>

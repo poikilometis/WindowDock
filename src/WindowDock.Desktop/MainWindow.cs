@@ -139,14 +139,14 @@ internal sealed partial class MainWindow : Window
             Session.Backend.HoverEnabled = Session.Config.HoverScroll;
             if (OperatingSystem.IsWindows() && Session.Backend is WindowsWindowBackend windows)
             {
-                windows.SignalHandler = Session.ReceiveAgentSignal;
+                windows.SignalHandler = ReceiveDesktopAgentSignal;
                 UpdateShortcuts();
                 UpdateAttentionCount();
             }
             if (Program.CrashTarget == 0) signals = new(async signal =>
             {
                 if (closing) return false;
-                return await Dispatcher.UIThread.InvokeAsync(() => !closing && Session.ReceiveAgentSignal(signal));
+                return await Dispatcher.UIThread.InvokeAsync(() => !closing && ReceiveDesktopAgentSignal(signal));
             });
             StartDisplayTracking();
             ApplyAppearance(); UpdateCollectCaption(); Poll(); timer.Start(); QueueSync();
@@ -199,10 +199,13 @@ internal sealed partial class MainWindow : Window
     private void Poll()
     {
         if (closing) return;
+        PollHookTest();
         UpdateWakefulness();
+        if (DateTime.UtcNow >= nextInboxRefresh) QueueAttentionUpdate();
         PollUpdates();
         if (dialogDepth > 0) { Session.Backend.Maintain(); return; }
         UserAction(() => { Session.Poll(); RefreshStatus(); Session.Backend.Maintain(); });
+        PollGitLabels();
         if (OperatingSystem.IsWindows()) PollTerminalHistory();
         if (status.IsVisible && DateTime.UtcNow > statusUntil) status.IsVisible = false;
     }

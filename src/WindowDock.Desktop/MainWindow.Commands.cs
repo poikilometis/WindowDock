@@ -22,10 +22,11 @@ internal sealed partial class MainWindow
             editor.Opened -= Raise;
             dialogDepth--;
             QueueSync();
+            ResumeHookTestNotification();
             if (dialogDepth == 0 && deferredAgentNotification is { } notification)
             {
                 deferredAgentNotification = null;
-                Dispatcher.UIThread.Post(() => OpenAgentNotification(notification.Panel, notification.SessionKey));
+                Dispatcher.UIThread.Post(() => OpenAgentNotification(notification.Panel, notification.SessionKey, notification.InboxId));
             }
         }
     }
@@ -93,6 +94,7 @@ internal sealed partial class MainWindow
             LayoutMenu(Session.Current)
         ];
         entries.Add(Group(L10n.Get("MainWindowCommands.Workspaces"), [
+            WorkspaceSnapshotsMenu(),
             Item(L10n.Get("MainWindowCommands.SaveGroups"), () => Session.Save()),
             Item(L10n.Get("MainWindowCommands.RestoreAvailableWindows"), () => Session.Poll(true)),
             AsyncItem(L10n.Format("MainWindowCommands.PendingWindows", Session.Pending.Count), async () => { await ShowEditorAsync(new PendingGroupsWindow(this)); }),
@@ -159,7 +161,9 @@ internal sealed partial class MainWindow
         }
         choices.Add(Group(L10n.Get("MainWindowCommands.GridColumns"), columns));
         choices.Add(Item(L10n.Get("MainWindowCommands.ResetProportions"), () => { Session.BeginLayoutChange(); workspace.ColumnWeights.Clear(); workspace.RowWeights.Clear(); workspace.MasterRatio = .6; workspace.PrimaryRatio = .58; workspace.DualRatio = .5; Session.LayoutChanged(); }));
-        choices.Add(AsyncItem(L10n.Get("MainWindowCommands.SizesAndLimit"), () => SettingsAsync(workspace))); return Group(L10n.Get("MainWindowCommands.Layout"), choices);
+        choices.Add(AsyncItem(L10n.Get("MainWindowCommands.SizesAndLimit"), () => SettingsAsync(workspace)));
+        if (OperatingSystem.IsWindows()) choices.Add(ExternalLayoutMenu(workspace));
+        return Group(L10n.Get("MainWindowCommands.Layout"), choices);
     }
     private MenuItem MoveMenu(IReadOnlyList<RuntimePanel> panels)
     {

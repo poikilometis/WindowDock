@@ -113,6 +113,9 @@ Edit the default bindings in **View → Global shortcuts**. Windows may reserve 
 | --- | --- |
 | Find the agent that needs a reply | Set up its project hooks, then open the bell in the toolbar. Select a session to focus its window, or use `Ctrl + Alt + J` to jump to the next one. Turn on **View → Agent notifications in Windows** for alerts in the background. |
 | Reopen a project | Select it in **… → Projects** and review the matches. Keep the running windows and choose whether to start missing commands. Use **Link to project command** in a panel menu to identify an existing window. |
+| Catch up on agent events | Open the bell and use **Inbox** for unread events, **History** for past events, or **Live** for current sessions. Mark an entry read or snooze it for 15 minutes. |
+| Reopen one missing window | Open **… → Workspaces → Pending windows**. Select a row to see its latest outcome, choose a candidate or shortcut, or retry that window. |
+| Save or move a layout | Open **… → Workspaces → Snapshots and templates**. Name a local snapshot, preview its contents, or restore a tab. Export a template to share the layout and rules, then map its local resources on import. |
 | Collect only the windows you need | Right-click **Collect windows → Collect with filters**. Filter by title or application, limit the list to terminals, or include minimized windows. **Last collection results** shows each outcome. |
 | Work on a smaller screen | Choose **Layout → Adaptive grid**. It switches to a stack when the tiles would exceed the available height. Use a panel’s **Pin beside the stack** action to keep a second window visible when there is room. |
 | Move the group to another screen | Choose **View → Move WindowDock to display**. WindowDock remembers its placement for each display setup. |
@@ -125,6 +128,13 @@ Agent status comes from configured hooks. Sessions in a shared Windows Terminal 
 - In a panel's **… → Split area** menu, add an area to the right or below. Add a window to the new area or drag another panel into it. Drag the dividers to size the areas. Select **Layout → Custom layout** to return to the saved splits after using another layout.
 - Right-click a WindowDock tab and choose **Open tab on display**. Its separate window retains live input and can stay open while the main window is minimized. A bound display that disconnects makes the tab available in the main window again.
 - To bind a tab to a virtual desktop, open WindowDock on that desktop and select **Bind to this virtual desktop** from the same menu. Use Windows Task View to switch desktops.
+- To place linked windows on the desktop, right-click their tab and choose **Layout → Arrange linked windows on display**. The tab's tile positions are projected onto the display's usable area. WindowDock reports windows that could not be moved or sized.
+
+### Git worktrees
+
+Install Git and make it available on your PATH. WindowDock shows the repository and branch for a window when a project command or an agent hook supplies its working folder. Open `Ctrl+Alt+K` to filter by the detected worktree.
+
+In **Manage projects → Edit project → Edit command**, choose a Git worktree to set the starting folder. The **Program** field also accepts the absolute path to a Windows `.lnk` launcher. For a shortcut, keep its arguments and environment in the shortcut or its target. WindowDock uses the chosen folder as **Start in** on a temporary launch copy. A launcher that changes its own working directory can still select a different folder.
 
 ### Customize colors and keep work running
 

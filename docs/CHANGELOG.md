@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 — Unreleased
+
+- **Catch up on agent requests.** The bell keeps a local inbox for requests, errors, and completions, grouped by project. Mark an entry read, snooze it for 15 minutes, or open the associated window.
+- **See what happened to each restored window.** Pending Windows shows the outcome for individual windows. Review candidates, check a saved shortcut, and retry one window from the list.
+- **Trace an agent notification.** Agent Integrations can verify the project's installed hook from the intended terminal and show where delivery, window matching, or the notification needs attention.
+- **Save and share layouts.** Name a workspace snapshot, preview its changes, and restore one tab or the whole snapshot. Export a template for another machine and map its folders and displays on import.
+- **Find the right Git checkout.** Window titles show the repository and branch when the working folder is known. Search can filter by worktree, and project commands can choose an existing worktree as their working directory.
+- **Arrange linked windows on the desktop.** Apply a tab's layout to linked windows on a selected display and keep their native title bars, menus, and input.
+
 ## 0.2.3 — Reopen your work and check agents from the toolbar
 
 - **Reopen the right terminal or app.** Assign the original Windows shortcut to a saved window to reopen it through the same launcher after a restart. This is useful for terminals started through a custom or sandboxed shortcut. Pick an open window manually when several candidates look alike.

@@ -1638,4 +1638,355 @@
   <data name="Workflow.NoWaitingAgents" xml:space="preserve">
     <value>ไม่มีเซสชันที่ต้องตรวจสอบ</value>
   </data>
+  <data name="Git.AllWorktrees" xml:space="preserve"><value>เวิร์กทรีทั้งหมด</value></data>
+  <data name="Git.FilterWorktree" xml:space="preserve"><value>กรองตามเวิร์กทรี Git</value></data>
+  <data name="Git.ChooseWorktree" xml:space="preserve"><value>เลือกเวิร์กทรี Git</value></data>
+  <data name="Git.ListWorktrees" xml:space="preserve"><value>แสดงรายการเวิร์กทรี</value></data>
+  <data name="Git.Loading" xml:space="preserve"><value>กำลังโหลดเวิร์กทรี…</value></data>
+  <data name="Git.NoWorktrees" xml:space="preserve"><value>ไม่พบเวิร์กทรี Git ในโฟลเดอร์นี้</value></data>
+  <data name="Git.SelectWorktree" xml:space="preserve"><value>เลือกเวิร์กทรีหนึ่งรายการ</value></data>
+  <data name="Git.ShortcutOwnSettings" xml:space="preserve"><value>ตั้งค่าอาร์กิวเมนต์และตัวแปรสภาพแวดล้อมในทางลัด Windows หรือโปรแกรมเป้าหมาย</value></data>
+  <data name="ExternalLayout.Arrange" xml:space="preserve"><value>จัดหน้าต่างที่ลิงก์ไว้บนจอภาพ</value></data>
+  <data name="ExternalLayout.Summary" xml:space="preserve"><value>จัดหน้าต่างที่ลิงก์ไว้แล้ว {0} จาก {1} หน้าต่าง</value></data>
+  <data name="ExternalLayout.Placed" xml:space="preserve"><value>จัดแล้ว</value></data>
+  <data name="ExternalLayout.Gone" xml:space="preserve"><value>หน้าต่างถูกปิดหรือยกเลิกการลิงก์</value></data>
+  <data name="ExternalLayout.Unresponsive" xml:space="preserve"><value>แอปพลิเคชันไม่ตอบสนอง</value></data>
+  <data name="ExternalLayout.OtherDesktop" xml:space="preserve"><value>หน้าต่างอยู่บนเดสก์ท็อปเสมือนอื่น</value></data>
+  <data name="ExternalLayout.FullScreen" xml:space="preserve"><value>หน้าต่างอยู่ในโหมดเต็มหน้าจอ</value></data>
+  <data name="ExternalLayout.WindowsRefused" xml:space="preserve"><value>Windows ไม่อนุญาตให้ย้ายหน้าต่าง</value></data>
+  <data name="ExternalLayout.OutsideTile" xml:space="preserve"><value>หน้าต่างไม่พอดีกับพื้นที่ที่กำหนด</value></data>
+  <data name="AgentInbox.Inbox" xml:space="preserve">
+    <value>กล่องข้อความ</value>
+  </data>
+  <data name="AgentInbox.History" xml:space="preserve">
+    <value>ประวัติ</value>
+  </data>
+  <data name="AgentInbox.Live" xml:space="preserve">
+    <value>สถานะปัจจุบัน</value>
+  </data>
+  <data name="AgentInbox.NoUnread" xml:space="preserve">
+    <value>ไม่มีเหตุการณ์ที่ยังไม่ได้อ่าน</value>
+  </data>
+  <data name="AgentInbox.OtherSessions" xml:space="preserve">
+    <value>เซสชันอื่น</value>
+  </data>
+  <data name="AgentInbox.RequestedInput" xml:space="preserve">
+    <value>ขอให้ผู้ใช้ตอบ</value>
+  </data>
+  <data name="AgentInbox.Elapsed" xml:space="preserve">
+    <value>{0} ที่แล้ว</value>
+  </data>
+  <data name="AgentInbox.MarkRead" xml:space="preserve">
+    <value>ทำเครื่องหมายว่าอ่านแล้ว</value>
+  </data>
+  <data name="AgentInbox.MarkUnread" xml:space="preserve">
+    <value>ทำเครื่องหมายว่ายังไม่ได้อ่าน</value>
+  </data>
+  <data name="AgentInbox.Snooze" xml:space="preserve">
+    <value>เลื่อน 15 นาที</value>
+  </data>
+  <data name="AgentInbox.Resume" xml:space="preserve">
+    <value>ยกเลิกการเลื่อน</value>
+  </data>
+  <data name="AgentInbox.SnoozedUntil" xml:space="preserve">
+    <value>เลื่อนถึง {0}</value>
+  </data>
+  <data name="AgentInbox.UnreadCount" xml:space="preserve">
+    <value>กล่องข้อความของเอเจนต์ · ยังไม่ได้อ่าน {0}</value>
+  </data>
+  <data name="Snapshots.Menu" xml:space="preserve">
+    <value>สแนปช็อตและเทมเพลต</value>
+  </data>
+  <data name="Snapshots.Save" xml:space="preserve">
+    <value>บันทึกสแนปช็อตพร้อมชื่อ…</value>
+  </data>
+  <data name="Snapshots.Saved" xml:space="preserve">
+    <value>บันทึกสแนปช็อต “{0}” แล้ว</value>
+  </data>
+  <data name="Snapshots.Open" xml:space="preserve">
+    <value>สแนปช็อตพื้นที่ทำงาน…</value>
+  </data>
+  <data name="Snapshots.Empty" xml:space="preserve">
+    <value>บันทึกสแนปช็อตเพื่อเปรียบเทียบหรือคืนค่าพื้นที่ทำงานนี้ในภายหลัง</value>
+  </data>
+  <data name="Snapshots.Preview" xml:space="preserve">
+    <value>ดูการเปลี่ยนแปลง</value>
+  </data>
+  <data name="Snapshots.Restore" xml:space="preserve">
+    <value>คืนค่าสแนปช็อต</value>
+  </data>
+  <data name="Snapshots.RestoreScope" xml:space="preserve">
+    <value>สิ่งที่จะคืนค่า</value>
+  </data>
+  <data name="Snapshots.AllTabs" xml:space="preserve">
+    <value>แท็บและกฎทั้งหมด</value>
+  </data>
+  <data name="Snapshots.Current" xml:space="preserve">
+    <value>เค้าโครงปัจจุบัน</value>
+  </data>
+  <data name="Snapshots.Snapshot" xml:space="preserve">
+    <value>เค้าโครงที่บันทึก</value>
+  </data>
+  <data name="Snapshots.NoWindows" xml:space="preserve">
+    <value>ไม่มีหน้าต่าง</value>
+  </data>
+  <data name="Snapshots.RestoreHelp" xml:space="preserve">
+    <value>หน้าต่างที่พร้อมใช้งานจะเชื่อมต่ออีกครั้ง หน้าต่างส่วนเกินจะกลับไปยังเดสก์ท็อป ส่วนหน้าต่างที่ไม่พบจะอยู่ในรายการรอดำเนินการ</value>
+  </data>
+  <data name="Snapshots.Restored" xml:space="preserve">
+    <value>คืนค่าสแนปช็อต “{0}” แล้ว</value>
+  </data>
+  <data name="Snapshots.RestoredWithUnreleased" xml:space="preserve">
+    <value>คืนค่าสแนปช็อต “{0}” แล้ว หน้าต่างที่แยกออกไม่ได้อยู่ในแท็บแยก</value>
+  </data>
+  <data name="Snapshots.UnreleasedTab" xml:space="preserve">
+    <value>หน้าต่างจากเค้าโครงก่อนหน้า</value>
+  </data>
+  <data name="Snapshots.TabWindowCounts" xml:space="preserve">
+    <value>แท็บ {0} · หน้าต่าง {1}</value>
+  </data>
+  <data name="Snapshots.Change.Added" xml:space="preserve">
+    <value>เพิ่ม</value>
+  </data>
+  <data name="Snapshots.Change.Removed" xml:space="preserve">
+    <value>นำออก</value>
+  </data>
+  <data name="Snapshots.Change.Modified" xml:space="preserve">
+    <value>เปลี่ยนแปลง</value>
+  </data>
+  <data name="Snapshots.Change.Same" xml:space="preserve">
+    <value>ไม่เปลี่ยนแปลง</value>
+  </data>
+  <data name="Snapshots.InvalidSnapshot" xml:space="preserve">
+    <value>สแนปช็อตพื้นที่ทำงานนี้ไม่ถูกต้อง</value>
+  </data>
+  <data name="Snapshots.TemplateFile" xml:space="preserve">
+    <value>เทมเพลต WindowDock</value>
+  </data>
+  <data name="Snapshots.ExportTemplate" xml:space="preserve">
+    <value>ส่งออกเทมเพลต…</value>
+  </data>
+  <data name="Snapshots.ImportTemplate" xml:space="preserve">
+    <value>นำเข้าเทมเพลต…</value>
+  </data>
+  <data name="Snapshots.Exported" xml:space="preserve">
+    <value>ส่งออกเทมเพลตพื้นที่ทำงานแล้ว</value>
+  </data>
+  <data name="Snapshots.LocalFileRequired" xml:space="preserve">
+    <value>เลือกไฟล์ในเครื่อง</value>
+  </data>
+  <data name="Snapshots.Import" xml:space="preserve">
+    <value>เพิ่มแท็บ</value>
+  </data>
+  <data name="Snapshots.ImportHelp" xml:space="preserve">
+    <value>เพิ่มแท็บและกฎในพื้นที่ทำงานปัจจุบัน ตรวจสอบรายการก่อนนำเข้า</value>
+  </data>
+  <data name="Snapshots.MappingHelp" xml:space="preserve">
+    <value>ระบุพาธและจอแสดงผลด้านล่าง ระบบจะข้ามกฎที่ยังไม่ได้ระบุพาธ</value>
+  </data>
+  <data name="Snapshots.EnableRules" xml:space="preserve">
+    <value>เปิดใช้กฎจับหน้าต่างที่นำเข้า</value>
+  </data>
+  <data name="Snapshots.MainWindow" xml:space="preserve">
+    <value>เก็บไว้ในหน้าต่างหลัก</value>
+  </data>
+  <data name="Snapshots.Binding.Directory" xml:space="preserve">
+    <value>โฟลเดอร์โครงการ</value>
+  </data>
+  <data name="Snapshots.Binding.Executable" xml:space="preserve">
+    <value>ไฟล์ปฏิบัติการ</value>
+  </data>
+  <data name="Snapshots.Binding.Image" xml:space="preserve">
+    <value>ภาพพื้นหลัง</value>
+  </data>
+  <data name="Snapshots.Binding.Display" xml:space="preserve">
+    <value>จอแสดงผล</value>
+  </data>
+  <data name="Snapshots.Exclusion" xml:space="preserve">
+    <value>ข้อยกเว้น</value>
+  </data>
+  <data name="Snapshots.CaptureRule" xml:space="preserve">
+    <value>กฎจับหน้าต่าง</value>
+  </data>
+  <data name="Snapshots.InvalidTemplate" xml:space="preserve">
+    <value>ไฟล์นี้ไม่ใช่เทมเพลต WindowDock ที่รองรับ</value>
+  </data>
+  <data name="Snapshots.Imported" xml:space="preserve">
+    <value>นำเข้าแท็บ {0} รายการและกฎ {1} รายการ ข้ามกฎ {2} รายการ</value>
+  </data>
+  <data name="ExternalLayout.DisplayUnavailable" xml:space="preserve"><value>จอภาพที่เลือกไม่พร้อมใช้งานแล้ว</value></data>
+  <data name="RecoveryReport.Title" xml:space="preserve">
+    <value>กู้คืนหน้าต่าง</value>
+  </data>
+  <data name="RecoveryReport.Empty" xml:space="preserve">
+    <value>ไม่มีหน้าต่างที่รอหรือผลการกู้คืน</value>
+  </data>
+  <data name="RecoveryReport.RestoreAll" xml:space="preserve">
+    <value>กู้คืนทั้งหมด</value>
+  </data>
+  <data name="RecoveryReport.Retry" xml:space="preserve">
+    <value>ลองหน้าต่างนี้อีกครั้ง</value>
+  </data>
+  <data name="RecoveryReport.EditShortcut" xml:space="preserve">
+    <value>ตรวจสอบทางลัด…</value>
+  </data>
+  <data name="RecoveryReport.Unchecked" xml:space="preserve">
+    <value>ยังไม่ได้ตรวจสอบ</value>
+  </data>
+  <data name="RecoveryReport.Unavailable" xml:space="preserve">
+    <value>ไม่สามารถจัดการหน้าต่างได้</value>
+  </data>
+  <data name="RecoveryReport.TabFull" xml:space="preserve">
+    <value>แท็บที่บันทึกไม่มีที่ว่าง</value>
+  </data>
+  <data name="RecoveryReport.NoMatch" xml:space="preserve">
+    <value>ไม่พบหน้าต่างที่เปิดอยู่ตรงกัน</value>
+  </data>
+  <data name="RecoveryReport.Ambiguous" xml:space="preserve">
+    <value>ต้องยืนยันหน้าต่างที่อาจตรงกัน</value>
+  </data>
+  <data name="RecoveryReport.SeveralMatches" xml:space="preserve">
+    <value>พบ {0} หน้าต่างที่อาจตรงกัน เลือกหน้าต่างที่ถูกต้อง</value>
+  </data>
+  <data name="RecoveryReport.AttachFailed" xml:space="preserve">
+    <value>พบหน้าต่างแต่ไม่สามารถเชื่อมได้</value>
+  </data>
+  <data name="RecoveryReport.ShortcutUnavailable" xml:space="preserve">
+    <value>ไม่พบไฟล์ทางลัดหรือเข้าถึงไม่ได้</value>
+  </data>
+  <data name="RecoveryReport.ShortcutManual" xml:space="preserve">
+    <value>ปิดการเปิดทางลัดนี้อัตโนมัติ</value>
+  </data>
+  <data name="RecoveryReport.ShortcutStarting" xml:space="preserve">
+    <value>กำลังเปิดทางลัดและรอหน้าต่าง…</value>
+  </data>
+  <data name="RecoveryReport.ShortcutTimedOut" xml:space="preserve">
+    <value>เปิดทางลัดแล้วแต่หน้าต่างไม่ปรากฏ</value>
+  </data>
+  <data name="RecoveryReport.ShortcutFailed" xml:space="preserve">
+    <value>ไม่สามารถเปิดทางลัดได้</value>
+  </data>
+  <data name="RecoveryReport.ShortcutBusy" xml:space="preserve">
+    <value>ตรวจสอบการเปิดทางลัดครั้งก่อน</value>
+  </data>
+  <data name="RecoveryReport.ProjectManual" xml:space="preserve">
+    <value>ปิดการเปิดโครงการนี้อัตโนมัติ</value>
+  </data>
+  <data name="RecoveryReport.ProjectStarting" xml:space="preserve">
+    <value>เริ่มคำสั่งโครงการแล้ว กำลังรอหน้าต่าง…</value>
+  </data>
+  <data name="RecoveryReport.ProjectTimedOut" xml:space="preserve">
+    <value>เริ่มคำสั่งแล้วแต่หน้าต่างไม่ปรากฏ</value>
+  </data>
+  <data name="RecoveryReport.ProjectFailed" xml:space="preserve">
+    <value>กู้คืนหน้าต่างโครงการไม่ได้</value>
+  </data>
+  <data name="RecoveryReport.TerminalStarting" xml:space="preserve">
+    <value>กำลังรอ Windows Terminal…</value>
+  </data>
+  <data name="RecoveryReport.TerminalTimedOut" xml:space="preserve">
+    <value>เปิด Windows Terminal แล้วแต่ไม่พบหน้าต่างที่ตรงกัน</value>
+  </data>
+  <data name="RecoveryReport.TerminalFailed" xml:space="preserve">
+    <value>เปิด Windows Terminal ไม่ได้</value>
+  </data>
+  <data name="RecoveryReport.LiveAttached" xml:space="preserve">
+    <value>เชื่อมกลับไปยังหน้าต่างที่เปิดอยู่แล้ว</value>
+  </data>
+  <data name="RecoveryReport.ShortcutAttached" xml:space="preserve">
+    <value>กู้คืนจากทางลัดที่บันทึก</value>
+  </data>
+  <data name="RecoveryReport.ProjectAttached" xml:space="preserve">
+    <value>กู้คืนด้วยคำสั่งโครงการ</value>
+  </data>
+  <data name="RecoveryReport.ManualAttached" xml:space="preserve">
+    <value>กู้คืนโดยเลือกหน้าต่างที่เปิดอยู่</value>
+  </data>
+  <data name="HookTest.Title" xml:space="preserve">
+    <value>ทดสอบการผสานรวม</value>
+  </data>
+  <data name="HookTest.DetectWindow" xml:space="preserve">
+    <value>ตรวจหาจากเหตุการณ์</value>
+  </data>
+  <data name="HookTest.NoConfiguredHook" xml:space="preserve">
+    <value>ตั้งค่า {0} ให้โครงการนี้ก่อน ฮุกต้องชี้มาที่ WindowDock ชุดนี้</value>
+  </data>
+  <data name="HookTest.TerminalHelp" xml:space="preserve">
+    <value>เรียกใช้คำสั่งที่คัดลอกใน PowerShell ของเทอร์มินัลเป้าหมายเพื่อทดสอบฮุกที่ติดตั้ง หรือเลือกรอกิจกรรมแล้วส่งข้อความถึงเอเจนต์เพื่อดูว่าเอเจนต์เรียกฮุกเอง</value>
+  </data>
+  <data name="HookTest.CopyCommand" xml:space="preserve">
+    <value>คัดลอกคำสั่งและปิด</value>
+  </data>
+  <data name="HookTest.ObserveAgent" xml:space="preserve">
+    <value>รอเหตุการณ์จากเอเจนต์</value>
+  </data>
+  <data name="HookTest.ClipboardUnavailable" xml:space="preserve">
+    <value>ไม่สามารถเข้าถึงคลิปบอร์ด</value>
+  </data>
+  <data name="HookTest.Status" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="HookTest.Received" xml:space="preserve">
+    <value>WindowDock ได้รับเหตุการณ์ของฮุก</value>
+  </data>
+  <data name="HookTest.ReceivedWithPanel" xml:space="preserve">
+    <value>ได้รับเหตุการณ์ของฮุก หน้าต่างที่ตรงกัน: {0}</value>
+  </data>
+  <data name="HookTest.WaitingForCommand" xml:space="preserve">
+    <value>เรียกใช้คำสั่งที่คัดลอกในเทอร์มินัลเป้าหมาย</value>
+  </data>
+  <data name="HookTest.WaitingForAgent" xml:space="preserve">
+    <value>ส่งข้อความถึงเอเจนต์ในเทอร์มินัลเป้าหมาย</value>
+  </data>
+  <data name="HookTest.CommandStarted" xml:space="preserve">
+    <value>คำสั่งทดสอบถึง WindowDock แล้ว กำลังรอฮุก…</value>
+  </data>
+  <data name="HookTest.CallbackMissing" xml:space="preserve">
+    <value>เทอร์มินัลเชื่อมต่อแล้ว แต่การตอบกลับของฮุกไม่ถึง WindowDock</value>
+  </data>
+  <data name="HookTest.NoEvent" xml:space="preserve">
+    <value>ไม่ได้รับเหตุการณ์ทดสอบภายในสองนาที</value>
+  </data>
+  <data name="HookTest.ExecutionFailed" xml:space="preserve">
+    <value>ไม่สามารถเรียกใช้ฮุกที่ติดตั้งจากเทอร์มินัลนี้</value>
+  </data>
+  <data name="HookTest.NoPanel" xml:space="preserve">
+    <value>ไม่พบแผงที่เปิดอยู่ ผูกเอเจนต์ในเซสชันหรือเพิ่มหน้าต่างของเอเจนต์</value>
+  </data>
+  <data name="HookTest.WrongPanel" xml:space="preserve">
+    <value>เหตุการณ์ตรงกับหน้าต่างอื่น ตรวจสอบเทอร์มินัลเป้าหมายและทดสอบอีกครั้ง</value>
+  </data>
+  <data name="HookTest.NotificationsOff" xml:space="preserve">
+    <value>พบหน้าต่างที่ตรงกัน เปิดการแจ้งเตือนเอเจนต์เพื่อทดสอบการคลิก</value>
+  </data>
+  <data name="HookTest.NotificationRejected" xml:space="preserve">
+    <value>พบหน้าต่างที่ตรงกัน แต่ Windows ไม่ยอมรับการแจ้งเตือน</value>
+  </data>
+  <data name="HookTest.NotificationSent" xml:space="preserve">
+    <value>Windows รับการแจ้งเตือนทดสอบแล้ว คลิกเพื่อตรวจสอบปลายทาง</value>
+  </data>
+  <data name="HookTest.Notification" xml:space="preserve">
+    <value>ทดสอบการผสานรวมสำหรับ {0}</value>
+  </data>
+  <data name="HookTest.ClickDeferred" xml:space="preserve">
+    <value>คลิกการแจ้งเตือนแล้ว ปิดการตั้งค่าเพื่อตรวจสอบปลายทาง</value>
+  </data>
+  <data name="HookTest.TargetUnavailable" xml:space="preserve">
+    <value>หน้าต่างทดสอบไม่พร้อมใช้งานบนเดสก์ท็อปนี้อีกต่อไป</value>
+  </data>
+  <data name="HookTest.TargetOpened" xml:space="preserve">
+    <value>การคลิกการแจ้งเตือนเปิดหน้าต่างที่ตรงกันแล้ว</value>
+  </data>
+  <data name="HookTest.TerminalTargetUnavailable" xml:space="preserve">
+    <value>เปิดหน้าต่างแล้ว ตรวจสอบการผูกแท็บหรือบานหน้าต่างเทอร์มินัลที่บันทึกไว้</value>
+  </data>
+  <data name="HookTest.CannotConnect" xml:space="preserve">
+    <value>ไม่สามารถเชื่อมต่อ WindowDock เพื่อทดสอบ เริ่มการทดสอบใหม่แล้วเรียกใช้คำสั่งในเทอร์มินัลเป้าหมาย</value>
+  </data>
+  <data name="HookTest.ReadResult" xml:space="preserve">
+    <value>ดูผลใน WindowDock ที่การผสานรวมเอเจนต์ → ทดสอบการผสานรวม</value>
+  </data>
+  <data name="Snapshots.UndoPending" xml:space="preserve">
+    <value>เลิกทำ “{0}” แล้ว มีหน้าต่างรอเชื่อมต่ออีกครั้ง {1} หน้าต่าง</value>
+  </data>
 </root>
