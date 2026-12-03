@@ -93,10 +93,11 @@ internal sealed class TaskLaunchWindow : EditorWindow
             var url = issue.Text?.Trim();
             if (!string.IsNullOrEmpty(url) && TaskServices.ParseTaskLink(url) is null)
                 throw new InvalidOperationException(L10n.Get("TaskFlow.InvalidIssue"));
-            if (!Path.IsPathFullyQualified(output.Text ?? ""))
+            var destination = Environment.ExpandEnvironmentVariables(output.Text?.Trim() ?? "");
+            if (!Path.IsPathFullyQualified(destination))
                 throw new InvalidOperationException(L10n.Get("TaskFlow.AbsolutePath"));
             Result = new(repository, source.Value, Required(branch, L10n.Get("TaskFlow.NewBranch")),
-                Path.GetFullPath(output.Text!), Required(name, L10n.Get("TaskFlow.Label")), Value<TaskLauncher>(launchers), url);
+                Path.GetFullPath(destination), Required(name, L10n.Get("TaskFlow.Label")), Value<TaskLauncher>(launchers), url);
         };
 
         void SuggestBranch(string suggested)
@@ -145,13 +146,15 @@ internal sealed class TaskLaunchWindow : EditorWindow
                 repoInfo.Text = repository.Root;
                 SuggestFolder();
             }
-            catch (Exception exception) when (!cancellation.IsCancellationRequested)
+            catch (Exception exception)
             {
-                repoInfo.Text = "";
-                Error.Text = exception.Message;
-                Error.IsVisible = true;
+                if (!cancellation.IsCancellationRequested)
+                {
+                    repoInfo.Text = "";
+                    Error.Text = exception.Message;
+                    Error.IsVisible = true;
+                }
             }
-            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
             finally { rootInput.IsEnabled = launchers.IsEnabled = true; Refresh(); }
         }
 
@@ -171,13 +174,15 @@ internal sealed class TaskLaunchWindow : EditorWindow
                 if (string.IsNullOrWhiteSpace(name.Text)) name.Text = data.Name[..Math.Min(name.MaxLength, data.Name.Length)];
                 if (!string.IsNullOrWhiteSpace(data.Branch) && data.Branch.Length <= branch.MaxLength) SuggestBranch(data.Branch);
             }
-            catch (Exception exception) when (!cancellation.IsCancellationRequested)
+            catch (Exception exception)
             {
-                issueInfo.Text = "";
-                Error.Text = exception.Message;
-                Error.IsVisible = true;
+                if (!cancellation.IsCancellationRequested)
+                {
+                    issueInfo.Text = "";
+                    Error.Text = exception.Message;
+                    Error.IsVisible = true;
+                }
             }
-            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
             finally
             {
                 token.Text = "";

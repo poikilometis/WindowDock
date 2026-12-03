@@ -17,6 +17,7 @@ internal sealed class TaskReviewWindow : EditorWindow
         if (shared) Note(L10n.Get("TaskFlow.Shared"));
         var lifetime = new CancellationTokenSource();
         var cancellation = lifetime.Token;
+        CancellationTokenSource? activePreview = null;
         Closed += (_, _) => { lifetime.Cancel(); lifetime.Dispose(); };
 
         var list = new ListBox
@@ -75,8 +76,7 @@ internal sealed class TaskReviewWindow : EditorWindow
 
         var prStatus = DockControls.Note("");
         var checks = new ListBox { Height = 135, IsVisible = false, ItemTemplate = Rows.Template<TaskCheck>(item =>
-            Rows.Line(item.Name, L10n.Get(item.Failed ? "TaskFlow.Failed" :
-                item.State is "SUCCESS" or "NEUTRAL" or "SKIPPED" ? "TaskFlow.Passed" : "TaskFlow.Pending"))) };
+            Rows.Line(item.Name, L10n.Get(item.StatusLabel))) };
         Avalonia.Automation.AutomationProperties.SetName(checks, L10n.Get("TaskFlow.Checks"));
         var openCheck = DockControls.Button(L10n.Get("TaskFlow.OpenCheck"), "detach");
         openCheck.IsVisible = false;
@@ -86,12 +86,16 @@ internal sealed class TaskReviewWindow : EditorWindow
         checks.SelectionChanged += (_, _) => openCheck.IsEnabled = checks.SelectedItem is TaskCheck { Url: not null };
         var sync = DockControls.Button(L10n.Get("TaskFlow.ReadChecks"), "search");
         var prLink = new StackPanel { Orientation = Orientation.Horizontal };
-        sync.IsEnabled = repo.GitHubRepository is not null;
+        sync.IsEnabled = repo.GitHubRepository is not null && repo.Branch != "HEAD";
         sync.Click += async (_, _) =>
         {
+            if (!sync.IsEnabled) return;
             sync.IsEnabled = false;
             Error.IsVisible = false;
             prStatus.Text = L10n.Get("TaskFlow.Loading");
+            prLink.Children.Clear();
+            checks.ItemsSource = null;
+            checks.IsVisible = openCheck.IsVisible = false;
             try
             {
                 var pr = await TaskServices.PullRequestAsync(repo, cancellation);
@@ -104,21 +108,20 @@ internal sealed class TaskReviewWindow : EditorWindow
                     _ => ""
                 };
                 prStatus.Text = string.Join(Environment.NewLine, new[] { summary, review,
-                    pr.Head == repo.Head ? "" : L10n.Get("TaskFlow.DifferentCommit") }.Where(text => text.Length > 0));
+                    pr.Head.Equals(repo.Head, StringComparison.OrdinalIgnoreCase) ? "" : L10n.Get("TaskFlow.DifferentCommit")
+                }.Where(text => text.Length > 0));
                 var button = DockControls.Button(L10n.Get("TaskFlow.OpenPullRequest"), "detach");
                 button.Click += (_, _) => Act(() => OpenUri(pr.Url));
-                if (prLink.Children.Count > 0) prLink.Children.Clear();
                 prLink.Children.Add(button);
                 checks.ItemsSource = pr.Checks.OrderByDescending(item => item.Failed).ToArray();
                 checks.IsVisible = openCheck.IsVisible = pr.Checks.Count > 0;
                 checks.SelectedIndex = 0;
             }
-            catch (Exception exception) when (!cancellation.IsCancellationRequested)
+            catch (Exception exception)
             {
-                prStatus.Text = exception.Message;
+                if (!cancellation.IsCancellationRequested) prStatus.Text = exception.Message;
             }
-            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-            finally { sync.IsEnabled = true; }
+            finally { if (!cancellation.IsCancellationRequested) sync.IsEnabled = true; }
         };
 
         Body.Children.Add(links);
@@ -138,19 +141,24 @@ internal sealed class TaskReviewWindow : EditorWindow
 
         async Task LoadDiffAsync()
         {
+            activePreview?.Cancel();
             var file = list.SelectedItem as WorktreeChange;
             edit.IsEnabled = file is not null && !openingEditor;
-            if (file is null) { preview.Text = ""; return; }
+            if (file is null || cancellation.IsCancellationRequested) { preview.Text = ""; return; }
             preview.Text = L10n.Get("TaskFlow.Loading");
+            using var load = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            activePreview = load;
             try
             {
-                var diff = await TaskGit.DiffAsync(repo.Root, file, baseline, cancellation);
-                if (ReferenceEquals(list.SelectedItem, file)) preview.Text = diff;
+                await Task.Delay(80, load.Token);
+                var diff = await Task.Run(() => TaskGit.DiffAsync(repo.Root, file, baseline, load.Token), load.Token);
+                if (!load.IsCancellationRequested && ReferenceEquals(list.SelectedItem, file)) preview.Text = diff;
             }
             catch (Exception exception)
             {
-                if (!cancellation.IsCancellationRequested && ReferenceEquals(list.SelectedItem, file)) preview.Text = exception.Message;
+                if (!load.IsCancellationRequested && ReferenceEquals(list.SelectedItem, file)) preview.Text = exception.Message;
             }
+            finally { if (ReferenceEquals(activePreview, load)) activePreview = null; }
         }
 
         void Act(Action action)

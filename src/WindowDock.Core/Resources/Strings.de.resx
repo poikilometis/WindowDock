@@ -2386,4 +2386,22 @@
   <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>OpenCode Desktop wurde aufgefordert, diese Sitzung zu öffnen. Das Ereignis bleibt ungelesen.</value></data>
   <data name="AgentInbox.Rebind" xml:space="preserve"><value>Neu zuordnen</value></data>
   <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>Fenster wiederherstellen</value></data>
+  <data name="TaskFlow.CancelledCheck" xml:space="preserve">
+    <value>Abgebrochen oder veraltet</value>
+  </data>
+  <data name="TaskFlow.LinkedPath" xml:space="preserve">
+    <value>Dieser Pfad führt durch einen verknüpften Ordner. Öffnen Sie die Datei im ursprünglichen Checkout.</value>
+  </data>
+  <data name="TaskFlow.NoPullRequest" xml:space="preserve">
+    <value>Zu diesem Branch wurde kein Pull Request gefunden.</value>
+  </data>
+  <data name="TaskFlow.OutputTooLarge" xml:space="preserve">
+    <value>Die Ausgabe ist zu groß für die Anzeige in WindowDock.</value>
+  </data>
+  <data name="TaskFlow.PreviewTruncated" xml:space="preserve">
+    <value>Die Vorschau wurde gekürzt. Öffnen Sie den Diff für den vollständigen Vergleich im Editor.</value>
+  </data>
+  <data name="TaskFlow.WorktreeInGitMetadata" xml:space="preserve">
+    <value>Wählen Sie einen Ordner außerhalb des Git-Metadatenverzeichnisses.</value>
+  </data>
 </root>

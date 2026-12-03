@@ -10,7 +10,7 @@ internal sealed partial class MainWindow
         if (loadingGitLabels || Environment.TickCount64 < nextGitRefresh || WindowState == Avalonia.Controls.WindowState.Minimized)
             return;
         var folders = Session.Panels.Select(Session.GitFolder).OfType<string>().Distinct().ToArray();
-        if (folders.Length == 0) return;
+        if (folders.Length == 0) { nextGitRefresh = Environment.TickCount64 + 2_000; return; }
         _ = UserActionAsync(async () =>
         {
             loadingGitLabels = true;

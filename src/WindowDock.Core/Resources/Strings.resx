@@ -2386,4 +2386,22 @@
   <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>OpenCode Desktop was asked to open this session. The event stays unread.</value></data>
   <data name="AgentInbox.Rebind" xml:space="preserve"><value>Rebind</value></data>
   <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>Restore window</value></data>
+  <data name="TaskFlow.CancelledCheck" xml:space="preserve">
+    <value>Cancelled or stale</value>
+  </data>
+  <data name="TaskFlow.LinkedPath" xml:space="preserve">
+    <value>This path crosses a linked folder. Open the file from its original checkout.</value>
+  </data>
+  <data name="TaskFlow.NoPullRequest" xml:space="preserve">
+    <value>No pull request matches this branch.</value>
+  </data>
+  <data name="TaskFlow.OutputTooLarge" xml:space="preserve">
+    <value>The output is too large to display in WindowDock.</value>
+  </data>
+  <data name="TaskFlow.PreviewTruncated" xml:space="preserve">
+    <value>The preview was shortened. Open the diff in an editor for a full comparison.</value>
+  </data>
+  <data name="TaskFlow.WorktreeInGitMetadata" xml:space="preserve">
+    <value>Choose a folder outside the Git metadata directory.</value>
+  </data>
 </root>

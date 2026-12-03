@@ -68,14 +68,25 @@ internal static partial class Program
         Check(File.ReadAllText(Path.Combine(target, ".runtime", "fixture.dll")) == "fixture", "Portable package extraction excluded its bundled runtime.");
         void RejectPackage(string invalidDigest)
         {
+            var staging = Path.Combine(folder, Guid.NewGuid().ToString("N"));
             var rejected = false;
-            try { ReleaseUpdates.ExtractVerified(zip, target, invalidDigest); }
+            try { ReleaseUpdates.ExtractVerified(zip, staging, invalidDigest); }
             catch (InvalidDataException) { rejected = true; }
-            Check(rejected, "The updater accepted a mismatched digest or a path outside its program scope.");
+            Check(rejected && !Directory.Exists(staging), "The updater wrote files before validating the complete archive.");
         }
         RejectPackage(digest);
         RejectPackage(Package("../outside.txt"));
         RejectPackage(Package("data/settings.json"));
+        using (var archive = new ZipArchive(File.Create(zip), ZipArchiveMode.Create))
+        {
+            archive.CreateEntry("readme.txt");
+            archive.CreateEntry("runtime");
+            archive.CreateEntry("runtime/fixture.dll");
+        }
+        RejectPackage(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip))));
+        Check(ReleaseUpdates.ValidWindowsName("readme.txt") && ReleaseUpdates.ValidWindowsName("console.dll") &&
+              !ReleaseUpdates.ValidWindowsName("NUL.txt") && !ReleaseUpdates.ValidWindowsName("LPT².log"),
+            "Portable update did not reserve Windows device names consistently across platforms.");
         report.Add("PASS surface inheritance and persistence, hook-aware sleep, release eligibility, and verified archive extraction.");
     }
 }

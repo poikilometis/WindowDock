@@ -2386,4 +2386,22 @@
   <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>Запрос на открытие этого сеанса передан в OpenCode Desktop. Событие останется непрочитанным.</value></data>
   <data name="AgentInbox.Rebind" xml:space="preserve"><value>Перепривязать</value></data>
   <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>Восстановить окно</value></data>
+  <data name="TaskFlow.CancelledCheck" xml:space="preserve">
+    <value>Отменена или устарела</value>
+  </data>
+  <data name="TaskFlow.LinkedPath" xml:space="preserve">
+    <value>Путь проходит через ссылку на папку. Откройте файл из исходной рабочей копии.</value>
+  </data>
+  <data name="TaskFlow.NoPullRequest" xml:space="preserve">
+    <value>Для этой ветки нет связанного pull request.</value>
+  </data>
+  <data name="TaskFlow.OutputTooLarge" xml:space="preserve">
+    <value>Объём вывода превышает предел для просмотра в WindowDock.</value>
+  </data>
+  <data name="TaskFlow.PreviewTruncated" xml:space="preserve">
+    <value>Предпросмотр сокращён. Полное сравнение можно открыть в редакторе.</value>
+  </data>
+  <data name="TaskFlow.WorktreeInGitMetadata" xml:space="preserve">
+    <value>Выберите папку вне служебного каталога Git.</value>
+  </data>
 </root>

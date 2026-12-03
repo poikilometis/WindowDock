@@ -11,19 +11,32 @@ internal static class AgentOutbox
     private const int MaximumBytes = 16_384;
     private static readonly TimeSpan Retention = TimeSpan.FromDays(7);
 
-    internal sealed record Item(string Path, AgentSignal Signal);
+    internal sealed record Item(string Path, AgentSignal Signal, AgentDirectoryHint? Directory = null);
+
+    [DataContract]
+    private sealed class Entry
+    {
+        [DataMember] public string? Provider, SessionKey, Status;
+        [DataMember] public long EventUtcTicks;
+        [DataMember(EmitDefaultValue = false)] public string? DirectoryKey, DirectoryLabel;
+        // Older profiles stored the path here. Consume it once when replaying those entries.
+        [DataMember(EmitDefaultValue = false)] public string? Directory { get; set; }
+    }
 
     internal static bool TryEnqueue(string profile, AgentSignal signal, DateTime now)
     {
-        var metadata = new AgentSignal
+        if (signal.TestId is not null || !AgentBridge.ValidEventTicks(signal.EventUtcTicks, now)) return false;
+        var hint = AgentDirectoryHint.FromPath(signal.Directory);
+        var metadata = new Entry
         {
             Provider = signal.Provider,
             SessionKey = signal.SessionKey,
             Status = signal.Status,
-            Directory = signal.Directory is { Length: > 0 and <= 2048 } folder && !folder.Any(char.IsControl) ? folder : null,
+            DirectoryKey = hint?.Key,
+            DirectoryLabel = hint?.Label,
             EventUtcTicks = signal.EventUtcTicks > 0 ? signal.EventUtcTicks : now.Ticks
         };
-        if (signal.TestId is not null || !Valid(metadata, now)) return false;
+        if (!Valid(metadata, now)) return false;
 
         try
         {
@@ -38,8 +51,12 @@ internal static class AgentOutbox
                 var directory = Path.Combine(profile, DirectoryName);
                 if (!PlainDirectory(profile) || !PlainDirectory(directory)) return false;
                 Directory.CreateDirectory(directory);
-                Trim(directory, now);
-                Store.Write(Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json"), metadata);
+                var name = metadata.SessionKey + ":" + metadata.Status + ":" +
+                    metadata.EventUtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var path = Path.Combine(directory, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name)))[..32] + ".json");
+                if (File.Exists(path)) return PlainFile(path);
+                RetainNewest(directory, now, MaximumEntries - 1);
+                Store.Write(path, metadata);
                 return true;
             }
             finally { gate.ReleaseMutex(); }
@@ -49,22 +66,28 @@ internal static class AgentOutbox
 
     internal static Item[] Read(string profile, DateTime now)
     {
-        var directory = Path.Combine(profile, DirectoryName);
         try
         {
+            profile = Path.GetFullPath(profile);
+            var directory = Path.Combine(profile, DirectoryName);
             if (!Directory.Exists(directory) || !PlainDirectory(profile) || !PlainDirectory(directory)) return [];
             List<Item> result = [];
-            foreach (var path in EntryFiles(directory))
+            foreach (var path in RetainNewest(directory, now, MaximumEntries))
             {
                 try
                 {
                     if (!PlainFile(path)) continue;
-                    var file = new FileInfo(path);
-                    if (file.Length <= MaximumBytes && Store.Read<AgentSignal>(path) is { } signal && Valid(signal, now))
-                        result.Add(new(path, signal));
+                    if (Store.Read<Entry>(path, MaximumBytes) is { } entry && Valid(entry, now))
+                    {
+                        var hint = AgentDirectoryHint.FromMetadata(entry.DirectoryKey, entry.DirectoryLabel) ?? AgentDirectoryHint.FromPath(entry.Directory);
+                        result.Add(new(path, new AgentSignal
+                        {
+                            Provider = entry.Provider, SessionKey = entry.SessionKey, Status = entry.Status, EventUtcTicks = entry.EventUtcTicks
+                        }, hint));
+                    }
                     else Delete(path);
                 }
-                catch (SerializationException) { Delete(path); }
+                catch (Exception exception) when (exception is SerializationException or System.Xml.XmlException or InvalidDataException) { Delete(path); }
                 catch (Exception exception) when (IsFileError(exception)) { }
             }
             return result.OrderBy(item => item.Signal.EventUtcTicks).ToArray();
@@ -72,41 +95,50 @@ internal static class AgentOutbox
         catch (Exception exception) when (IsFileError(exception)) { return []; }
     }
 
-    internal static void Acknowledge(IEnumerable<Item> items)
+    internal static void Acknowledge(string profile, IEnumerable<Item> items)
     {
-        foreach (var item in items) Delete(item.Path);
+        try
+        {
+            profile = Path.GetFullPath(profile);
+            var directory = Path.Combine(profile, DirectoryName);
+            if (!PlainDirectory(profile) || !PlainDirectory(directory)) return;
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            foreach (var item in items)
+            {
+                var path = Path.GetFullPath(item.Path);
+                if (string.Equals(Path.GetDirectoryName(path), directory, comparison) && IsEntryFile(path)) Delete(path);
+            }
+        }
+        catch (Exception exception) when (IsFileError(exception)) { }
     }
 
-    private static void Trim(string directory, DateTime now)
+    private static string[] RetainNewest(string directory, DateTime now, int limit)
     {
-        List<FileInfo> retained = [];
-        foreach (var path in EntryFiles(directory))
+        var retained = new PriorityQueue<string, long>();
+        foreach (var path in Directory.EnumerateFiles(directory, "*.json").Where(IsEntryFile))
         {
             try
             {
                 if (!PlainFile(path)) continue;
                 var file = new FileInfo(path);
                 if (file.Length > MaximumBytes || file.LastWriteTimeUtc < now - Retention) Delete(path);
-                else retained.Add(file);
+                else
+                {
+                    retained.Enqueue(path, file.LastWriteTimeUtc.Ticks);
+                    if (retained.Count > limit) Delete(retained.Dequeue());
+                }
             }
             catch (Exception exception) when (IsFileError(exception)) { }
         }
-        foreach (var file in retained.OrderByDescending(file => file.LastWriteTimeUtc).Skip(MaximumEntries - 1))
-            Delete(file.FullName);
+        return retained.UnorderedItems.Select(item => item.Element).ToArray();
     }
 
-    private static IEnumerable<string> EntryFiles(string directory) => Directory.EnumerateFiles(directory, "*.json")
-        .Where(path => Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _));
+    private static bool IsEntryFile(string path) => Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase) &&
+        Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _);
 
-    private static bool Valid(AgentSignal signal, DateTime now) => signal.Status is "waiting" or "done" or "error" &&
-        signal.EventUtcTicks > (now - Retention).Ticks && signal.EventUtcTicks <= now.AddMinutes(5).Ticks &&
-        signal.Message is null && signal.ConversationId is null && signal.ConversationCreatedUtcTicks == 0 && !signal.SessionViewed && signal.AgentId is null &&
-        signal.TestId is null && signal.TestStep is null &&
-        signal.Handle == 0 && signal.ConsoleHandle == 0 && signal.ProcessChain is null &&
-        (signal.Directory is null || signal.Directory.Length <= 2048 && !signal.Directory.Any(char.IsControl)) &&
-        HookProvider.Find(signal.Provider) is { } provider && signal.SessionKey is { } key &&
-        key.StartsWith(provider.Id + ":", StringComparison.Ordinal) && key.Length == provider.Id.Length + 65 &&
-        key.AsSpan(provider.Id.Length + 1).IndexOfAnyExcept("0123456789ABCDEF") < 0;
+    private static bool Valid(Entry entry, DateTime now) => entry.Status is "waiting" or "done" or "error" &&
+        entry.EventUtcTicks > (now - Retention).Ticks && AgentBridge.ValidEventTicks(entry.EventUtcTicks, now) &&
+        HookProvider.Find(entry.Provider) is { } provider && AgentBridge.ValidSessionKey(entry.SessionKey, provider.Id);
 
     private static bool PlainDirectory(string path) => !Directory.Exists(path) ||
         !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);

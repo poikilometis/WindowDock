@@ -14,8 +14,8 @@ internal sealed partial class MainWindow
         {
             var profile = Store.DirectoryPath;
             var items = await Task.Run(() => AgentOutbox.Read(profile, DateTime.UtcNow));
-            if (!closing && items.Length > 0 && Session.ReplayAgentOutbox(items))
-                await Task.Run(() => AgentOutbox.Acknowledge(items));
+            if (!closing && items.Length > 0 && await Session.ReplayAgentOutboxAsync(items))
+                await Task.Run(() => AgentOutbox.Acknowledge(profile, items));
         }
         catch (Exception exception) { Store.Log("Agent outbox replay: " + exception.Message); }
         finally { replayingOutbox = false; }

@@ -74,8 +74,8 @@ internal static class ProfileResetStore
         if (resetConfig || resetGroups)
         {
             var all = options == ProfileResetOptions.All;
-            var config = !all && resetConfig ? Store.Read<AppConfig>(configPath) ?? AppConfig.Default() : AppConfig.Default();
-            var groups = !all && resetGroups ? ReadGroups(groupsPath) : new GroupState();
+            var config = !all && resetConfig ? ReadWithBackup<AppConfig>(configPath) ?? AppConfig.Default() : AppConfig.Default();
+            var groups = !all && resetGroups ? ReadWithBackup<GroupState>(groupsPath) ?? new() : new();
             var (cleanConfig, cleanGroups) = ProfileResetState.Reset(config, groups, options, request.PendingIds.ToHashSet(StringComparer.Ordinal));
             // Write fresh state without adding any pre-reset data as a backup.
             if (resetConfig) Store.Write(configPath, cleanConfig);
@@ -87,13 +87,12 @@ internal static class ProfileResetStore
         return options;
     }
 
-    private static GroupState ReadGroups(string path)
+    private static T? ReadWithBackup<T>(string path) where T : class
     {
-        try { return Store.Read<GroupState>(path) ?? new(); }
-        catch (SerializationException) when (File.Exists(path + ".bak"))
+        try { return Store.Read<T>(path) ?? Store.Read<T>(path + ".bak"); }
+        catch (Exception exception) when ((exception is SerializationException or InvalidDataException or System.Xml.XmlException) && File.Exists(path + ".bak"))
         {
-            // Use the last valid revision when the primary group file is damaged.
-            return Store.Read<GroupState>(path + ".bak") ?? throw new InvalidDataException("The saved groups backup is empty.");
+            return Store.Read<T>(path + ".bak") ?? throw new InvalidDataException("The profile backup is empty.");
         }
     }
 
@@ -109,7 +108,8 @@ internal static class ProfileResetStore
                 (resetGroups && IsManagedSibling(name, GroupsFile, main: false)) ||
                 (options.HasFlag(ProfileResetOptions.AgentData) && IsManagedSibling(name, "agent-inbox.json", main: true)) ||
                 (options.HasFlag(ProfileResetOptions.Diagnostics) &&
-                    (name.Equals("WindowDock.log", FileNameComparison) || name.Equals("update-failed.txt", FileNameComparison))) ||
+                    (name.Equals("WindowDock.log", FileNameComparison) || name.Equals(Store.PreviousLog, FileNameComparison) ||
+                     name.Equals("update-failed.txt", FileNameComparison))) ||
                 (options == ProfileResetOptions.All && IsManagedSibling(name, "update-notes.json", main: true)))
                 yield return path;
         }

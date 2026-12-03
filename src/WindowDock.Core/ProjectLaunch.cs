@@ -292,7 +292,7 @@ internal sealed partial class WorkspaceSession
         start.Environment.Remove("WINDOWDOCK_OPENCODE_STANDALONE");
         if (standaloneOpenCode) start.Environment["WINDOWDOCK_OPENCODE_STANDALONE"] = "1";
         start.Environment["WINDOWDOCK_EXE"] = RuntimePaths.Executable;
-        start.Environment["WINDOWDOCK_DATA_DIR"] = Store.DirectoryPath;
+        start.Environment[AgentBridge.ProfileVariable] = Store.DirectoryPath;
         start.Environment["WINDOWDOCK_STATUS_SCRIPT"] = Path.Combine(AppContext.BaseDirectory, "agent-status.ps1");
         using var process = Process.Start(start) ?? throw new InvalidOperationException(L10n.Format("WorkspaceSession.CouldNotStart", command.Name));
         Track(new(process.Id, WindowMatching.StartTicks(process.Id)));

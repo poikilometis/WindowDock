@@ -2386,4 +2386,22 @@
   <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>OpenCode Desktop uygulamasından bu oturumu açması istendi. Olay okunmamış kalır.</value></data>
   <data name="AgentInbox.Rebind" xml:space="preserve"><value>Yeniden bağla</value></data>
   <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>Pencereyi geri yükle</value></data>
+  <data name="TaskFlow.CancelledCheck" xml:space="preserve">
+    <value>İptal edildi veya güncelliğini yitirdi</value>
+  </data>
+  <data name="TaskFlow.LinkedPath" xml:space="preserve">
+    <value>Bu yol bağlantılı bir klasörden geçiyor. Dosyayı özgün çalışma kopyasından açın.</value>
+  </data>
+  <data name="TaskFlow.NoPullRequest" xml:space="preserve">
+    <value>Bu dalla eşleşen bir çekme isteği bulunamadı.</value>
+  </data>
+  <data name="TaskFlow.OutputTooLarge" xml:space="preserve">
+    <value>Çıktı WindowDock'ta görüntülenemeyecek kadar büyük.</value>
+  </data>
+  <data name="TaskFlow.PreviewTruncated" xml:space="preserve">
+    <value>Önizleme kısaltıldı. Tam karşılaştırmayı düzenleyicide açın.</value>
+  </data>
+  <data name="TaskFlow.WorktreeInGitMetadata" xml:space="preserve">
+    <value>Git meta veri dizininin dışında bir klasör seçin.</value>
+  </data>
 </root>

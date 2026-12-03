@@ -47,7 +47,7 @@ internal sealed partial class MainWindow
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(recoveryLifetime.Token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(15));
-                var result = await AgentServices.CloudAgentsAsync(repositories, claude, timeout.Token);
+                var result = await AgentServices.CloudAgentsAsync(repositories, claude, timeout.Token, cloudAgents.Items);
                 if (closing || repositories != Session.Config.CloudCopilotRepositories || claude != Session.Config.TrackClaudeCloud) return;
                 var previous = cloudAgents.Items.ToLookup(item => (item.Provider, item.Id));
                 cloudAgents = result;
@@ -66,7 +66,8 @@ internal sealed partial class MainWindow
             }
             finally
             {
-                nextCloudRefresh = Environment.TickCount64 + 90_000;
+                nextCloudRefresh = repositories == Session.Config.CloudCopilotRepositories && claude == Session.Config.TrackClaudeCloud
+                    ? Environment.TickCount64 + 90_000 : 0;
                 fetchingCloudAgents = false;
             }
         });
@@ -142,10 +143,10 @@ internal sealed partial class MainWindow
                     }),
                     cloud = cloudAgents.Items.Where(item => item.NeedsAttention).Take(30).Select(item => new
                     {
-                        provider = item.Provider, status = item.State, name = item.Title, link = item.SessionUrl?.AbsoluteUri
+                        provider = item.Provider, status = item.State, name = item.Title
                     })
                 });
-            }, DispatcherPriority.Background);
+            }, DispatcherPriority.Background, cancellation);
         });
     }
 }

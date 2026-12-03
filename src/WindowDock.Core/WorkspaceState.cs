@@ -38,7 +38,7 @@ namespace WindowDock
         {
             warning = null;
             GroupState state = null;
-            try { state = Store.Read<GroupState>(PathName); }
+            try { state = Store.Read<GroupState>(PathName) ?? Store.Read<GroupState>(PathName + ".bak"); }
             catch (Exception ex)
             {
                 Store.Log("Groups: " + ex.Message);

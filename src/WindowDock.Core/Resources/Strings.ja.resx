@@ -2386,4 +2386,22 @@
   <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>OpenCode Desktop にこのセッションを開くよう要求しました。イベントは未読のままです。</value></data>
   <data name="AgentInbox.Rebind" xml:space="preserve"><value>再割り当て</value></data>
   <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>ウィンドウを復元</value></data>
+  <data name="TaskFlow.CancelledCheck" xml:space="preserve">
+    <value>キャンセル済みまたは期限切れ</value>
+  </data>
+  <data name="TaskFlow.LinkedPath" xml:space="preserve">
+    <value>このパスはリンクされたフォルダーを通ります。元の作業ツリーからファイルを開いてください。</value>
+  </data>
+  <data name="TaskFlow.NoPullRequest" xml:space="preserve">
+    <value>このブランチに対応するプルリクエストがありません。</value>
+  </data>
+  <data name="TaskFlow.OutputTooLarge" xml:space="preserve">
+    <value>出力が大きすぎるため、WindowDock に表示できません。</value>
+  </data>
+  <data name="TaskFlow.PreviewTruncated" xml:space="preserve">
+    <value>プレビューは省略されています。完全な差分をエディターで開いてください。</value>
+  </data>
+  <data name="TaskFlow.WorktreeInGitMetadata" xml:space="preserve">
+    <value>Git のメタデータディレクトリの外にあるフォルダーを選択してください。</value>
+  </data>
 </root>

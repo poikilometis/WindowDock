@@ -25,7 +25,6 @@ namespace WindowDock
         [DllImport("user32.dll")] public static extern bool RegisterShellHookWindow(IntPtr hwnd);
         [DllImport("user32.dll")] public static extern bool DeregisterShellHookWindow(IntPtr hwnd);
         [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern uint RegisterWindowMessage(string text);
-        [StructLayout(LayoutKind.Sequential)] public struct CopyData { public IntPtr Tag; public int Size; public IntPtr Data; }
         [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct ProcessEntry
         {
             public uint Size, Usage, ProcessId;

@@ -8,10 +8,15 @@ internal static class OpenCodeHook
 
     internal static bool Owned(string source) => source.StartsWith(Marker, StringComparison.Ordinal);
 
-    internal static string Render(string executable)
+    internal static string Render(string executable, bool legacy = false)
     {
         var binary = JsonSerializer.Serialize(Path.GetFullPath(executable));
         var manifest = JsonSerializer.Serialize(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(executable))!, HookCommands.ManifestName));
+        var profile = legacy ? "" : "\nconst profileDirectory = " + JsonSerializer.Serialize(Path.GetFullPath(Store.DirectoryPath));
+        const string standalone = "if (env.WINDOWDOCK_OPENCODE_STANDALONE !== \"1\")";
+        var environment = legacy ? standalone + " delete env.WINDOWDOCK_AGENT_ID" : standalone +
+            " {\n        delete env.WINDOWDOCK_AGENT_ID\n        env.WINDOWDOCK_DATA_DIR = profileDirectory\n" +
+            "      } else {\n        env.WINDOWDOCK_DATA_DIR ??= profileDirectory\n      }";
         return $$"""
             {{Marker}}
             import { Plugin } from "@opencode/plugin"
@@ -20,7 +25,7 @@ internal static class OpenCodeHook
             import { resolve } from "node:path"
 
             const executable = {{binary}}
-            const manifestPath = {{manifest}}
+            const manifestPath = {{manifest}}{{profile}}
             const supported = [
               "session.created", "session.viewed", "session.execution.started",
               "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted",
@@ -61,7 +66,7 @@ internal static class OpenCodeHook
                   if (manifest.product !== "WindowDock" || manifest.hookProtocol !== {{HookCommands.ProtocolVersion}}) return
                   const env = { ...process.env }
                   // A shared daemon can outlive the terminal that originally started it.
-                  if (env.WINDOWDOCK_OPENCODE_STANDALONE !== "1") delete env.WINDOWDOCK_AGENT_ID
+                  {{environment}}
                   const sessionCreated = utcTicks(session?.time?.created ?? (event.type === "session.created" ? event.created : undefined))
                   if (ticks / 10000n === lastTick / 10000n) ticks = lastTick + 1n
                   lastTick = ticks

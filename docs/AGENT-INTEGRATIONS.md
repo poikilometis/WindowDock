@@ -18,7 +18,7 @@ WindowDock observes lifecycle events from Claude Code, Codex, Gemini CLI, GitHub
 | Qwen Code | `.qwen/settings.json` |
 | OpenCode v2 | `.opencode/plugins/windowdock/index.ts` |
 
-Generated callbacks use the current WindowDock executable and `WindowDock.integration.json` beside it. OpenCode v2 loads a server-side event plugin. The other adapters use Windows PowerShell. Compatibility follows the advertised hook protocol. Already installed version-gated callbacks from private builds continue to work through the separate Windows file counter. Keep the executable at the configured location or run setup again after moving it. Include the agent version when reporting compatibility issues.
+Generated callbacks use the current WindowDock executable, `WindowDock.integration.json` beside it and the data profile selected during setup. OpenCode v2 loads a server-side event plugin. The other adapters use Windows PowerShell. Compatibility follows the advertised hook protocol. Previously installed version-gated callbacks from private builds still use the separate Windows file counter. Keep the executable at the configured location or run setup again after moving it. Include the agent version when reporting compatibility issues.
 
 Run Copilot CLI with repository hooks allowed and Qwen Code with hooks enabled. For OpenCode, restart the server that loads the plugin, then open a session in the configured folder. A shared server can report events for more than one attached OpenCode client. Bind a known terminal panel in **Sessions** or use the session link if OpenCode Desktop registered its URI handler. [Copilot CLI hooks](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-hooks) · [Qwen Code hooks](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/) · [OpenCode v2 plugin loading](https://opencode.ai/docs/build/plugins/#load)
 
@@ -67,9 +67,9 @@ The bell opens an activity card below the header. **Inbox** shows unread request
 
 Signals are associated using launch identity, persisted session bindings, console handles, or an unambiguous process ancestry match. If WindowDock cannot identify a panel safely, use **Agent integrations → Sessions** to assign it manually. It does not guess when several panels match.
 
-If the running hook cannot reach WindowDock, it saves requests, errors, and completions to `agent-outbox` in the WindowDock profile. The queue holds up to 250 entries for seven days. WindowDock imports them as unread during startup without generating a burst of old Windows notifications. Keep the hook and WindowDock on the same accessible profile. When using `--data-dir` or Sandboxie, set `WINDOWDOCK_DATA_DIR` to the same accessible profile for manually started agents. Saved Project launches pass the profile path to direct commands.
+If the running hook cannot reach WindowDock, it saves requests, errors, and completions to `agent-outbox` in the data profile. The queue holds up to 250 entries for seven days. WindowDock imports them as unread during startup without repeating old Windows notifications. Saved Project launches pass the active profile to direct commands. For manually started agents with older hooks, run setup again from the desired profile or set `WINDOWDOCK_DATA_DIR` in the terminal. With Sandboxie, use a profile location accessible from both the hook and WindowDock.
 
-The default hook integration retains status and routing metadata. Conversation recovery adds provider session IDs and working folders when enabled. Terminal history is a separate panel setting and stores local text in the WindowDock profile. The outbox retains a hashed session key and event metadata. Notifications have bounded input and transport timeouts and return neutral output to the agent.
+The default hook integration retains status and routing metadata. Conversation recovery adds provider session IDs and the working folder associated with each saved conversation when enabled. Terminal history is a separate panel setting and stores local text in the WindowDock profile. The outbox keeps a session hash, worktree path hash, folder label, provider, status and event time. Windows PowerShell callbacks limit input size and execution time and return neutral output to the agent.
 
 ## Task issues and review
 
@@ -88,7 +88,7 @@ Open **… → Agent services**. The optional cloud connections list existing se
 | GitHub Copilot cloud agent | Enter `owner/repository` in **Cloud agents**. Set `WINDOWDOCK_GITHUB_AGENT_TOKEN` with read access to that repository's agent tasks. `GH_TOKEN` and `GITHUB_TOKEN` are also accepted. Review task status and open the task or its pull request. [GitHub agent task API](https://docs.github.com/en/rest/agent-tasks/agent-tasks) |
 | Claude Managed Agents | Enable **Claude Managed Agents** in **Cloud agents** and set `ANTHROPIC_API_KEY`. For multi-workspace credentials, `ANTHROPIC_WORKSPACE_ID` selects the workspace. WindowDock reads session metadata and recent status events for up to eight idle or terminated sessions. The session action opens the Claude Console or the session URL returned by the service. [Claude session API](https://platform.claude.com/docs/en/managed-agents/session-operations) |
 | Ollama | In **Project summary with Ollama**, choose a workspace or project and an installed model name. Preview the selected agent events and Git filenames, then generate a summary. WindowDock sends that preview only to the local Ollama API on `127.0.0.1:11434`. [Ollama for Windows](https://docs.ollama.com/windows) |
-| Local MCP | Enable **Local MCP** and copy the generated VS Code configuration into `.vscode/mcp.json`. The executable runs with `--mcp` over stdio, then reads the running app through a same-user pipe. It exposes `list_workspaces` and `list_agent_attention`. [VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
+| Local MCP | Enable **Local MCP** and copy the generated VS Code configuration into `.vscode/mcp.json`. The executable runs over stdio, then reads the selected profile through a same-user pipe. `list_workspaces` returns workspace names, layouts and counts. `list_agent_attention` returns agent labels and statuses. Refresh the generated configuration after switching profiles. [VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
 
 ## Send status from your own tools
 
@@ -112,7 +112,7 @@ Accepted public status values are `working`, `waiting`, `done`, `error`, and `cl
 | --- | --- |
 | `0` | Accepted |
 | `2` | Invalid arguments or payload |
-| `3` | No reachable WindowDock instance for this executable directory / timeout |
+| `3` | WindowDock is unreachable for this executable directory and data profile, or the request timed out |
 | `4` | Message rejected or not routed |
 
-Local IPC uses a current-user named pipe keyed to the executable directory; run the helper from the same distribution as the host. A Windows message route remains available internally. Matching privilege levels are required. `--data-dir` chooses storage, not a separate IPC endpoint; run concurrent hosts from separate executable directories.
+Run the helper from the same WindowDock installation, Windows account and elevation level as the host. `--data-dir` selects the app's storage and IPC channels. Set `WINDOWDOCK_DATA_DIR` to that directory before sending status from a manually started terminal. Use separate executable directories for concurrent hosts.

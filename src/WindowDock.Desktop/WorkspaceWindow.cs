@@ -220,7 +220,7 @@ internal sealed class WorkspaceWindow : Window
             if (!card.IsVisible || card.Panel.Record.Linked) continue;
             var bounds = MainWindow.ScreenBounds(card.Slot);
             var clip = DrawingRectangle.Intersect(bounds, viewportBounds);
-            if (clip.IsEmpty) continue;
+            if (clip.Width <= 0 || clip.Height <= 0) continue;
             var record = card.Panel.Record;
             windows.Add(new(record, bounds, clip, MainWindow.ScreenBounds(card), (int)Math.Round(7 * RenderScaling), Handle, main.WindowOpacity(card.Panel)));
             hover.Add(new(record.Handle, record.Handle, clip, true, Handle));

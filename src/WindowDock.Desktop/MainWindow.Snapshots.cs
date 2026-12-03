@@ -20,13 +20,16 @@ internal sealed partial class MainWindow
     {
         var name = await AskNameAsync(L10n.Get("Snapshots.Save"), Session.Current.Name);
         if (name is null) return;
-        WorkspaceSnapshots.Save(Session.CaptureWorkspaceSnapshot(name));
-        SetStatus(L10n.Format("Snapshots.Saved", name));
+        var snapshot = Session.CaptureWorkspaceSnapshot(name);
+        await Task.Run(() => WorkspaceSnapshots.Save(snapshot));
+        if (!closing) SetStatus(L10n.Format("Snapshots.Saved", name));
     }
 
     private async Task BrowseWorkspaceSnapshotsAsync()
     {
-        var dialog = new SnapshotLibraryWindow(this, WorkspaceSnapshots.List());
+        var snapshots = await Task.Run(WorkspaceSnapshots.List);
+        if (closing) return;
+        var dialog = new SnapshotLibraryWindow(this, snapshots);
         if (await ShowEditorAsync(dialog) && dialog.Selected is { } snapshot)
             Session.RestoreWorkspaceSnapshot(snapshot, dialog.TabId, SnapshotDisplays().Select(display => display.Value).ToHashSet());
     }
@@ -43,7 +46,7 @@ internal sealed partial class MainWindow
         using (file)
         {
             var path = file.TryGetLocalPath() ?? throw new IOException(L10n.Get("Snapshots.LocalFileRequired"));
-            Store.Write(path, template);
+            await Task.Run(() => Store.Write(path, template));
         }
         SetStatus(L10n.Get("Snapshots.Exported"));
     }

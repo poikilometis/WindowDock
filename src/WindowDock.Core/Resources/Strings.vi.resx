@@ -2386,4 +2386,22 @@
   <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>Đã yêu cầu OpenCode Desktop mở phiên này. Sự kiện vẫn chưa đọc.</value></data>
   <data name="AgentInbox.Rebind" xml:space="preserve"><value>Liên kết lại</value></data>
   <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>Khôi phục cửa sổ</value></data>
+  <data name="TaskFlow.CancelledCheck" xml:space="preserve">
+    <value>Đã hủy hoặc lỗi thời</value>
+  </data>
+  <data name="TaskFlow.LinkedPath" xml:space="preserve">
+    <value>Đường dẫn này đi qua một thư mục liên kết. Hãy mở tệp từ bản làm việc gốc.</value>
+  </data>
+  <data name="TaskFlow.NoPullRequest" xml:space="preserve">
+    <value>Không có yêu cầu kéo nào khớp với nhánh này.</value>
+  </data>
+  <data name="TaskFlow.OutputTooLarge" xml:space="preserve">
+    <value>Đầu ra quá lớn để hiển thị trong WindowDock.</value>
+  </data>
+  <data name="TaskFlow.PreviewTruncated" xml:space="preserve">
+    <value>Bản xem trước đã được rút gọn. Hãy mở bản so sánh đầy đủ trong trình chỉnh sửa.</value>
+  </data>
+  <data name="TaskFlow.WorktreeInGitMetadata" xml:space="preserve">
+    <value>Chọn một thư mục bên ngoài thư mục siêu dữ liệu Git.</value>
+  </data>
 </root>

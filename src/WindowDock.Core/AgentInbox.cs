@@ -4,6 +4,29 @@ using System.Text;
 
 namespace WindowDock;
 
+internal sealed record AgentDirectoryHint(string Key, string? Label)
+{
+    internal static AgentDirectoryHint? FromPath(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 2048 || value.Any(char.IsControl)) return null;
+        try
+        {
+            var path = Environment.ExpandEnvironmentVariables(value);
+            if (!Path.IsPathFullyQualified(path)) return null;
+            path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            var canonical = path.Replace('\\', '/');
+            if (OperatingSystem.IsWindows()) canonical = canonical.ToUpperInvariant();
+            return new("directory:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))),
+                AgentInbox.ShortLabel(Path.GetFileName(path)));
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException) { return null; }
+    }
+
+    internal static AgentDirectoryHint? FromMetadata(string? key, string? label) =>
+        key is { Length: 74 } && key.StartsWith("directory:", StringComparison.Ordinal) &&
+        key.AsSpan(10).IndexOfAnyExcept("0123456789ABCDEF") < 0 ? new(key, AgentInbox.ShortLabel(label)) : null;
+}
+
 [DataContract]
 internal sealed record AgentInboxEntry(
     [property: DataMember] string Id,
@@ -33,13 +56,18 @@ internal sealed class AgentInbox : IDisposable
     private readonly object writeGate = new();
     private AgentInboxEntry[] entries;
     private AgentInboxEntry[]? written;
+    private int flushScheduled;
 
     internal AgentInbox(string directory)
     {
         path = Path.Combine(directory, "agent-inbox.json");
         entries = Load(out var needsTrim);
         written = needsTrim ? null : entries;
-        saveTimer = new(_ => Flush());
+        saveTimer = new(_ =>
+        {
+            Interlocked.Exchange(ref flushScheduled, 0);
+            Flush();
+        });
         if (needsTrim) QueueSave();
     }
 
@@ -59,7 +87,8 @@ internal sealed class AgentInbox : IDisposable
         return refresh;
     }
 
-    internal string? Record(string key, AgentSignal signal, RuntimePanel? panel, ProjectProfile? project, DateTime now, bool replay = false)
+    internal string? Record(string key, AgentSignal signal, RuntimePanel? panel, ProjectProfile? project, DateTime now,
+        AgentDirectoryHint? directoryHint = null, bool replay = false)
     {
         if (key.Length is 0 or > 256 || signal.Status is not ("waiting" or "error" or "done")) return null;
         var recent = Recent(now).ToArray();
@@ -67,16 +96,10 @@ internal sealed class AgentInbox : IDisposable
             !replay && entry.SourceTicks > signal.EventUtcTicks)))
             return null;
 
-        var directory = (string.IsNullOrWhiteSpace(signal.Directory) ? panel?.Record.ProjectDirectory : signal.Directory)?.TrimEnd('\\', '/');
-        var group = project?.Id;
-        var label = project?.Name;
-        if (project is null && !string.IsNullOrWhiteSpace(directory))
-        {
-            var canonical = directory.Replace('\\', '/');
-            if (OperatingSystem.IsWindows()) canonical = canonical.ToUpperInvariant();
-            group = "directory:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
-            label = Path.GetFileName(directory);
-        }
+        var directory = directoryHint ?? AgentDirectoryHint.FromPath(string.IsNullOrWhiteSpace(signal.Directory)
+            ? panel?.Record.ProjectDirectory : signal.Directory);
+        var group = project?.Id ?? directory?.Key;
+        var label = project?.Name ?? directory?.Label;
 
         var entry = new AgentInboxEntry(Guid.NewGuid().ToString("N"), key, panel?.Id, ShortLabel(panel?.Alias),
             HookProvider.Find(signal.Provider)?.Id, group, ShortLabel(label), signal.Status, now, signal.EventUtcTicks);
@@ -109,34 +132,37 @@ internal sealed class AgentInbox : IDisposable
         QueueSave();
     }
 
-    private void QueueSave() => saveTimer.Change(500, Timeout.Infinite);
+    private void QueueSave()
+    {
+        if (Interlocked.Exchange(ref flushScheduled, 1) == 0) saveTimer.Change(500, Timeout.Infinite);
+    }
 
     private AgentInboxEntry[] Load(out bool needsTrim)
     {
         needsTrim = false;
         try
         {
-            var file = new FileInfo(path);
-            if (!file.Exists || file.Length > 1024 * 1024) return [];
+            if (!IsPlainInbox()) return [];
             var now = DateTime.UtcNow;
-            var stored = Store.Read<AgentInboxEntry[]>(path) ?? [];
+            var stored = Store.Read<AgentInboxEntry[]>(path, 1024 * 1024) ?? [];
             var retained = stored
                 .Where(entry => entry is not null && Guid.TryParseExact(entry.Id, "N", out _) && entry.Key is { Length: > 0 and <= 256 } &&
                     entry.Status is "waiting" or "error" or "done" && entry.ReceivedUtc > now - Retention && entry.ReceivedUtc <= now.AddDays(1))
-                .DistinctBy(entry => entry.Id).OrderByDescending(entry => entry.ReceivedUtc).Take(MaximumEntries).ToArray();
+                .DistinctBy(entry => entry.Id).OrderByDescending(entry => entry.ReceivedUtc).Take(MaximumEntries)
+                .Select(entry => entry with { PanelLabel = ShortLabel(entry.PanelLabel), ProjectLabel = ShortLabel(entry.ProjectLabel) }).ToArray();
             needsTrim = retained.Length != stored.Length;
             return retained;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SerializationException)
+        catch (Exception exception) when (IsFileError(exception))
         {
-            Store.Log("Agent inbox: " + exception.Message);
+            Store.Log("Agent inbox: " + exception.GetType().Name);
             return [];
         }
     }
 
-    private static string? ShortLabel(string? value)
+    internal static string? ShortLabel(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (string.IsNullOrWhiteSpace(value) || value.Any(char.IsControl)) return null;
         var label = value.Trim();
         return label.Length <= 128 ? label : label[..(char.IsHighSurrogate(label[127]) ? 127 : 128)];
     }
@@ -149,17 +175,28 @@ internal sealed class AgentInbox : IDisposable
             if (ReferenceEquals(snapshot, written)) return true;
             try
             {
+                if (!IsPlainInbox()) return false;
                 Store.Write(path, snapshot);
                 written = snapshot;
                 return true;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SerializationException)
+            catch (Exception exception) when (IsFileError(exception))
             {
-                Store.Log("Agent inbox: " + exception.Message);
+                Store.Log("Agent inbox: " + exception.GetType().Name);
                 return false;
             }
         }
     }
+
+    private bool IsPlainInbox()
+    {
+        try { return (File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0; }
+        catch (FileNotFoundException) { return true; }
+        catch (DirectoryNotFoundException) { return true; }
+    }
+
+    private static bool IsFileError(Exception exception) => exception is IOException or UnauthorizedAccessException or
+        SerializationException or System.Xml.XmlException;
 
     public void Dispose()
     {
@@ -175,20 +212,24 @@ internal sealed partial class WorkspaceSession
     internal IEnumerable<AgentInboxEntry> InboxEntries(DateTime now) => inbox.Recent(now);
     internal DateTime NextInboxRefresh(DateTime now) => inbox.NextRefresh(now);
 
-    internal bool ReplayAgentOutbox(IEnumerable<AgentOutbox.Item> items)
+    internal Task<bool> ReplayAgentOutboxAsync(IEnumerable<AgentOutbox.Item> items)
     {
         var changed = false;
         foreach (var item in items)
         {
             var signal = item.Signal;
+            if (!AgentBridge.ValidEventTicks(signal.EventUtcTicks, DateTime.UtcNow) || signal.EventUtcTicks == 0 ||
+                string.IsNullOrEmpty(signal.SessionKey)) continue;
+            var directory = item.Directory ?? AgentDirectoryHint.FromPath(signal.Directory);
             var matches = Panels.Where(panel => panel.HookSessions.Contains(signal.SessionKey) && CanOpenConversation(panel, signal.SessionKey)).Take(2).ToArray();
             var panel = matches.Length == 1 ? matches[0] : null;
-            var project = panel is null ? UnambiguousTaskProject(signal.Directory)
+            var project = panel is null ? UnambiguousTaskProject(directory)
                 : Config.Projects.FirstOrDefault(candidate => candidate.Id == panel.ProjectId);
-            changed |= inbox.Record(signal.SessionKey, signal, panel, project, new DateTime(signal.EventUtcTicks, DateTimeKind.Utc), replay: true) is not null;
+            changed |= inbox.Record(signal.SessionKey, signal, panel, project, new DateTime(signal.EventUtcTicks, DateTimeKind.Utc),
+                directory, replay: true) is not null;
         }
         if (changed) AgentActivityChanged?.Invoke();
-        return inbox.Flush();
+        return Task.Run(inbox.Flush);
     }
 
     internal void MarkInboxRead(string id, bool read = true)
@@ -216,8 +257,8 @@ internal sealed partial class WorkspaceSession
         if (HookSessions.ContainsKey(entry.Key)) BindHook(entry.Key, panel);
         else
         {
-            foreach (var item in Panels) item.HookSessions.Remove(entry.Key);
-            panel.HookSessions.Add(entry.Key);
+            UnlinkOtherHookBindings(entry.Key, panel);
+            panel.RememberHookKey(entry.Key);
             RequestSave();
             AgentActivityChanged?.Invoke();
         }

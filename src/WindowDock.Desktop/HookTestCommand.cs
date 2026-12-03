@@ -32,6 +32,7 @@ internal static class HookTestCommand
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardInputEncoding = new UTF8Encoding(false)
             };
+            start.Environment[AgentBridge.ProfileVariable] = Store.DirectoryPath;
             using var process = Process.Start(start) ?? throw new InvalidOperationException(L10n.Get("HookTest.ExecutionFailed"));
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(7));
             var output = process.StandardOutput.ReadToEndAsync(timeout.Token);

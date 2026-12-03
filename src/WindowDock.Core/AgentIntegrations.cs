@@ -63,11 +63,17 @@ namespace WindowDock
         public const string ManifestName="WindowDock.integration.json";
         public const string Marker="# WindowDock managed hook v1";
         static string PS(string value) { return "'"+(value??"").Replace("'","''")+"'"; }
-        public static string Script(HookProvider provider,string ev,string executable)
+        public static string Script(HookProvider provider,string ev,string executable,bool legacy=false)
         {
+            const string reader="$reader=[IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.UTF8Encoding]::new($false),$true); ";
+            var readPayload=legacy ? reader+"$payload=$reader.ReadToEnd(); $reader.Dispose()\n" :
+                reader+"$buffer=[char[]]::new(4096); $payload=[Text.StringBuilder]::new()\n"+
+                "try { while(($n=$reader.Read($buffer,0,$buffer.Length)) -gt 0){ if($payload.Length+$n -gt "+AgentBridge.MaximumHookCharacters+") { [Console]::Out.Write('{}');exit 0 }; [void]$payload.Append($buffer,0,$n) } } finally { $reader.Dispose() }\n";
+            var profile=legacy ? "" : "if([string]::IsNullOrWhiteSpace($env:"+AgentBridge.ProfileVariable+")){$p.StartInfo.EnvironmentVariables["+
+                PS(AgentBridge.ProfileVariable)+"]="+PS(Path.GetFullPath(Store.DirectoryPath))+"}\n";
             return Marker+"; provider="+provider.Id+"; event="+ev+"\n"+
                 "$ErrorActionPreference='Stop'\ntry {\n"+
-                "$reader=[IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.UTF8Encoding]::new($false),$true); $payload=$reader.ReadToEnd(); $reader.Dispose()\n"+
+                readPayload+
                 "$manifest=Get-Content -LiteralPath "+PS(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(executable)),ManifestName))+" -Raw | ConvertFrom-Json\n"+
                 "if($manifest.product -ne 'WindowDock' -or $manifest.hookProtocol -ne "+ProtocolVersion+"){[Console]::Out.Write('{}');exit 0}\n"+
                 "$p=New-Object System.Diagnostics.Process\n"+
@@ -75,13 +81,14 @@ namespace WindowDock
                 "$ticks=(Get-Process -Id $PID).StartTime.ToUniversalTime().Ticks\n"+
                 "$p.StartInfo.Arguments="+PS("--agent-hook "+provider.Id+" --event "+ev+" --event-ticks ")+"+$ticks\n"+
                 "$p.StartInfo.UseShellExecute=$false\n$p.StartInfo.CreateNoWindow=$true\n"+
+                profile+
                 "$p.StartInfo.RedirectStandardInput=$true\n$p.StartInfo.RedirectStandardOutput=$true\n$p.StartInfo.RedirectStandardError=$true\n"+
-                "try { [void]$p.Start(); $bytes=[Text.Encoding]::UTF8.GetBytes($payload); $stream=$p.StandardInput.BaseStream; $stream.Write($bytes,0,$bytes.Length); $stream.Flush(); $stream.Close(); if(-not $p.WaitForExit(2200)){try{$p.Kill()}catch{}} } finally {$p.Dispose()}\n"+
+                "try { [void]$p.Start(); $bytes=[Text.Encoding]::UTF8.GetBytes("+(legacy?"$payload":"$payload.ToString()")+"); $stream=$p.StandardInput.BaseStream; $stream.Write($bytes,0,$bytes.Length); $stream.Flush(); $stream.Close(); if(-not $p.WaitForExit(2200)){try{$p.Kill()}catch{}} } finally {$p.Dispose()}\n"+
                 "} catch {}\n[Console]::Out.Write('{}')\nexit 0\n";
         }
-        public static string Create(HookProvider provider,string ev,string executable)
+        public static string Create(HookProvider provider,string ev,string executable,bool legacy=false)
         {
-            return "powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(Script(provider,ev,executable)));
+            return "powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(Script(provider,ev,executable,legacy)));
         }
         public static bool IsOwned(string command,string provider)
         {
@@ -224,6 +231,7 @@ namespace WindowDock
     }
     internal sealed class HookFile
     {
+        private const int MaximumSettingsBytes=8*1024*1024;
         public string PathName,Text;
         public byte[] Bytes;
         public Encoding Encoding;
@@ -232,11 +240,18 @@ namespace WindowDock
         {
             HookFile file=new HookFile { PathName=path,Existed=File.Exists(path),Encoding=new UTF8Encoding(false),Text="{}\n",Bytes=new byte[0] };
             if(!file.Existed) return file;
-            FileInfo info=new FileInfo(path); if(info.Length>8*1024*1024) throw new IOException(L10n.Format("AgentIntegrations.TheSettingsFileIsTooLarge", path));
-            file.Bytes=File.ReadAllBytes(path);
+            file.Bytes=ReadBytes(path);
             using(StreamReader reader=new StreamReader(new MemoryStream(file.Bytes),Encoding.UTF8,true)) { file.Text=reader.ReadToEnd(); file.Encoding=reader.CurrentEncoding; }
             byte[] prefix=file.Encoding.GetPreamble(); file.Preamble=prefix.Length>0&&file.Bytes.Take(prefix.Length).SequenceEqual(prefix);
             return file;
+        }
+        internal static byte[] ReadBytes(string path)
+        {
+            using var stream=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete);
+            if(stream.Length>MaximumSettingsBytes) throw new IOException(L10n.Format("AgentIntegrations.TheSettingsFileIsTooLarge", path));
+            byte[] bytes=new byte[(int)stream.Length];
+            stream.ReadExactly(bytes);
+            return bytes;
         }
         public byte[] Encode(string text)
         {
@@ -285,7 +300,7 @@ namespace WindowDock
         {
             string root=NormalizeProject(project),config=ManagedPath(root,provider.RelativePath),recordPath=ManagedPath(root,@".windowdock\integrations\"+provider.Id+".json");
             HookFile file=HookFile.Read(config);
-            HookInstallRecord record=File.Exists(recordPath)?Store.Read<HookInstallRecord>(recordPath):null;
+            HookInstallRecord record=Store.Read<HookInstallRecord>(recordPath,64*1024);
             if(record!=null&&(record.Version!=1||record.Provider!=provider.Id||!String.Equals(record.Project,root,StringComparison.OrdinalIgnoreCase)||!String.Equals(record.ConfigPath,config,StringComparison.OrdinalIgnoreCase)))
                 throw new IOException(L10n.Get("AgentIntegrations.TheIntegrationJournalDoesNotMatchThe"));
             if(provider.OpenCodePlugin && file.Existed && (install || record!=null) &&
@@ -307,7 +322,7 @@ namespace WindowDock
         static void CheckUnchanged(HookChange change)
         {
             bool exists=File.Exists(change.Before.PathName);
-            if(exists!=change.Before.Existed||(exists&&Hash(File.ReadAllBytes(change.Before.PathName))!=Hash(change.Before.Bytes)))
+            if(exists!=change.Before.Existed||(exists&&Hash(HookFile.ReadBytes(change.Before.PathName))!=Hash(change.Before.Bytes)))
                 throw new IOException(L10n.Get("AgentIntegrations.TheSettingsChangedDuringPreparationTryAgain"));
         }
         static int InstallCore(string project,IEnumerable<HookProvider> providers,string executable)
@@ -346,7 +361,7 @@ namespace WindowDock
                 foreach(HookChange change in written.AsEnumerable().Reverse())
                     try
                     {
-                        if(File.Exists(change.Before.PathName)&&Hash(File.ReadAllBytes(change.Before.PathName))==Hash(change.After))
+                        if(File.Exists(change.Before.PathName)&&Hash(HookFile.ReadBytes(change.Before.PathName))==Hash(change.After))
                         { if(change.Before.Existed) AtomicWrite(change.Before.PathName,change.Before.Bytes); else File.Delete(change.Before.PathName); }
                         if(change.Record!=null) Store.Write(change.RecordPath,change.Record); else if(File.Exists(change.RecordPath)) File.Delete(change.RecordPath);
                     }
@@ -369,7 +384,7 @@ namespace WindowDock
                         if(record.Existed)
                         {
                             string backup=ManagedPath(record.Project,BackupRelative(record.Project,record.BackupPath));
-                            byte[] original=File.ReadAllBytes(backup); if(Hash(original)!=record.OriginalHash) throw new IOException(L10n.Get("AgentIntegrations.TheBackupWasModifiedTheSettingsWere"));
+                            byte[] original=HookFile.ReadBytes(backup); if(Hash(original)!=record.OriginalHash) throw new IOException(L10n.Get("AgentIntegrations.TheBackupWasModifiedTheSettingsWere"));
                             change.After=original;
                         }
                         else { change.DeleteConfig=true; change.After=new byte[0]; }
@@ -409,7 +424,7 @@ namespace WindowDock
         }
         static void EnsurePrivateState(string root)
         {
-            string path=ManagedPath(root,@".windowdock\.gitignore"); string text=File.Exists(path)?File.ReadAllText(path):"";
+            string path=ManagedPath(root,@".windowdock\.gitignore"); var file=HookFile.Read(path); string text=file.Existed?file.Text:"";
             if(!text.Contains("# WindowDock private state")) AtomicWrite(path,Encoding.UTF8.GetBytes(text+(text.EndsWith("\n",StringComparison.Ordinal)?"":"\n")+"# WindowDock private state\nbackups/\nintegrations/\n"));
         }
         public static void AtomicWrite(string path,byte[] bytes)

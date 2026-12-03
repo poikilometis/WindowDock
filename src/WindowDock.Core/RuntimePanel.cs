@@ -16,6 +16,7 @@ internal abstract class ObservableObject : INotifyPropertyChanged
 
 internal sealed class RuntimePanel(WindowRecord record, string? savedId = null) : ObservableObject
 {
+    private const int MaximumHookKeys = 256;
     public WindowRecord Record { get; } = record;
     private string id = savedId ?? Guid.NewGuid().ToString("N");
     public string Id { get => id; private set => Set(ref id, value); }
@@ -43,6 +44,25 @@ internal sealed class RuntimePanel(WindowRecord record, string? savedId = null) 
     public bool KeepTerminalHistory { get; set; }
     internal SurfaceStyle? Style { get; set; }
     public long AgentSignalUtcTicks { get; set; }
+
+    internal static List<string> NormalizeHookKeys(IEnumerable<string>? keys) =>
+        (keys ?? []).Where(ValidHookKey).TakeLast(MaximumHookKeys).Distinct(StringComparer.Ordinal).ToList();
+
+    private static bool ValidHookKey(string? key) => key is { Length: > 0 and <= 256 } && !key.Any(char.IsControl);
+
+    internal bool RememberHookKey(string key)
+    {
+        if (!ValidHookKey(key) || HookSessions.Contains(key)) return false;
+        if (HookSessions.Count >= MaximumHookKeys)
+        {
+            var removable = HookSessions.FindIndex(old => !TerminalTargets.Any(target => target.Key == old) &&
+                !AgentSessions.Any(session => session.Key == old));
+            if (removable < 0) return false;
+            HookSessions.RemoveAt(removable);
+        }
+        HookSessions.Add(key);
+        return true;
+    }
     public SavedPanel Capture() => new()
     {
         Id = Id, WorkspaceId = WorkspaceId, Alias = Alias, Title = Title, ProcessName = Record.ProcessName,
@@ -56,7 +76,7 @@ internal sealed class RuntimePanel(WindowRecord record, string? savedId = null) 
     };
     public void Restore(SavedPanel saved)
     {
-        Alias = saved.Alias ?? ""; AgentId = saved.AgentId ?? ""; HookSessions = [..saved.HookSessions ?? []];
+        Alias = saved.Alias ?? ""; AgentId = saved.AgentId ?? ""; HookSessions = NormalizeHookKeys(saved.HookSessions);
         ProjectId = saved.ProjectId ?? ""; CommandId = saved.CommandId ?? ""; ActivatedUtc = saved.ActivatedUtc;
         RecoveryShortcutId = saved.RecoveryShortcutId;
         Record.ProjectDirectory ??= saved.ProjectDirectory;

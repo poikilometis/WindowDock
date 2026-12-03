@@ -16,13 +16,6 @@ public partial class App : Application
             if (OperatingSystem.IsWindows() && Program.HoverProbeDirectory is { } probeDirectory) { DockTheme.Apply("graphite"); desktop.MainWindow = new HoverProbeWindow(probeDirectory); base.OnFrameworkInitializationCompleted(); return; }
             if (Program.TestSubjectToken is { } token) { DockTheme.Apply("graphite"); desktop.MainWindow = new FixtureWindow(token); base.OnFrameworkInitializationCompleted(); return; }
             AppConfig config;
-            try { config = Store.Read<AppConfig>(Store.ConfigPath) ?? AppConfig.Default(); }
-            catch (Exception exception)
-            {
-                Store.Log(exception.ToString());
-                if (File.Exists(Store.ConfigPath)) File.Copy(Store.ConfigPath, Store.ConfigPath + ".invalid-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"), true);
-                config = AppConfig.Default();
-            }
             if (Program.IsSelfTest || Program.PerformanceReport is not null)
             {
                 config = AppConfig.Default(); config.WindowWidth = 1160; config.WindowHeight = 820; config.MinWidth = 320; config.MinHeight = 220;
@@ -30,6 +23,7 @@ public partial class App : Application
                 config.Workspaces.Add(WorkspaceConfig.Create(L10n.Get("Appaxaml.SecondTab")));
                 desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             }
+            else config = SessionSnapshotWriter.LoadConfig(Store.ConfigPath);
             config.Validate();
             IWindowBackend backend = OperatingSystem.IsWindows() ? new WindowsWindowBackend() : new UnsupportedWindowBackend(L10n.Get("Appaxaml.TheInterfaceIsAvailableDockingOtherApplications"));
             Session = new(config, backend);

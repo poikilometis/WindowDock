@@ -7,11 +7,11 @@ internal sealed record TaskContext(string Directory, string? IssueUrl, string? B
 
 internal sealed partial class WorkspaceSession
 {
-    private ProjectProfile? UnambiguousTaskProject(string? directory)
+    private ProjectProfile? UnambiguousTaskProject(AgentDirectoryHint? directory)
     {
-        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory)) return null;
+        if (directory is null) return null;
         var matches = Config.Projects.Where(project => project.Commands.Any(command =>
-            AgentResume.SameDirectory(command.Directory, directory))).Take(2).ToArray();
+            AgentDirectoryHint.FromPath(command.Directory)?.Key == directory.Key)).Take(2).ToArray();
         return matches is [{ Commands.Count: 1 } match] ? match : null;
     }
 
@@ -33,6 +33,16 @@ internal sealed partial class WorkspaceSession
 
     internal ProjectProfile LaunchNewTask(WorkspaceTaskRequest request, string baseCommit)
     {
+        var project = SaveNewTask(request, baseCommit);
+        var tab = Config.Workspaces.FirstOrDefault(candidate => candidate.Id == project.WorkspaceId) ?? Current;
+        var candidates = DesktopWindows().Select(window => window.Handle.ToInt64()).ToHashSet();
+        LaunchCommand(project, project.Commands[0], tab, candidates, saved: null, useResumeArguments: false, resumePlan: null, freshConversation: true);
+        SelectedWorkspace = tab.Id;
+        return project;
+    }
+
+    internal ProjectProfile SaveNewTask(WorkspaceTaskRequest request, string baseCommit)
+    {
         var template = request.Launcher;
         var tab = Config.Workspaces.FirstOrDefault(candidate => candidate.Id == template.Project.WorkspaceId) ?? Current;
         var project = ProjectProfile.Create(tab.Id);
@@ -52,9 +62,6 @@ internal sealed partial class WorkspaceSession
         // fails to start. Its reusable template stays separate.
         Config.Projects.Add(project);
         RequestSave();
-        var candidates = DesktopWindows().Select(window => window.Handle.ToInt64()).ToHashSet();
-        LaunchCommand(project, command, tab, candidates, saved: null, useResumeArguments: false, resumePlan: null, freshConversation: true);
-        SelectedWorkspace = tab.Id;
         return project;
     }
 }

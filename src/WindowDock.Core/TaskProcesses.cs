@@ -5,7 +5,16 @@ namespace WindowDock;
 
 internal static class TaskProcesses
 {
-    internal sealed record CommandResult(int ExitCode, string Output, string Error);
+    internal sealed record CommandResult(int ExitCode, string Output, string Error, bool OutputTruncated);
+    private readonly record struct TextOutput(string Value, bool Truncated);
+
+    private static readonly string[] RepositoryEnvironment =
+    [
+        "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_SHALLOW_FILE", "GIT_GRAFT_FILE",
+        "GIT_QUARANTINE_PATH", "GIT_PREFIX", "GIT_INTERNAL_SUPER_PREFIX"
+    ];
+
     internal static string? FindExecutable(string name)
     {
         var program = OperatingSystem.IsWindows() ? name + ".exe" : name;
@@ -14,12 +23,24 @@ internal static class TaskProcesses
             .Select(item => Path.Combine(item, program)).FirstOrDefault(File.Exists);
     }
 
+    internal static void RemoveUnusedServiceCredentials(ProcessStartInfo start)
+    {
+        start.Environment.Remove("ANTHROPIC_API_KEY");
+        start.Environment.Remove("WINDOWDOCK_GITHUB_AGENT_TOKEN");
+        start.Environment.Remove("WINDOWDOCK_LINEAR_API_KEY");
+        if (Path.GetFileNameWithoutExtension(start.FileName).Equals("git", StringComparison.OrdinalIgnoreCase))
+        {
+            start.Environment.Remove("GH_TOKEN");
+            start.Environment.Remove("GITHUB_TOKEN");
+        }
+    }
+
     internal static async Task<CommandResult> RunAsync(string executable, string directory, IEnumerable<string> arguments,
         bool readOnly, int outputLimit, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
         var result = await RunAsync(executable, directory, arguments, readOnly, timeout,
             (process, token) => ReadAsync(process.StandardOutput, outputLimit, token), cancellationToken).ConfigureAwait(false);
-        return new(result.ExitCode, result.Output, result.Error);
+        return new(result.ExitCode, result.Output.Value, result.Error, result.Output.Truncated);
     }
 
     internal static Task<(int ExitCode, byte[]? Output, string Error)> RunBytesAsync(string executable, string directory,
@@ -31,6 +52,7 @@ internal static class TaskProcesses
         IEnumerable<string> arguments, bool readOnly, TimeSpan timeout, Func<Process, CancellationToken, Task<T>> readOutput,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(executable)
         {
             WorkingDirectory = directory, UseShellExecute = false, CreateNoWindow = true,
@@ -38,19 +60,28 @@ internal static class TaskProcesses
             StandardErrorEncoding = Encoding.UTF8
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        foreach (var variable in new[] { "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR" }) start.Environment.Remove(variable);
+        foreach (var variable in RepositoryEnvironment) start.Environment.Remove(variable);
+        RemoveUnusedServiceCredentials(start);
         start.Environment["GH_PROMPT_DISABLED"] = "1";
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";
         if (readOnly) start.Environment["GIT_OPTIONAL_LOCKS"] = "0";
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(timeout);
+        limit.Token.ThrowIfCancellationRequested();
         using var process = Process.Start(start) ?? throw new IOException(L10n.Get("TaskFlow.CannotStartTool"));
         try
         {
             var output = readOutput(process, limit.Token);
             var error = ReadAsync(process.StandardError, 4096, limit.Token);
-            await Task.WhenAll(output, error, process.WaitForExitAsync(limit.Token)).ConfigureAwait(false);
-            return (process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
+            var completed = Task.WhenAll(output, error, process.WaitForExitAsync(limit.Token));
+            try { await completed.WaitAsync(limit.Token).ConfigureAwait(false); }
+            finally
+            {
+                if (!completed.IsCompletedSuccessfully)
+                    _ = completed.ContinueWith(task => _ = task.Exception, CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+            return (process.ExitCode, await output.ConfigureAwait(false), (await error.ConfigureAwait(false)).Value);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -63,17 +94,19 @@ internal static class TaskProcesses
         }
     }
 
-    private static async Task<string> ReadAsync(StreamReader stream, int maximum, CancellationToken token)
+    private static async Task<TextOutput> ReadAsync(StreamReader stream, int maximum, CancellationToken token)
     {
         var result = new StringBuilder(Math.Min(maximum, 4096));
         var buffer = new char[4096];
+        var truncated = false;
         int read;
         while ((read = await stream.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false)) > 0)
         {
             var kept = Math.Min(read, maximum - result.Length);
             if (kept > 0) result.Append(buffer, 0, kept);
+            truncated |= kept < read;
         }
-        return result.ToString();
+        return new(result.ToString(), truncated);
     }
 
     private static async Task<byte[]?> ReadBytesAsync(Stream stream, int maximum, CancellationToken token)

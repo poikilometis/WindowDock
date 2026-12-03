@@ -13,9 +13,10 @@ internal static class HookVerification
         var expected = HookCommands.Create(provider, eventName, executable);
         if (provider.OpenCodePlugin)
         {
-            if (file.Text == OpenCodeHook.Render(executable)) return expected;
+            if (file.Text == OpenCodeHook.Render(executable) || file.Text == OpenCodeHook.Render(executable, legacy: true)) return expected;
             throw Missing();
         }
+        var legacy = HookCommands.Create(provider, eventName, executable, legacy: true);
         var root = JsonSyntax.Parse(file.Text);
         var groups = root.Get("hooks")?.Get(eventName);
         if (groups?.Kind == "array")
@@ -31,7 +32,7 @@ internal static class HookVerification
                     if (provider.Id == "codex")
                         command = handler.String("commandWindows") ?? handler.String("command_windows") ?? command;
                     // A marker alone can be copied into an arbitrary script. Run only the command generated for this executable.
-                    if (command == expected) return command;
+                    if (command == expected || command == legacy) return command;
                 }
             }
         }
@@ -43,7 +44,7 @@ internal static class HookVerification
     internal static string TerminalCommand(HookProvider provider, string project, Guid id, string executable)
     {
         static string Literal(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
-        return $"& {Literal(executable)} --test-agent-hook {provider.Id} {Literal(project)} {id:N} | Out-Host";
+        return $"& {Literal(executable)} --test-agent-hook {provider.Id} {Literal(project)} {id:N} --data-dir {Literal(Store.DirectoryPath)} | Out-Host";
     }
 }
 

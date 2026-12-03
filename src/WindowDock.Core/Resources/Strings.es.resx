@@ -2386,4 +2386,22 @@
   <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>Se solicitó a OpenCode Desktop que abriera esta sesión. El evento sigue sin leerse.</value></data>
   <data name="AgentInbox.Rebind" xml:space="preserve"><value>Volver a vincular</value></data>
   <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>Restaurar ventana</value></data>
+  <data name="TaskFlow.CancelledCheck" xml:space="preserve">
+    <value>Cancelada u obsoleta</value>
+  </data>
+  <data name="TaskFlow.LinkedPath" xml:space="preserve">
+    <value>Esta ruta pasa por una carpeta enlazada. Abre el archivo desde su copia de trabajo original.</value>
+  </data>
+  <data name="TaskFlow.NoPullRequest" xml:space="preserve">
+    <value>No se encontró una solicitud de cambios para esta rama.</value>
+  </data>
+  <data name="TaskFlow.OutputTooLarge" xml:space="preserve">
+    <value>La salida supera el tamaño que WindowDock puede mostrar.</value>
+  </data>
+  <data name="TaskFlow.PreviewTruncated" xml:space="preserve">
+    <value>La vista previa se ha recortado. Abre la comparación completa en el editor.</value>
+  </data>
+  <data name="TaskFlow.WorktreeInGitMetadata" xml:space="preserve">
+    <value>Elige una carpeta fuera del directorio de metadatos de Git.</value>
+  </data>
 </root>

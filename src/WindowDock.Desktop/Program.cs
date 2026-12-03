@@ -26,6 +26,8 @@ internal static class Program
         var language = languageOption >= 0 && languageOption + 1 < args.Length ? args[languageOption + 1] : Environment.GetEnvironmentVariable("WINDOWDOCK_LANGUAGE");
         L10n.Initialize(language ?? (IsSelfTest ? "ru" : null));
         Store.DirectoryPath = DataDirectory(args);
+        if (IsSelfTest || PerformanceReport is not null)
+            Environment.SetEnvironmentVariable(AgentBridge.ProfileVariable, Store.DirectoryPath);
         if (args.Length == 2 && args[0] == "--catalog-report" && OperatingSystem.IsWindows()) { WindowsWindowBackend.WriteCatalogReport(args[1]); return 0; }
         if (args.Length == 4 && args[0] == "--guard")
         {
@@ -42,16 +44,17 @@ internal static class Program
             Directory.CreateDirectory(CrashDirectory); return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         if (args.FirstOrDefault() == "--agent-status") return AgentBridge.SendAsync(args).GetAwaiter().GetResult();
-        if (args is ["--mcp"]) return WorkspaceMcp.RunAsync().GetAwaiter().GetResult();
-        if (OperatingSystem.IsWindows() && args is ["--test-agent-hook", var provider, var project, var correlation])
-            return HookTestCommand.RunAsync(provider, project, correlation).GetAwaiter().GetResult();
+        if (args is ["--mcp"] or ["--mcp", "--data-dir", _]) return WorkspaceMcp.RunAsync().GetAwaiter().GetResult();
+        if (OperatingSystem.IsWindows() && args.FirstOrDefault() == "--test-agent-hook" &&
+            (args.Length == 4 || args.Length == 6 && args[4] == "--data-dir"))
+            return HookTestCommand.RunAsync(args[1], args[2], args[3]).GetAwaiter().GetResult();
         if (args.FirstOrDefault() == "--agent-hook") return RunHookAsync(args).GetAwaiter().GetResult();
         if (args.FirstOrDefault() == "--hover-probe" && args.Length == 2) { HoverProbeDirectory = Path.GetFullPath(args[1]); Directory.CreateDirectory(HoverProbeDirectory); return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
         if (args.FirstOrDefault() == "--test-window") { TestSubjectToken = args.ElementAtOrDefault(1) ?? "fixture"; return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
         if (OperatingSystem.IsWindows() && !args.Contains("--update-restart") && PortableUpdate.InProgress()) return 0;
         Directory.CreateDirectory(Store.DirectoryPath);
         int exit;
-        using (var instance = new Mutex(true, (OperatingSystem.IsWindows() ? @"Local\" : "") + AgentBridge.PipeName, out var created))
+        using (var instance = new Mutex(true, (OperatingSystem.IsWindows() ? @"Local\" : "") + AgentBridge.InstanceName, out var created))
         {
             if (!created) return 0;
             if (OperatingSystem.IsWindows()) WindowsWindowBackend.RecoverOrphans();
@@ -122,7 +125,7 @@ internal static class Program
         if (IsSelfTest || PerformanceReport is not null) return Path.Combine(Environment.CurrentDirectory, "artifacts", "modern-ui-data-" + Guid.NewGuid().ToString("N"));
         var option = Array.IndexOf(args, "--data-dir");
         if (option >= 0 && option + 1 < args.Length) return Path.GetFullPath(args[option + 1]);
-        var explicitDirectory = Environment.GetEnvironmentVariable("WINDOWDOCK_DATA_DIR");
+        var explicitDirectory = Environment.GetEnvironmentVariable(AgentBridge.ProfileVariable);
         if (!string.IsNullOrWhiteSpace(explicitDirectory)) return Path.GetFullPath(explicitDirectory);
         // Only build output under src uses the developer profile. A portable build
         // extracted below the repository must still get its own adjacent data folder.
@@ -148,11 +151,15 @@ internal static class Program
             using var reader = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false), true);
             char[] buffer = new char[4096]; var input = new StringBuilder(); int count;
             while ((count = await reader.ReadAsync(buffer.AsMemory(), timeout.Token)) > 0)
-            { if (input.Length + count > 2 * 1024 * 1024) return 0; input.Append(buffer, 0, count); }
-            if (string.IsNullOrWhiteSpace(input.ToString())) return 0;
+            { if (input.Length + count > AgentBridge.MaximumHookCharacters) return 0; input.Append(buffer, 0, count); }
+            var payload = input.ToString();
+            if (string.IsNullOrWhiteSpace(payload)) return 0;
+            var now = DateTime.UtcNow;
+            if (!AgentBridge.ValidEventTicks(ticks, now)) return 0;
+            if (ticks == 0) ticks = now.Ticks;
             var parents = OperatingSystem.IsWindows() ? WindowsProcessInfo.Parents(Environment.ProcessId).ToList() : [];
             var console = OperatingSystem.IsWindows() ? WindowsProcessInfo.ConsoleHandle(parents) : 0;
-            var signal = HookPayload.Parse(provider, fallback, input.ToString(), Environment.GetEnvironmentVariable("WINDOWDOCK_AGENT_ID"), parents, console, ticks);
+            var signal = HookPayload.Parse(provider, fallback, payload, Environment.GetEnvironmentVariable("WINDOWDOCK_AGENT_ID"), parents, console, ticks);
             if (signal is not null) await AgentBridge.DeliverHookAsync(signal);
         }
         catch { /* Observational notifications must never interrupt an agent's turn. */ }

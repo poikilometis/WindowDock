@@ -63,6 +63,7 @@ internal static class HookPayload {
         {
             JsonNode root=JsonSyntax.Parse(json); if(root.Kind!="object") return null;
             string ev=root.String("hook_event_name")??fallback;
+            if(!String.IsNullOrEmpty(fallback)&&!String.Equals(ev,fallback,provider.FlatHooks?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal)) return null;
             if(provider.FlatHooks && ev!=null)
                 ev=provider.Events.FirstOrDefault(name=>name.Equals(ev,StringComparison.OrdinalIgnoreCase))??ev;
             if(!provider.Events.Contains(ev)) return null;
@@ -71,8 +72,9 @@ internal static class HookPayload {
                provider.FlatHooks && (root.IsTrue("isSubagent") || root.String("subagentId")!=null)) return null;
             string status=Status(provider,ev,root); if(status==null) return null;
             string session=root.String("session_id")??root.String("thread_id")??root.String("sessionId");
-            if(String.IsNullOrWhiteSpace(session)||session.Length>512) return null;
-            string directory=root.String("cwd")??""; if(directory.Length>2048) directory=directory.Substring(0,2048);
+            if(String.IsNullOrWhiteSpace(session)||session.Length>512||session.Any(char.IsControl)) return null;
+            string directory=root.String("cwd")??"";
+            if(directory.Length>2048||directory.Any(char.IsControl)) directory="";
             string testId=root.String("windowdock_test_id");
             if(testId!=null)
             {

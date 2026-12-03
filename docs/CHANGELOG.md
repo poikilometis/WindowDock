@@ -15,6 +15,9 @@
 - **Capture the active window from anywhere.** `Ctrl+Alt+W` places the active window in the first free slot of the tab you choose. Capture rules can embed a window or keep it linked on the desktop.
 - **Return to your dock layout.** Each monitor setup remembers its tab placements, panel order and proportions. Tabs on a disconnected monitor come back to the main window until the matching setup returns.
 - **Connect more agents and services.** Set up GitHub Copilot CLI, Qwen Code and OpenCode v2 from Agent integrations. Agent services adds GitHub Copilot cloud agent and Claude Managed Agents status, local Ollama summaries and read-only MCP for editor clients.
+- **Faster workspace switches.** A series of tab changes can share one native layout pass. Windows that keep their size and clip reuse that geometry, and failed native moves get retried. Scroll-on-hover also works in a detached workspace.
+- **Harden local IPC and updates.** Hook delivery and MCP scope requests to the active profile. Offline events keep a worktree identifier and display name. Update archives are validated before extraction, and settings can reopen from their last valid backup.
+- **Make task review work with larger repositories.** WindowDock bounds Git commands, cancels outdated previews, reports oversized results, and verifies that linked issues and pull requests match the requested project.
 
 ## 0.2.3 — Reopen your work and check agents from the toolbar
 

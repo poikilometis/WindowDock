@@ -7,6 +7,7 @@ namespace WindowDock;
 internal static class WorkspaceMcp
 {
     internal static string PipeName => AgentBridge.PipeName + ".context";
+    internal const int MaximumRequestCharacters = 16 * 1024;
     internal const int MaximumResponse = 128 * 1024;
     private const string ProtocolVersion = "2025-11-25";
     private const string ListWorkspaces = "list_workspaces";
@@ -22,14 +23,50 @@ internal static class WorkspaceMcp
 
     internal static async Task ServeAsync(TextReader input, TextWriter output, Func<byte, Task<string?>> query)
     {
-        while (await input.ReadLineAsync().ConfigureAwait(false) is { } line)
+        var buffer = new char[2048];
+        var frame = new StringBuilder();
+        var oversized = false;
+        int count;
+        while ((count = await input.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) > 0)
         {
-            if (string.IsNullOrWhiteSpace(line)) continue;
+            var start = 0;
+            for (var index = 0; index < count; index++)
+            {
+                if (buffer[index] != '\n') continue;
+                Append(start, index - start);
+                await WriteReplyAsync().ConfigureAwait(false);
+                frame.Clear();
+                oversized = false;
+                start = index + 1;
+            }
+            Append(start, count - start);
+        }
+        await WriteReplyAsync().ConfigureAwait(false);
+
+        void Append(int start, int count)
+        {
+            if (oversized) return;
+            if (count > MaximumRequestCharacters - frame.Length)
+            {
+                oversized = true;
+                frame.Clear();
+            }
+            else frame.Append(buffer, start, count);
+        }
+
+        async Task WriteReplyAsync()
+        {
+            if (oversized)
+            {
+                await output.WriteLineAsync(JsonSerializer.Serialize(Error(null, -32700, "Request exceeds size limit"))).ConfigureAwait(false);
+                return;
+            }
+            var line = frame.ToString();
+            if (string.IsNullOrWhiteSpace(line)) return;
             object? reply;
             try
             {
-                if (line.Length > MaximumResponse) throw new JsonException();
-                using var json = JsonDocument.Parse(line);
+                using var json = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 16 });
                 reply = await HandleAsync(json.RootElement, query).ConfigureAwait(false);
             }
             catch (JsonException) { reply = Error(null, -32700, "Invalid JSON"); }
@@ -71,6 +108,9 @@ internal static class WorkspaceMcp
             case "tools/call":
                 var name = Property(parameters, "name");
                 if (name != ListWorkspaces && name != ListAttention) return Error(id, -32602, "Unknown tool");
+                if (parameters.TryGetProperty("arguments", out var arguments) &&
+                    (arguments.ValueKind != JsonValueKind.Object || arguments.EnumerateObject().MoveNext()))
+                    return Error(id, -32602, "This tool takes no arguments");
                 var data = await query(name == ListWorkspaces ? (byte)1 : (byte)2).ConfigureAwait(false);
                 return Success(id, new
                 {
@@ -97,11 +137,11 @@ internal static class WorkspaceMcp
 
     internal static async Task<string?> QueryAsync(byte request)
     {
+        if (request is not (1 or 2)) return null;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         try
         {
-            await using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await using var pipe = AgentBridge.CreateClient(PipeName);
             await pipe.ConnectAsync(timeout.Token).ConfigureAwait(false);
             await pipe.WriteAsync(new byte[] { request }, timeout.Token).ConfigureAwait(false);
             var header = new byte[sizeof(int)];
@@ -120,30 +160,35 @@ internal sealed class WorkspaceMcpPipe : IDisposable
 {
     private readonly CancellationTokenSource lifetime = new();
     private readonly Task worker;
+    private int disposed;
 
-    internal WorkspaceMcpPipe(Func<byte, CancellationToken, Task<string?>> getContext) =>
-        worker = Task.Run(() => ServeAsync(getContext, lifetime.Token));
+    internal WorkspaceMcpPipe(Func<byte, CancellationToken, Task<string?>> getContext)
+    {
+        var name = WorkspaceMcp.PipeName;
+        worker = Task.Run(() => ServeAsync(name, getContext, lifetime.Token));
+    }
 
-    private static async Task ServeAsync(Func<byte, CancellationToken, Task<string?>> getContext, CancellationToken stop)
+    private static async Task ServeAsync(string name, Func<byte, CancellationToken, Task<string?>> getContext, CancellationToken stop)
     {
         while (!stop.IsCancellationRequested)
         {
             try
             {
-                await using var pipe = new NamedPipeServerStream(WorkspaceMcp.PipeName, PipeDirection.InOut, 1,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1,
+                    PipeTransmissionMode.Byte, AgentBridge.PipeOptionsForUser);
                 await pipe.WaitForConnectionAsync(stop).ConfigureAwait(false);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
                 timeout.CancelAfter(TimeSpan.FromSeconds(2));
                 var input = new byte[1];
                 await pipe.ReadExactlyAsync(input, timeout.Token).ConfigureAwait(false);
-                var text = input[0] is 1 or 2 ? await getContext(input[0], timeout.Token).ConfigureAwait(false) : null;
-                var bytes = text is null ? [] : Encoding.UTF8.GetBytes(text);
-                if (bytes.Length > WorkspaceMcp.MaximumResponse) bytes = [];
+                var text = input[0] is 1 or 2 ? await getContext(input[0], timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false) : null;
+                var bytes = text is not null && Encoding.UTF8.GetByteCount(text) <= WorkspaceMcp.MaximumResponse
+                    ? Encoding.UTF8.GetBytes(text) : [];
                 await pipe.WriteAsync(BitConverter.GetBytes(bytes.Length), timeout.Token).ConfigureAwait(false);
                 if (bytes.Length > 0) await pipe.WriteAsync(bytes, timeout.Token).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is IOException or OperationCanceledException or UnauthorizedAccessException)
+            catch (Exception exception) when (exception is IOException or OperationCanceledException or UnauthorizedAccessException or
+                InvalidOperationException or JsonException)
             {
                 if (!stop.IsCancellationRequested) await Task.Delay(150, CancellationToken.None).ConfigureAwait(false);
             }
@@ -152,6 +197,7 @@ internal sealed class WorkspaceMcpPipe : IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         lifetime.Cancel();
         _ = worker.ContinueWith(_ => lifetime.Dispose(), TaskScheduler.Default);
     }

@@ -111,7 +111,7 @@ internal sealed class WorkspaceMcpWindow : EditorWindow
         var allow = Check(L10n.Get("AgentServices.McpEnable"), enabled);
         var json = JsonSerializer.Serialize(new
         {
-            servers = new { windowdock = new { type = "stdio", command = RuntimePaths.Executable, args = new[] { "--mcp" } } }
+            servers = new { windowdock = new { type = "stdio", command = RuntimePaths.Executable, args = new[] { "--mcp", "--data-dir", Store.DirectoryPath } } }
         }, new JsonSerializerOptions { WriteIndented = true });
         var text = Input(json, true);
         text.IsReadOnly = true;

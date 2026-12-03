@@ -2386,4 +2386,22 @@
   <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>ส่งคำขอให้ OpenCode Desktop เปิดเซสชันนี้แล้ว เหตุการณ์นี้ยังคงไม่ได้อ่าน</value></data>
   <data name="AgentInbox.Rebind" xml:space="preserve"><value>ผูกใหม่</value></data>
   <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>กู้คืนหน้าต่าง</value></data>
+  <data name="TaskFlow.CancelledCheck" xml:space="preserve">
+    <value>ยกเลิกแล้วหรือหมดอายุ</value>
+  </data>
+  <data name="TaskFlow.LinkedPath" xml:space="preserve">
+    <value>เส้นทางนี้ผ่านโฟลเดอร์ที่เชื่อมโยง โปรดเปิดไฟล์จากสำเนางานต้นฉบับ</value>
+  </data>
+  <data name="TaskFlow.NoPullRequest" xml:space="preserve">
+    <value>ไม่พบ Pull Request ที่ตรงกับสาขานี้</value>
+  </data>
+  <data name="TaskFlow.OutputTooLarge" xml:space="preserve">
+    <value>ผลลัพธ์มีขนาดใหญ่เกินกว่าที่ WindowDock จะแสดงได้</value>
+  </data>
+  <data name="TaskFlow.PreviewTruncated" xml:space="preserve">
+    <value>ตัวอย่างถูกตัดให้สั้นลง เปิดการเปรียบเทียบฉบับเต็มในตัวแก้ไข</value>
+  </data>
+  <data name="TaskFlow.WorktreeInGitMetadata" xml:space="preserve">
+    <value>เลือกโฟลเดอร์ที่อยู่นอกไดเรกทอรีข้อมูลเมตาของ Git</value>
+  </data>
 </root>

@@ -334,7 +334,7 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
         if (string.IsNullOrEmpty(panel.AgentId)) panel.AgentId = saved.AgentId ?? "";
         if (string.IsNullOrEmpty(panel.ProjectId)) { panel.ProjectId = saved.ProjectId ?? ""; panel.CommandId = saved.CommandId ?? ""; }
         panel.RecoveryShortcutId ??= saved.RecoveryShortcutId;
-        panel.HookSessions = panel.HookSessions.Concat(saved.HookSessions ?? []).Distinct().ToList();
+        foreach (var key in RuntimePanel.NormalizeHookKeys(saved.HookSessions)) panel.RememberHookKey(key);
         if (Config.RememberAgentSessions)
             panel.AgentSessions = panel.AgentSessions.Concat(saved.AgentSessions ?? []).DistinctBy(item => item.Key).Take(25).ToList();
         panel.TerminalTargets = panel.TerminalTargets.Concat(saved.TerminalTargets ?? []).Where(item => item is not null && item.Valid)

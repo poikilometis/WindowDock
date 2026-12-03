@@ -62,23 +62,29 @@ internal sealed partial class WorkspaceSession
 
     private RuntimePanel? Resolve(AgentSignal signal)
     {
-        if (signal.Handle != 0) return Panels.FirstOrDefault(panel => panel.Record.Handle == signal.Handle);
+        if (signal.Handle != 0) return Panels.FirstOrDefault(panel => panel.Record.Handle == signal.Handle && Backend.IsAlive(panel.Record));
         if (!string.IsNullOrEmpty(signal.AgentId))
         {
-            var launched = Panels.Where(panel => panel.AgentId == signal.AgentId).Take(2).ToArray();
+            var launched = Panels.Where(panel => panel.AgentId == signal.AgentId && Backend.IsAlive(panel.Record)).Take(2).ToArray();
             if (launched.Length != 0) return launched.Length == 1 ? launched[0] : null;
         }
         if (!string.IsNullOrEmpty(signal.SessionKey))
         {
-            var bound = Panels.Where(panel => panel.HookSessions.Contains(signal.SessionKey)).ToArray();
+            var bound = Panels.Where(panel => panel.HookSessions.Contains(signal.SessionKey) && Backend.IsAlive(panel.Record)).Take(2).ToArray();
             if (bound.Length > 0) return bound.Length == 1 ? bound[0] : null;
         }
-        if (signal.ConsoleHandle != 0 && Panels.FirstOrDefault(panel => panel.Record.Handle == signal.ConsoleHandle) is { } console)
+        if (signal.ConsoleHandle != 0 && Panels.FirstOrDefault(panel => panel.Record.Handle == signal.ConsoleHandle && Backend.IsAlive(panel.Record)) is { } console)
             return console;
-        var matches = Panels.Where(panel => signal.ProcessChain?.Any(process => process.Id == panel.Record.ProcessId &&
-            process.StartTicks != 0 && process.StartTicks == panel.Record.ProcessStartTicks) == true).ToArray();
-        return matches.Length == 1 ? matches[0] : null;
+        if (signal.ProcessChain is not { Count: > 0 }) return null;
+        var matches = Panels.Where(panel => signal.ProcessChain.Any(process => process is not null && process.Id == panel.Record.ProcessId &&
+            process.StartTicks != 0 && process.StartTicks == panel.Record.ProcessStartTicks) && Backend.IsAlive(panel.Record)).Take(2).ToArray();
+        return matches.Length == 1 && HasUniqueAgentProcessWindow(matches[0]) ? matches[0] : null;
     }
+
+    private bool HasUniqueAgentProcessWindow(RuntimePanel panel) =>
+        Panels.Count(item => item.Record.ProcessId == panel.Record.ProcessId && item.Record.ProcessStartTicks == panel.Record.ProcessStartTicks) == 1 &&
+        !DesktopWindows(cached: true).Any(candidate => candidate.Handle != panel.Record.Hwnd && candidate.ProcessId == panel.Record.ProcessId &&
+            (candidate.ProcessStartTicks == 0 || candidate.ProcessStartTicks == panel.Record.ProcessStartTicks));
 
     private void ApplySignal(RuntimePanel panel, AgentSignal signal, bool notify = true)
     {
@@ -98,11 +104,7 @@ internal sealed partial class WorkspaceSession
 
         if (!string.IsNullOrEmpty(signal.SessionKey))
         {
-            if (!panel.HookSessions.Contains(signal.SessionKey))
-            {
-                panel.HookSessions.Add(signal.SessionKey);
-                RequestSave();
-            }
+            if (panel.RememberHookKey(signal.SessionKey)) RequestSave();
             RecordActivity(signal.SessionKey, HookSessions, signal, panel, notify);
         }
         else
@@ -136,8 +138,8 @@ internal sealed partial class WorkspaceSession
         {
             var activityKey = ReferenceEquals(index, directSignals) ? "panel:" + key : key;
             var project = panel?.ProjectId is { } id ? Config.Projects.FirstOrDefault(item => item.Id == id) : null;
-            var inboxId = inbox.Record(activityKey, signal, panel, project, now);
-            AgentStatusTransition?.Invoke(new(activityKey, panel, signal, now, since, inboxId));
+            if (inbox.Record(activityKey, signal, panel, project, now) is { } inboxId)
+                AgentStatusTransition?.Invoke(new(activityKey, panel, signal, now, since, inboxId));
         }
         AgentActivityChanged?.Invoke();
     }
@@ -146,9 +148,23 @@ internal sealed partial class WorkspaceSession
     {
         using var update = BeginUpdate();
         if (!Panels.Contains(panel) || !HookSessions.TryGetValue(sessionKey, out var session)) return;
-        foreach (var item in Panels) item.HookSessions.Remove(sessionKey);
+        UnlinkOtherHookBindings(sessionKey, panel);
         ApplySignal(panel, session.Signal, notify: false);
         RequestSave();
+    }
+
+    private void UnlinkOtherHookBindings(string key, RuntimePanel target)
+    {
+        foreach (var panel in Panels.Where(panel => panel != target))
+        {
+            panel.HookSessions.RemoveAll(item => item == key);
+            panel.TerminalTargets.RemoveAll(item => item.Key == key);
+        }
+        foreach (var saved in Pending)
+        {
+            saved.HookSessions?.RemoveAll(item => item == key);
+            saved.TerminalTargets?.RemoveAll(item => item?.Key == key);
+        }
     }
 
     private void ApplyEarlySignals(RuntimePanel panel)

@@ -1,5 +1,4 @@
 using System.Runtime.Serialization;
-using System.Text.Json;
 
 namespace WindowDock;
 
@@ -55,20 +54,15 @@ internal static class WorkspaceTemplates
 
     internal static WorkspaceTemplate Read(string path)
     {
-        using var stream = File.OpenRead(path);
         try
         {
-            if (stream.Length > 16 * 1024 * 1024) throw new InvalidDataException(L10n.Get("Snapshots.InvalidTemplate"));
-            // Validate input depth before the contract serializer builds the split layout tree.
-            using (JsonDocument.Parse(stream, new() { MaxDepth = 144 })) stream.Position = 0;
-            if (ContractJson<WorkspaceTemplate>.Serializer.ReadObject(stream) is not WorkspaceTemplate template || !Valid(template))
-                throw new InvalidDataException(L10n.Get("Snapshots.InvalidTemplate"));
-            return template;
+            if (Store.Read<WorkspaceTemplate>(path, 16 * 1024 * 1024) is { } template && Valid(template)) return template;
         }
-        catch (Exception exception) when (exception is JsonException or SerializationException)
+        catch (Exception exception) when (exception is InvalidDataException or SerializationException or System.Xml.XmlException)
         {
             throw new InvalidDataException(L10n.Get("Snapshots.InvalidTemplate"), exception);
         }
+        throw new InvalidDataException(L10n.Get("Snapshots.InvalidTemplate"));
     }
 
     internal static IReadOnlyList<TemplateBinding> Bindings(WorkspaceTemplate template)

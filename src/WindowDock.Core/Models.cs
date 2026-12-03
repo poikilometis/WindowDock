@@ -6,6 +6,7 @@ using System.Drawing;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Xml;
 
 namespace WindowDock
 {
@@ -155,15 +156,31 @@ namespace WindowDock
 
     internal static class Store
     {
+        private const long MaximumDocumentBytes = 32 * 1024 * 1024;
+        private const long MaximumLogBytes = 2 * 1024 * 1024;
+        private static readonly object LogGate = new();
+        internal const string PreviousLog = "WindowDock.previous.log";
+        private static readonly XmlDictionaryReaderQuotas Quotas = new()
+        {
+            MaxDepth = 144, MaxStringContentLength = 4 * 1024 * 1024,
+            MaxArrayLength = 1024 * 1024, MaxBytesPerRead = 4096, MaxNameTableCharCount = 64 * 1024
+        };
         private static long successfulWrites;
         internal static long SuccessfulWrites => System.Threading.Interlocked.Read(ref successfulWrites);
         public static string DirectoryPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
         public static string ConfigPath { get { return Path.Combine(DirectoryPath, "settings.json"); } }
-        public static T Read<T>(string path) where T : class
+        public static T Read<T>(string path, long maximumBytes = MaximumDocumentBytes) where T : class
         {
-            if (!File.Exists(path)) return null;
-            using (FileStream f = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                return ContractJson<T>.Serializer.ReadObject(f) as T;
+            try
+            {
+                using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                if (file.Length > Math.Min(maximumBytes, MaximumDocumentBytes))
+                    throw new InvalidDataException("WindowDock data exceeds its size limit.");
+                using var reader = JsonReaderWriterFactory.CreateJsonReader(file, Quotas);
+                return ContractJson<T>.Serializer.ReadObject(reader) as T;
+            }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
         }
         internal static byte[] Serialize<T>(T value)
         {
@@ -172,6 +189,7 @@ namespace WindowDock
         public static void Write<T>(string path, T value) => WriteBytes(path, Serialize(value));
         internal static void WriteBytes(string path, byte[] bytes, string backup = null)
         {
+            if (bytes.LongLength > MaximumDocumentBytes) throw new InvalidDataException("WindowDock data exceeds its size limit.");
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string temporary = path + ".tmp-" + Guid.NewGuid().ToString("N");
             try
@@ -186,7 +204,20 @@ namespace WindowDock
         }
         public static void Log(string text)
         {
-            try { Directory.CreateDirectory(DirectoryPath); File.AppendAllText(Path.Combine(DirectoryPath, "WindowDock.log"), DateTime.Now.ToString("s") + " " + text + Environment.NewLine); } catch { }
+            lock (LogGate)
+            {
+                try
+                {
+                    var directory = DirectoryPath;
+                    Directory.CreateDirectory(directory);
+                    var current = new FileInfo(Path.Combine(directory, "WindowDock.log"));
+                    if (current.Exists && current.Length >= MaximumLogBytes)
+                        File.Move(current.FullName, Path.Combine(directory, PreviousLog), overwrite: true);
+                    File.AppendAllText(current.FullName, DateTime.Now.ToString("s", System.Globalization.CultureInfo.InvariantCulture) +
+                        " " + text[..Math.Min(text.Length, 16000)] + Environment.NewLine);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException) { }
+            }
         }
     }
 

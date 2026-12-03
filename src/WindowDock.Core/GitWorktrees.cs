@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 
 namespace WindowDock;
 
@@ -26,8 +25,14 @@ internal sealed class GitWorktrees
         lock (cache)
         {
             var now = Environment.TickCount64;
-            if (!refresh && cache.TryGetValue(path, out var saved) && now < saved.Expiry) return saved.Lookup;
-            if (cache.Count >= 192) cache.Remove(cache.MinBy(pair => pair.Value.Expiry).Key);
+            if (cache.TryGetValue(path, out var saved) && (!saved.Lookup.IsCompleted || !refresh && now < saved.Expiry))
+                return saved.Lookup;
+            if (cache.Count >= 192 && !cache.ContainsKey(path))
+            {
+                var expired = cache.Where(entry => entry.Value.Lookup.IsCompleted).DefaultIfEmpty().MinBy(entry => entry.Value.Expiry);
+                if (expired.Key is null) return Task.FromResult<GitCheckout?>(null);
+                cache.Remove(expired.Key);
+            }
             var lookup = Task.Run(() => ReadAsync(path));
             cache[path] = (now + 30_000, lookup);
             return lookup;
@@ -91,41 +96,15 @@ internal sealed class GitWorktrees
         try
         {
             if (!Directory.Exists(path) || FindGit() is not { } git) return null;
-            var start = new ProcessStartInfo(git)
-            {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8
-            };
-            foreach (var arg in new[] { "-C", path, "worktree", "list", "--porcelain", "-z" }) start.ArgumentList.Add(arg);
-            foreach (var variable in new[] { "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR" }) start.Environment.Remove(variable);
-            start.Environment["GIT_OPTIONAL_LOCKS"] = "0";
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-            using var process = Process.Start(start);
-            if (process is null) return null;
-            try
-            {
-                var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-                var errors = process.StandardError.ReadToEndAsync(timeout.Token);
-                await Task.WhenAll(output, errors, process.WaitForExitAsync(timeout.Token)).ConfigureAwait(false);
-                return process.ExitCode == 0 ? Parse(await output.ConfigureAwait(false), path) : null;
-            }
-            catch (OperationCanceledException)
-            {
-                if (!process.HasExited) process.Kill();
-                return null;
-            }
+            var result = await TaskProcesses.RunAsync(git, path, ["-c", "core.fsmonitor=false", "worktree", "list", "--porcelain", "-z"],
+                readOnly: true, outputLimit: 512 * 1024, timeout: TimeSpan.FromSeconds(4)).ConfigureAwait(false);
+            return result is { ExitCode: 0, OutputTruncated: false } ? Parse(result.Output, path) : null;
         }
-        catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException) { return null; }
+        catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException) { return null; }
         finally { Processes.Release(); }
     }
 
-    internal static string? FindGit()
-    {
-        var name = OperatingSystem.IsWindows() ? "git.exe" : "git";
-        var components = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator);
-        return components.Select(component => component.Trim().Trim('"')).Where(Path.IsPathFullyQualified)
-            .Select(component => Path.Combine(component, name)).FirstOrDefault(File.Exists);
-    }
+    internal static string? FindGit() => TaskProcesses.FindExecutable("git");
 }
 
 internal sealed partial class WorkspaceSession

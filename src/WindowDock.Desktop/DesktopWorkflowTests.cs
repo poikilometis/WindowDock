@@ -274,6 +274,23 @@ internal static class DesktopWorkflowTests
                 Native.IsWindowVisible(panel.Record.Hwnd), "A separate workspace did not receive its interactive native pane.");
             DesktopSelfTest.Check(session.SelectedWorkspace == primary.Id && session.CurrentPanels.Any(other => Native.IsWindowVisible(other.Record.Hwnd)),
                 "Opening another workspace replaces the main monitor's workspace.");
+            var editor = Native.ChildWindows(panel.Record.Hwnd).First(window => Native.ClassName(window).Contains("RichEdit", StringComparison.OrdinalIgnoreCase));
+            const uint orderOnly = Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE;
+            Native.SetWindowPos(panel.Record.Hwnd, -1, 0, 0, 0, 0, orderOnly);
+            try
+            {
+                var active = Native.GetForegroundWindow();
+                var focus = Native.ForegroundFocus();
+                Native.GetWindowRect(editor, out var bounds);
+                var point = new Native.Point { X = bounds.Left + 20, Y = bounds.Top + 20 };
+                Native.SendMessageTimeout(editor, 0x8061, 0, 0, 2, 1000, out var wheelsBefore);
+                DesktopSelfTest.Check(Native.PostWheel(view!.Handle, Native.VerticalWheel, point, -120), "Posting the wheel message to the secondary host failed.");
+                await Task.Delay(120);
+                Native.SendMessageTimeout(editor, 0x8061, 0, 0, 2, 1000, out var wheelsAfter);
+                DesktopSelfTest.Check(wheelsAfter == wheelsBefore + 1, "A wheel message routed to the secondary host missed its inactive pane.");
+                DesktopSelfTest.Check(Native.GetForegroundWindow() == active && Native.ForegroundFocus() == focus, "Secondary hover scrolling changed keyboard focus.");
+            }
+            finally { Native.SetWindowPos(panel.Record.Hwnd, -2, 0, 0, 0, 0, orderOnly); }
             if (VirtualDesktops.Desktop(host) is { } desktop)
             {
                 main.BindWorkspaceDesktop(testTab);
@@ -289,7 +306,7 @@ internal static class DesktopWorkflowTests
             DesktopSelfTest.Check(Native.IsWindow(panel.Record.Hwnd) && Native.GetWindow(panel.Record.Hwnd, 4) == host &&
                 main.TestWorkspaceWindow(testTab.Id) is null && testTab.PresentationDisplay is null,
                 "Returning the tab did not preserve the original application and its owner.");
-            DesktopSelfTest.Pass("A second workspace owns its real native panes independently, binds to the current virtual desktop and returns its panes intact.");
+            DesktopSelfTest.Pass("A second workspace owns its real native panes, forwards hover scroll, binds to the current virtual desktop and returns its panes intact.");
         }
         finally
         {

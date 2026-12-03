@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace WindowDock;
 
 internal sealed record CloudAgentItem(string Provider, string Id, string Title, string State,
-    string Scope, DateTimeOffset Updated, Uri? SessionUrl, Uri? ResultUrl)
+    string Scope, DateTimeOffset Updated, Uri? SessionUrl, Uri? ResultUrl, DateTimeOffset DetailsChecked = default)
 {
     internal bool NeedsAttention => State is "waiting" or "error";
 }
@@ -28,7 +28,8 @@ internal sealed partial class AgentServices
         .Where(repository => RepositoryName().IsMatch(repository) && repository.Split('/')[1] is not ("." or ".."))
         .Distinct(StringComparer.OrdinalIgnoreCase).Take(8).ToArray();
 
-    internal static async Task<CloudAgentResult> CloudAgentsAsync(string? repositories, bool claude, CancellationToken cancellation)
+    internal static async Task<CloudAgentResult> CloudAgentsAsync(string? repositories, bool claude, CancellationToken cancellation,
+        IReadOnlyList<CloudAgentItem>? previous = null)
     {
         var selected = Repositories(repositories);
         var githubKey = Environment.GetEnvironmentVariable("WINDOWDOCK_GITHUB_AGENT_TOKEN") ??
@@ -36,23 +37,28 @@ internal sealed partial class AgentServices
         var claudeKey = Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
         var sources = selected.Select(repository =>
             FetchAsync("GitHub · " + repository, githubKey, "WINDOWDOCK_GITHUB_AGENT_TOKEN",
-                key => GithubAsync(repository, key, cancellation))).ToList();
+                key => GithubAsync(repository, key, cancellation), Previous("GitHub Copilot", repository))).ToList();
         if (claude) sources.Add(FetchAsync("Claude Managed Agents", claudeKey, "ANTHROPIC_API_KEY",
-            key => ClaudeAsync(key, cancellation)));
+            key => ClaudeAsync(key, Previous("Claude Managed Agents", ""), cancellation), Previous("Claude Managed Agents", "")));
         var results = await Task.WhenAll(sources).ConfigureAwait(false);
         return new(results.SelectMany(result => result.Items).OrderByDescending(item => item.NeedsAttention)
             .ThenByDescending(item => item.Updated).ToArray(), results.Select(result => result.Error).OfType<string>().ToArray());
+
+        IReadOnlyList<CloudAgentItem> Previous(string provider, string scope) => previous?.Where(item => item.Provider == provider &&
+            item.Scope.Equals(scope, StringComparison.OrdinalIgnoreCase)).ToArray() ?? [];
     }
 
     private static async Task<(IReadOnlyList<CloudAgentItem> Items, string? Error)> FetchAsync(
-        string source, string? key, string keyName, Func<string, Task<IReadOnlyList<CloudAgentItem>>> fetch)
+        string source, string? key, string keyName, Func<string, Task<IReadOnlyList<CloudAgentItem>>> fetch, IReadOnlyList<CloudAgentItem> previous)
     {
         if (string.IsNullOrWhiteSpace(key)) return ([], L10n.Format("AgentServices.MissingToken", source, keyName));
         try { return (await fetch(key).ConfigureAwait(false), null); }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or IOException or InvalidDataException or
             InvalidOperationException or FormatException or OperationCanceledException)
         {
-            return ([], L10n.Format("AgentServices.RequestFailed", source,
+            var retained = exception is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden }
+                ? [] : previous;
+            return (retained, L10n.Format("AgentServices.RequestFailed", source,
                 exception is HttpRequestException { StatusCode: { } status } ? ((int)status).ToString() : L10n.Get("AgentServices.Unavailable")));
         }
     }
@@ -69,14 +75,20 @@ internal sealed partial class AgentServices
         return ParseGithub(response.RootElement, repository);
     }
 
-    private static async Task<IReadOnlyList<CloudAgentItem>> ClaudeAsync(string key, CancellationToken cancellation)
+    private static async Task<IReadOnlyList<CloudAgentItem>> ClaudeAsync(string key, IReadOnlyList<CloudAgentItem> previous,
+        CancellationToken cancellation)
     {
         using var request = ClaudeRequest("/v1/sessions?limit=30", key);
         using var response = await ReadJsonAsync(Cloud, request, cancellation).ConfigureAwait(false);
         var sessions = ParseClaude(response.RootElement);
+        var cached = previous.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        var freshness = DateTimeOffset.UtcNow - TimeSpan.FromMinutes(8);
         var toInspect = sessions.Where(item => item.State is "idle" or "closed")
             .OrderByDescending(item => item.Updated).Take(8);
-        var resolved = (await Task.WhenAll(toInspect.Select(item => ClaudeEventsAsync(item, key, cancellation)))
+        var resolved = (await Task.WhenAll(toInspect.Select(item =>
+                cached.TryGetValue(item.Id, out var metadata) && metadata.Updated == item.Updated && metadata.DetailsChecked >= freshness
+                    ? Task.FromResult(item with { State = metadata.State, DetailsChecked = metadata.DetailsChecked })
+                    : ClaudeEventsAsync(item, key, cancellation)))
             .ConfigureAwait(false)).ToDictionary(item => item.Id, StringComparer.Ordinal);
         return sessions.Select(item => resolved.GetValueOrDefault(item.Id, item)).ToArray();
     }
@@ -101,7 +113,7 @@ internal sealed partial class AgentServices
             using var request = ClaudeRequest($"/v1/sessions/{item.Id}/events?limit=8&order=desc" +
                 "&types=session.status_idle&types=session.error&types=session.status_running&types=session.status_terminated&types=user.interrupt", key);
             using var response = await ReadJsonAsync(Cloud, request, cancellation).ConfigureAwait(false);
-            return ParseClaudeEvents(item, response.RootElement);
+            return ParseClaudeEvents(item, response.RootElement) with { DetailsChecked = DateTimeOffset.UtcNow };
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or IOException or
             InvalidDataException or OperationCanceledException)
@@ -186,7 +198,7 @@ internal sealed partial class AgentServices
 
     private static Uri? HttpsLink(string value, string host) =>
         Uri.TryCreate(value, UriKind.Absolute, out var link) && link.Scheme == "https" &&
-        link.IdnHost.Equals(host, StringComparison.OrdinalIgnoreCase) && link.UserInfo.Length == 0 ? link : null;
+        link.IdnHost.Equals(host, StringComparison.OrdinalIgnoreCase) && link.IsDefaultPort && link.UserInfo.Length == 0 ? link : null;
 
     internal static async Task<string> SummarizeAsync(string model, string input, CancellationToken cancellation)
     {

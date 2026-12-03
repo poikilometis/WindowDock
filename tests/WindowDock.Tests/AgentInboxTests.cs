@@ -39,8 +39,11 @@ internal static partial class Program
             var now = DateTime.UtcNow;
             var entry = restarted.InboxEntries(now).Single();
             Check(entry.Id == id && entry.IsSnoozed(now), "Inbox snooze was lost on restart.");
+            var repeatedNotifications = 0;
+            restarted.AgentStatusTransition += _ => repeatedNotifications++;
             restarted.ReceiveAgentSignal(firstSignal);
-            Check(restarted.InboxEntries(now).Count() == 1, "An old source event was added twice after restart.");
+            Check(restarted.InboxEntries(now).Count() == 1 && repeatedNotifications == 0,
+                "An old source event was added or notified twice after restart.");
             restarted.ToggleInboxSnooze(id);
             Check(restarted.InboxEntries(now).Single().IsUnread(now), "Ending snooze did not return the entry to unread.");
             restarted.MarkInboxRead(id);

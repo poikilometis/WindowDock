@@ -13,6 +13,35 @@ internal sealed class SessionSnapshotWriter(string configPath, string groupsPath
     private byte[]? lastConfig;
     private DateTime configStamp;
     private Exception? error;
+
+    internal static AppConfig LoadConfig(string path)
+    {
+        try
+        {
+            if (Store.Read<AppConfig>(path) is { } config) return config;
+        }
+        catch (Exception exception) when (ConfigReadError(exception))
+        {
+            Store.Log("Settings: " + exception.Message);
+            if (exception is not UnauthorizedAccessException)
+                try
+                {
+                    var invalid = new FileInfo(path);
+                    if (invalid.Exists && invalid.Length <= 32 * 1024 * 1024)
+                        File.Copy(path, path + ".invalid-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
+                }
+                catch (Exception copyError) when (copyError is IOException or UnauthorizedAccessException) { }
+        }
+        try { return Store.Read<AppConfig>(path + ".bak") ?? AppConfig.Default(); }
+        catch (Exception exception) when (ConfigReadError(exception))
+        {
+            Store.Log("Settings backup: " + exception.Message);
+            return AppConfig.Default();
+        }
+    }
+
+    private static bool ConfigReadError(Exception exception) => exception is IOException or InvalidDataException or
+        UnauthorizedAccessException or System.Runtime.Serialization.SerializationException or System.Xml.XmlException;
     internal Snapshot Capture(AppConfig config, GroupState groups) => new(Interlocked.Increment(ref sequence), Store.Serialize(config), Store.Serialize(groups));
     internal void Enqueue(Snapshot snapshot)
     {
@@ -43,9 +72,17 @@ internal sealed class SessionSnapshotWriter(string configPath, string groupsPath
         {
             if (snapshot.Sequence <= committed || snapshot.Sequence < attempted) return;
             attempted = snapshot.Sequence;
-            if (lastConfig is null || !snapshot.Config.AsSpan().SequenceEqual(lastConfig) || !File.Exists(configPath) || File.GetLastWriteTimeUtc(configPath) != configStamp)
+            var file = new FileInfo(configPath);
+            var known = lastConfig is not null && file.Exists && file.Length == lastConfig.LongLength && file.LastWriteTimeUtc == configStamp;
+            if (!known || !snapshot.Config.AsSpan().SequenceEqual(lastConfig))
             {
-                Store.WriteBytes(configPath, snapshot.Config); lastConfig = snapshot.Config; configStamp = File.GetLastWriteTimeUtc(configPath);
+                var previousValid = known;
+                if (!previousValid && file.Exists)
+                    try { previousValid = Store.Read<AppConfig>(configPath) is not null; }
+                    catch (Exception exception) when (ConfigReadError(exception)) { }
+                Store.WriteBytes(configPath, snapshot.Config, previousValid ? configPath + ".bak" : null);
+                lastConfig = snapshot.Config;
+                configStamp = File.GetLastWriteTimeUtc(configPath);
             }
             GroupPersistence.SaveBytes(groupsPath, snapshot.Groups); committed = snapshot.Sequence;
         }

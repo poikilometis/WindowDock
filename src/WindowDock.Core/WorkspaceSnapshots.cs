@@ -31,7 +31,8 @@ internal static class WorkspaceSnapshots
                     snapshots.Add(snapshot);
                 else Store.Log("Invalid workspace snapshot: " + Path.GetFileName(path));
             }
-            catch (Exception exception) when (exception is IOException or SerializationException or UnauthorizedAccessException)
+            catch (Exception exception) when (exception is IOException or InvalidDataException or SerializationException or
+                System.Xml.XmlException or UnauthorizedAccessException)
             {
                 Store.Log("Workspace snapshot: " + exception.Message);
             }
@@ -87,8 +88,10 @@ internal sealed partial class WorkspaceSession
         var savedRoles = snapshot.Panels.ToLookup(panel => panel.WorkspaceId);
         var liveRules = Config.Rules.ToLookup(rule => rule.WorkspaceId);
         var savedRules = snapshot.Rules.ToLookup(rule => rule.WorkspaceId);
-        return snapshot.Tabs.Select(tab => Difference(Config.Workspaces.FirstOrDefault(live => live.Id == tab.Id), tab))
-            .Concat(Config.Workspaces.Where(tab => snapshot.Tabs.All(saved => tab.Id != saved.Id)).Select(tab => Difference(tab, null)))
+        var tabsById = Config.Workspaces.ToDictionary(tab => tab.Id);
+        var savedIds = snapshot.Tabs.Select(tab => tab.Id).ToHashSet();
+        return snapshot.Tabs.Select(tab => Difference(tabsById.GetValueOrDefault(tab.Id), tab))
+            .Concat(Config.Workspaces.Where(tab => !savedIds.Contains(tab.Id)).Select(tab => Difference(tab, null)))
             .ToArray();
 
         SnapshotTabDiff Difference(WorkspaceConfig? before, WorkspaceConfig? after)

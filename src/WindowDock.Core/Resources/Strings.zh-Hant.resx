@@ -2386,4 +2386,22 @@
   <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>已要求 OpenCode Desktop 開啟此工作階段。事件會保持未讀。</value></data>
   <data name="AgentInbox.Rebind" xml:space="preserve"><value>重新綁定</value></data>
   <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>還原視窗</value></data>
+  <data name="TaskFlow.CancelledCheck" xml:space="preserve">
+    <value>已取消或過期</value>
+  </data>
+  <data name="TaskFlow.LinkedPath" xml:space="preserve">
+    <value>此路徑經過連結資料夾。請從原始工作樹開啟檔案。</value>
+  </data>
+  <data name="TaskFlow.NoPullRequest" xml:space="preserve">
+    <value>沒有與此分支相符的提取請求。</value>
+  </data>
+  <data name="TaskFlow.OutputTooLarge" xml:space="preserve">
+    <value>輸出內容太大，無法在 WindowDock 中顯示。</value>
+  </data>
+  <data name="TaskFlow.PreviewTruncated" xml:space="preserve">
+    <value>預覽已截斷。請在編輯器中開啟完整差異。</value>
+  </data>
+  <data name="TaskFlow.WorktreeInGitMetadata" xml:space="preserve">
+    <value>請選擇位於 Git 中繼資料目錄以外的資料夾。</value>
+  </data>
 </root>

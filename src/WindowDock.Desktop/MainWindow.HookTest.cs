@@ -39,6 +39,7 @@ internal sealed partial class MainWindow
     private bool ReceiveDesktopAgentSignal(AgentSignal signal)
     {
         if (signal.TestId is not null) return ReceiveHookTestSignal(signal);
+        if (signal.Status == "probe") return signal.Handle != 0 && signal.Handle == TryGetPlatformHandle()?.Handle;
 
         var accepted = Session.ReceiveAgentSignal(signal);
         if (ActiveHookTest is { Id: null, State: HookTestState.WaitingForAgent } test &&

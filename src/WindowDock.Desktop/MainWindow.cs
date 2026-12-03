@@ -137,16 +137,16 @@ internal sealed partial class MainWindow : Window
         {
             if (TryGetPlatformHandle() is { } platform) { Session.Backend.Initialize(platform.Handle); nativeReady = true; }
             Session.Backend.HoverEnabled = Session.Config.HoverScroll;
-            if (OperatingSystem.IsWindows() && Session.Backend is WindowsWindowBackend windows)
+            if (OperatingSystem.IsWindows() && Session.Backend is WindowsWindowBackend)
             {
-                windows.SignalHandler = ReceiveDesktopAgentSignal;
                 UpdateShortcuts();
                 UpdateAttentionCount();
             }
-            if (Program.CrashTarget == 0) signals = new(async signal =>
+            if (Program.CrashTarget == 0) signals = new(async (signal, cancellation) =>
             {
                 if (closing) return false;
-                return await Dispatcher.UIThread.InvokeAsync(() => !closing && ReceiveDesktopAgentSignal(signal));
+                return await Dispatcher.UIThread.InvokeAsync(() => !closing && ReceiveDesktopAgentSignal(signal),
+                    DispatcherPriority.Normal, cancellation);
             });
             StartDisplayTracking();
             ApplyAppearance(); UpdateCollectCaption(); Poll(); timer.Start(); QueueSync();
@@ -174,7 +174,7 @@ internal sealed partial class MainWindow : Window
     }
     private void OnClosing(object? sender, WindowClosingEventArgs args)
     {
-        if (closing) return;
+        if (closing || DeferCloseForTaskCreation(args)) return;
         closing = true; EndPanelDrag(); timer.Stop(); saveTimer.Stop();
         HideUpdateCard();
         CloseAgentActivity();
@@ -209,6 +209,7 @@ internal sealed partial class MainWindow : Window
         if (DateTime.UtcNow >= nextInboxRefresh) QueueAttentionUpdate();
         PollUpdates();
         if (dialogDepth > 0) { UserAction(Session.PollRecoveryLaunches); Session.Backend.Maintain(); return; }
+        if (presentationClosePending) UserAction(Refresh);
         UserAction(() => { Session.Poll(); RefreshStatus(); Session.Backend.Maintain(); });
         PollGitLabels();
         if (OperatingSystem.IsWindows()) PollTerminalHistory();
@@ -239,7 +240,9 @@ internal sealed partial class MainWindow : Window
     private void Refresh()
     {
         if (closing) return; layoutFrameQueued = false; RefreshCount++;
-        if (lastWorkspace != Session.SelectedWorkspace)
+        var workspaceChanged = lastWorkspace != Session.SelectedWorkspace;
+        var switchingWorkspace = lastWorkspace.Length > 0 && workspaceChanged;
+        if (workspaceChanged)
         {
             if (releaseNotesSelected)
             {
@@ -247,7 +250,8 @@ internal sealed partial class MainWindow : Window
                 if (releaseNotesPage is not null) releaseNotesPage.IsVisible = false;
                 releaseNotesLabel?.Classes.Set("active", false);
             }
-            offsets[lastWorkspace] = viewport.Offset; lastWorkspace = Session.SelectedWorkspace;
+            if (lastWorkspace.Length > 0) offsets[lastWorkspace] = viewport.Offset;
+            lastWorkspace = Session.SelectedWorkspace;
             viewport.Offset = offsets.GetValueOrDefault(lastWorkspace);
         }
         ApplyAppearance();
@@ -256,10 +260,16 @@ internal sealed partial class MainWindow : Window
         RefreshSurfaceMotion();
         var presented = workspaceWindows.ContainsKey(Session.SelectedWorkspace);
         var current = presented ? [] : Session.CurrentPanels.ToList();
-        var currentIds = current.Select(panel => panel.Id).ToHashSet(); var allIds = Session.Panels.Select(panel => panel.Id).ToHashSet();
+        var currentIds = current.Select(panel => panel.Id).ToHashSet();
+        var panels = Session.Panels.ToDictionary(panel => panel.Id);
         foreach (var (id, card) in cards.ToArray())
-            if (!allIds.Contains(id) || id != card.Panel.Id) { canvas.Children.Remove(card); cards.Remove(id); }
-        foreach (var card in cards.Values) { card.IsVisible = currentIds.Contains(card.Panel.Id); card.RefreshTheme(); }
+            if (!panels.TryGetValue(id, out var panel) || !ReferenceEquals(panel, card.Panel))
+            { canvas.Children.Remove(card); cards.Remove(id); }
+        foreach (var card in cards.Values)
+        {
+            card.IsVisible = currentIds.Contains(card.Panel.Id);
+            if (card.IsVisible) card.RefreshTheme();
+        }
         foreach (var panel in current)
             if (!cards.ContainsKey(panel.Id)) { var card = new PanelCard(panel, this); cards.Add(panel.Id, card); canvas.Children.Add(card); }
         if (cards.Count > 96)
@@ -275,8 +285,9 @@ internal sealed partial class MainWindow : Window
         if (grid.Content is StackPanel gridRow && gridRow.Children.OfType<DockIcon>().FirstOrDefault() is { } gridGlyph) { gridGlyph.InkResource = gridActive ? "DockAccent" : null; gridGlyph.InvalidateVisual(); }
         grid.IsEnabled = current.Count > 0;
         ArrangePanels(); RefreshStatus(); QueueSync();
-        // The first native frame must not wait behind persistence or a background dispatcher turn.
-        if (IsVisible) { root.UpdateLayout(); FlushSync(); }
+        // New attachments still need their initial native frame immediately. A tab
+        // switch can use the layout already queued for the next render pass.
+        if (IsVisible && !switchingWorkspace) { root.UpdateLayout(); FlushSync(); }
     }
     private void RefreshSelection()
     {
@@ -308,23 +319,34 @@ internal sealed partial class MainWindow : Window
     }
     private void RefreshTabs()
     {
+        var workspaces = Session.Config.Workspaces;
+        var ids = workspaces.Select(tab => tab.Id).ToHashSet();
         foreach (var (id, tab) in tabButtons.ToArray())
-            if (!Session.Config.Workspaces.Any(w => w.Id == id)) { tabs.Children.Remove(tab.Button); tabButtons.Remove(id); }
-        foreach (var config in Session.Config.Workspaces)
+            if (!ids.Contains(id)) { tabs.Children.Remove(tab.Button); tabButtons.Remove(id); offsets.Remove(id); }
+        var counts = new Dictionary<string, (int Count, bool Attention)>();
+        foreach (var panel in Session.Panels)
+        {
+            var before = counts.GetValueOrDefault(panel.WorkspaceId);
+            counts[panel.WorkspaceId] = (before.Count + 1, before.Attention || panel.Attention);
+        }
+        foreach (var config in workspaces)
         {
             if (!tabButtons.TryGetValue(config.Id, out var controls))
             {
+                var workspaceId = config.Id;
+                WorkspaceConfig? FindTab() => Session.Config.Workspaces.FirstOrDefault(tab => tab.Id == workspaceId);
                 var name = new TextBlock { MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
                 var count = new TextBlock { FontSize = 11, Margin = new(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
                 var row = new StackPanel { Orientation = Orientation.Horizontal }; row.Children.Add(name); row.Children.Add(count);
                 var button = new Button { Content = row, Height = 26, MinHeight = 0 }; button.Classes.Add("dock"); button.Classes.Add("tab");
-                button.Click += (_, _) => OpenWorkspace(config);
+                button.Click += (_, _) => { if (FindTab() is { } tab) OpenWorkspace(tab); };
                 button.AddHandler(Avalonia.Input.InputElement.PointerPressedEvent, (_, args) =>
                 {
-                    if (args.GetCurrentPoint(button).Properties.IsRightButtonPressed) { ShowTabMenu(config, button); args.Handled = true; return; }
+                    if (FindTab() is not { } tab) return;
+                    if (args.GetCurrentPoint(button).Properties.IsRightButtonPressed) { ShowTabMenu(tab, button); args.Handled = true; return; }
                     if (!args.GetCurrentPoint(button).Properties.IsLeftButtonPressed) return;
-                    if (args.ClickCount == 2) { draggedTab = null; tabDragStart = null; args.Pointer.Capture(null); _ = RenameWorkspaceAsync(config); args.Handled = true; return; }
-                    draggedTab = config.Id; tabDragStart = args.GetPosition(this);
+                    if (args.ClickCount == 2) { draggedTab = null; tabDragStart = null; args.Pointer.Capture(null); _ = RenameWorkspaceAsync(tab); args.Handled = true; return; }
+                    draggedTab = workspaceId; tabDragStart = args.GetPosition(this);
                 }, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
                 button.AddHandler(Avalonia.Input.InputElement.PointerReleasedEvent, (_, args) =>
                 {
@@ -337,18 +359,18 @@ internal sealed partial class MainWindow : Window
                     }
                     draggedTab = null; tabDragStart = null;
                 }, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
-                tabButtons.Add(config.Id, controls = (button, name, count)); tabs.Children.Add(button);
+                tabButtons.Add(workspaceId, controls = (button, name, count)); tabs.Children.Add(button);
             }
             controls.Name.Text = config.Name;
-            var quantity = Session.Panels.Count(p => p.WorkspaceId == config.Id); var attention = Session.Panels.Any(p => p.WorkspaceId == config.Id && p.Attention);
+            var (quantity, attention) = counts.GetValueOrDefault(config.Id);
             controls.Count.Text = quantity > 0 ? quantity.ToString() : ""; controls.Count.Foreground = attention ? DockTheme.Accent : DockTheme.Muted;
             StyleTab(controls.Button, config.TabStyle, !releaseNotesSelected && config.Id == Session.SelectedWorkspace);
             ToolTip.SetTip(controls.Button, $"{config.Name} · {quantity} / {config.Capacity}");
         }
-        for (var index = 0; index < Session.Config.Workspaces.Count; index++)
+        for (var index = 0; index < workspaces.Count; index++)
         {
-            var button = tabButtons[Session.Config.Workspaces[index].Id].Button;
-            if (tabs.Children.IndexOf(button) != index) { tabs.Children.Remove(button); tabs.Children.Insert(index, button); }
+            var button = tabButtons[workspaces[index].Id].Button;
+            if (tabs.Children[index] != button) { tabs.Children.Remove(button); tabs.Children.Insert(index, button); }
         }
         if (releaseNotesLabel is not null) StyleTab(releaseNotesLabel, null, releaseNotesSelected);
     }

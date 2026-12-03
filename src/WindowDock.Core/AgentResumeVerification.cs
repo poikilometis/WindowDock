@@ -69,8 +69,9 @@ internal sealed partial class WorkspaceSession
     private bool VerifyAgentResume(RuntimePanel panel, AgentSignal signal)
     {
         if (!conversationChecks.TryGetValue(panel.Id, out var attempt)) return true;
-        var matchesProcess = Panels.Count(item => item.Record.ProcessId == panel.Record.ProcessId &&
-            item.Record.ProcessStartTicks == panel.Record.ProcessStartTicks) == 1;
+        var matchesProcess = attempt.LaunchToken is null && signal.ConsoleHandle != panel.Record.Handle &&
+            signal.ProcessChain?.Any(process => process is not null && process.Id == panel.Record.ProcessId &&
+                process.StartTicks == panel.Record.ProcessStartTicks) == true && HasUniqueAgentProcessWindow(panel);
         if (attempt.Check(signal, panel.Record, matchesProcess) is not { } result) return false;
         if (recoveryReports.TryGetValue(panel.Id, out var report))
             RecordRecovery(report.Saved, result, report.Launcher);

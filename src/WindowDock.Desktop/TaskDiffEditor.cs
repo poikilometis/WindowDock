@@ -9,10 +9,9 @@ internal static class TaskDiffEditor
 
     internal static async Task OpenAsync(string worktree, WorktreeChange change, string? baseline, CancellationToken token)
     {
-        var workingFile = Path.GetFullPath(change.Path, worktree);
-        var relative = Path.GetRelativePath(worktree, workingFile);
-        if (Path.IsPathRooted(change.Path) || Path.IsPathRooted(relative) || relative == ".." ||
-            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        var workingFile = TaskGit.WorkingPath(worktree, change.Path);
+        token.ThrowIfCancellationRequested();
+        if (change.IsUntracked && !File.Exists(workingFile) && !TaskGit.IsLink(workingFile))
             throw new FileNotFoundException(L10n.Get("TaskFlow.FileMissing"));
 
         RemoveOldComparisons();
@@ -21,34 +20,38 @@ internal static class TaskDiffEditor
         try
         {
             var code = FindCode();
-            if (code is not null && !Directory.Exists(workingFile) &&
-                (!File.Exists(workingFile) || !File.GetAttributes(workingFile).HasFlag(FileAttributes.ReparsePoint)))
+            if (code is not null && (change.IsDeleted || !Directory.Exists(workingFile) && !TaskGit.IsLink(workingFile)))
             {
-                var previous = await TaskGit.BaselineAsync(worktree, change, baseline, token).ConfigureAwait(false);
+                byte[]? previous;
+                try { previous = await TaskGit.BaselineAsync(worktree, change, baseline, token).ConfigureAwait(false); }
+                catch (InvalidOperationException) { previous = null; }
                 if (previous is not null)
                 {
                     var extension = Path.GetExtension(workingFile);
                     if (extension.Length > 20) extension = "";
                     var before = Path.Combine(temp.FullName, "before" + extension);
                     await File.WriteAllBytesAsync(before, previous, token).ConfigureAwait(false);
-                    var after = workingFile;
-                    if (!File.Exists(after))
+                    var after = TaskGit.WorkingPath(worktree, change.Path);
+                    if (change.IsDeleted || !File.Exists(after))
                     {
                         after = Path.Combine(temp.FullName, "after" + extension);
                         await File.WriteAllBytesAsync(after, [], token).ConfigureAwait(false);
                     }
-                    token.ThrowIfCancellationRequested();
-                    try
+                    if (!TaskGit.IsLink(after))
                     {
-                        Start(code, "--diff", before, after);
-                        opened = true;
-                        return;
+                        token.ThrowIfCancellationRequested();
+                        try
+                        {
+                            Start(code, "--diff", before, after);
+                            opened = true;
+                            return;
+                        }
+                        catch (Win32Exception) { }
                     }
-                    catch (Win32Exception) { }
                 }
             }
 
-            var patch = await TaskGit.DiffAsync(worktree, change, baseline, token).ConfigureAwait(false);
+            var patch = await TaskGit.DiffAsync(worktree, change, baseline, token, complete: true).ConfigureAwait(false);
             var path = Path.Combine(temp.FullName, "review.patch");
             await File.WriteAllTextAsync(path, patch, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
@@ -64,6 +67,7 @@ internal static class TaskDiffEditor
     private static void Start(string executable, params string[] arguments)
     {
         var start = new ProcessStartInfo(executable) { UseShellExecute = false };
+        TaskProcesses.RemoveUnusedServiceCredentials(start);
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new IOException(L10n.Get("TaskFlow.CannotStartTool"));
     }

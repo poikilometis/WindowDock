@@ -144,6 +144,11 @@ internal sealed partial class MainWindow
     private async Task InstallUpdateAsync(ReleaseOffer offer)
     {
         if (installingUpdate || closing || availableRelease?.Version != offer.Version) return;
+        if (creatingWorkspaceTask)
+        {
+            SetStatus(L10n.Get("TaskFlow.Creating"));
+            return;
+        }
         installingUpdate = true;
         updateCard?.SetInstalling(true);
         SetStatus(L10n.Get("Update.Downloading"));

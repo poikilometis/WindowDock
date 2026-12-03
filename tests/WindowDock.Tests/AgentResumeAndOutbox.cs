@@ -95,6 +95,13 @@ internal static partial class Program
                 var panel = session.Panels.Single();
                 Check(session.RecoveryReportRows().Single().State == RecoveryState.ResumeWaiting && !session.CanOpenConversation(panel, savedSession.Key),
                     "Docking the window was treated as proof of the saved conversation.");
+                var sibling = Candidate(720, "Undocked sibling from same process");
+                sibling.ProcessId = candidate.ProcessId;
+                sibling.ProcessStartTicks = candidate.ProcessStartTicks;
+                backend.Candidates.Add(sibling);
+                Check(!session.ReceiveAgentSignal(Signal(Guid.NewGuid().ToString("D"), "working")),
+                    "Process ancestry guessed the docked half of a shared host with another live window.");
+                backend.Candidates.Remove(sibling);
                 Check(session.ReceiveAgentSignal(Signal(otherId)) && session.RecoveryReportRows().Single().State == RecoveryState.ResumeMismatch &&
                     panel.AgentSessions.Single().Id == id, "A mismatched hook silently replaced the saved conversation.");
                 Check(session.ReceiveAgentSignal(Signal(id, "working")) && session.RecoveryReportRows().Single().State == RecoveryState.ResumeConfirmed &&
@@ -113,16 +120,20 @@ internal static partial class Program
                 probe.TestId = Guid.NewGuid().ToString("N");
                 Check(!AgentOutbox.TryEnqueue(profile, probe, now) && await AgentBridge.DeliverHookAsync(queued) == 0,
                     "An offline event was not queued or a test event entered the live outbox.");
+                Check(AgentOutbox.TryEnqueue(profile, queued, now) && AgentOutbox.Read(profile, now).Length == 1,
+                    "Repeating the same source event consumed another outbox slot.");
                 var item = AgentOutbox.Read(profile, now).Single();
                 var persisted = File.ReadAllText(item.Path);
-                Check(!persisted.Contains(queued.ConversationId) && !persisted.Contains(queued.Message) && item.Signal.ProcessChain is null &&
+                Check(!persisted.Contains(queued.ConversationId) && !persisted.Contains(queued.Message) &&
+                    !persisted.Contains("resume-outbox-profile") && !persisted.Contains("modern-core-tests-") && item.Signal.ProcessChain is null &&
+                    item.Signal.Directory is null && item.Directory?.Key == AgentDirectoryHint.FromPath(directory)?.Key &&
                     AgentOutbox.Read(oldProfile, now).Length == 0, "Outbox storage leaked transcript, raw ID, process information, or crossed profiles.");
                 var notifications = 0;
                 session.AgentStatusTransition += _ => notifications++;
-                Check(session.ReplayAgentOutbox([item]) && session.ReplayAgentOutbox([item]) && notifications == 0 &&
+                Check(await session.ReplayAgentOutboxAsync([item]) && await session.ReplayAgentOutboxAsync([item]) && notifications == 0 &&
                     session.InboxEntries(now).Count(entry => entry.Key == queued.SessionKey && !entry.Read) == 1,
                     "Replaying persisted events sent a duplicate notification or failed to keep the event unread.");
-                AgentOutbox.Acknowledge([item]);
+                AgentOutbox.Acknowledge(profile, [item]);
                 Check(AgentOutbox.Read(profile, now).Length == 0 && AgentOutbox.TryEnqueue(profile, queued, now),
                     "Committed outbox entries were not acknowledged.");
             }
