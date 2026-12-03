@@ -72,6 +72,31 @@ internal sealed partial class MainWindow
         DesktopSelfTest.Check(panel.Record.ManagedOpacity is null && Native.GetLong(handle, Native.GWL_EXSTYLE) == styleBefore,
             $"Restoring opacity left an extended style on the docked window (before={styleBefore:X}, after={Native.GetLong(handle, Native.GWL_EXSTYLE):X}).");
         DesktopSelfTest.Pass("Actual HWND opacity, gradient controls, update card reminder and the temporary release notes tab work through Avalonia.");
+        TestLegacyUpdateProbe(handle);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private void TestLegacyUpdateProbe(nint panel)
+    {
+        var host = TryGetPlatformHandle()!.Handle;
+        var executable = WindowsImages.Path((uint)Environment.ProcessId) ?? RuntimePaths.Executable;
+        var handle = host.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string[] probe = ["--agent-status", "probe", "--hwnd", handle];
+        DesktopSelfTest.Check(LegacyUpdateProbe.TryReadWindow(probe, null, out var read) && read == host &&
+            !LegacyUpdateProbe.TryReadWindow(probe, Store.DirectoryPath, out _) &&
+            !LegacyUpdateProbe.TryReadWindow(["--agent-status", "working", "--hwnd", handle], null, out _),
+            "The legacy update bridge accepted a scoped probe or an agent status event.");
+        DesktopSelfTest.Check(!LegacyUpdateProbe.IsReady(host, executable) && LegacyUpdateProbe.MarkReady(host),
+            "The legacy readiness marker was already present or could not be created on the host.");
+        try
+        {
+            DesktopSelfTest.Check(LegacyUpdateProbe.IsReady(host, executable) && !LegacyUpdateProbe.IsReady(panel, executable) &&
+                !LegacyUpdateProbe.IsReady(host, executable + ".different"),
+                "The legacy update bridge failed to identify the exact replacement window and executable.");
+        }
+        finally { LegacyUpdateProbe.ClearReady(host); }
+        DesktopSelfTest.Check(!LegacyUpdateProbe.IsReady(host, executable), "The legacy readiness marker was not cleared.");
+        DesktopSelfTest.Pass("The old update probe identifies the exact ready WindowDock host, with scoped probes and hook events kept on the normal transport.");
     }
 
     [DllImport("user32.dll")]

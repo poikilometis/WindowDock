@@ -43,7 +43,15 @@ internal static class Program
             CrashTarget = target; CrashTargetPid = targetPid; CrashDirectory = Store.DirectoryPath = Path.GetFullPath(args[1]);
             Directory.CreateDirectory(CrashDirectory); return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
-        if (args.FirstOrDefault() == "--agent-status") return AgentBridge.SendAsync(args).GetAwaiter().GetResult();
+        if (args.FirstOrDefault() == "--agent-status")
+        {
+            // Previous portable update workers probed the restarted HWND without passing its profile.
+            if (OperatingSystem.IsWindows() &&
+                LegacyUpdateProbe.TryReadWindow(args, Environment.GetEnvironmentVariable(AgentBridge.ProfileVariable), out var probeWindow) &&
+                PortableUpdate.InProgress() &&
+                LegacyUpdateProbe.IsReady(probeWindow, WindowsImages.Path((uint)Environment.ProcessId) ?? RuntimePaths.Executable)) return 0;
+            return AgentBridge.SendAsync(args).GetAwaiter().GetResult();
+        }
         if (args is ["--mcp"] or ["--mcp", "--data-dir", _]) return WorkspaceMcp.RunAsync().GetAwaiter().GetResult();
         if (OperatingSystem.IsWindows() && args.FirstOrDefault() == "--test-agent-hook" &&
             (args.Length == 4 || args.Length == 6 && args[4] == "--data-dir"))
@@ -51,7 +59,11 @@ internal static class Program
         if (args.FirstOrDefault() == "--agent-hook") return RunHookAsync(args).GetAwaiter().GetResult();
         if (args.FirstOrDefault() == "--hover-probe" && args.Length == 2) { HoverProbeDirectory = Path.GetFullPath(args[1]); Directory.CreateDirectory(HoverProbeDirectory); return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
         if (args.FirstOrDefault() == "--test-window") { TestSubjectToken = args.ElementAtOrDefault(1) ?? "fixture"; return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
-        if (OperatingSystem.IsWindows() && !args.Contains("--update-restart") && PortableUpdate.InProgress()) return 0;
+        if (OperatingSystem.IsWindows() && PortableUpdate.InProgress())
+        {
+            if (!args.Contains("--update-restart")) return 0;
+            IsUpdateRestart = true;
+        }
         Directory.CreateDirectory(Store.DirectoryPath);
         int exit;
         using (var instance = new Mutex(true, (OperatingSystem.IsWindows() ? @"Local\" : "") + AgentBridge.InstanceName, out var created))
@@ -65,6 +77,7 @@ internal static class Program
         return exit;
     }
     internal static bool RestartForProfileReset { get; set; }
+    internal static bool IsUpdateRestart { get; private set; }
     internal static bool ProfileResetFailed { get; private set; }
     internal static string? ProfileResetStatus { get; private set; }
 

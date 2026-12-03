@@ -43,6 +43,7 @@ internal sealed partial class MainWindow
             }
             foreach (var (id, target) in targets)
             {
+                var newlyOpened = false;
                 if (!workspaceWindows.TryGetValue(id, out var view))
                 {
                     view = new WorkspaceWindow(this, target.Tab);
@@ -71,6 +72,7 @@ internal sealed partial class MainWindow
                     };
                     view.LayoutUpdated += (_, _) => QueueSync();
                     view.Show();
+                    newlyOpened = true;
                 }
                 if (!ReferenceEquals(view.Workspace, target.Tab)) continue;
                 view.MoveTo(target.Screen!);
@@ -82,6 +84,9 @@ internal sealed partial class MainWindow
                     else view.DesktopBinding = target.Tab.VirtualDesktop;
                 }
                 view.Refresh();
+                // The main host can synchronize before the second Avalonia root has
+                // measured its slots. Commit that first layout while opening the view.
+                if (newlyOpened) view.UpdateLayout();
             }
         }
         finally { reconcilingPresentations = false; }

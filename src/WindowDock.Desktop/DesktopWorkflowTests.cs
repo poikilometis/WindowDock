@@ -268,12 +268,13 @@ internal static class DesktopWorkflowTests
         {
             session.Move([panel], testTab);
             main.PresentWorkspace(testTab, display);
-            await Task.Delay(180);
+            var transferred = await WaitForWindowAsync(() => main.TestWorkspaceWindow(testTab.Id) is { IsVisible: true } target &&
+                Native.GetWindow(panel.Record.Hwnd, 4) == target.Handle && Native.IsWindowVisible(panel.Record.Hwnd) &&
+                session.SelectedWorkspace == primary.Id && session.CurrentPanels.Any(other => Native.IsWindowVisible(other.Record.Hwnd)));
             var view = main.TestWorkspaceWindow(testTab.Id);
-            DesktopSelfTest.Check(view is { IsVisible: true } && Native.GetWindow(panel.Record.Hwnd, 4) == view.Handle &&
-                Native.IsWindowVisible(panel.Record.Hwnd), "A separate workspace did not receive its interactive native pane.");
-            DesktopSelfTest.Check(session.SelectedWorkspace == primary.Id && session.CurrentPanels.Any(other => Native.IsWindowVisible(other.Record.Hwnd)),
-                "Opening another workspace replaces the main monitor's workspace.");
+            DesktopSelfTest.Check(transferred && view is not null,
+                $"Separate workspace transfer did not settle. Host={view?.Handle:X}, native owner={Native.GetWindow(panel.Record.Hwnd, 4):X}, " +
+                $"pane visible={Native.IsWindowVisible(panel.Record.Hwnd)}, primary tab selected={session.SelectedWorkspace == primary.Id}.");
             var editor = Native.ChildWindows(panel.Record.Hwnd).First(window => Native.ClassName(window).Contains("RichEdit", StringComparison.OrdinalIgnoreCase));
             const uint orderOnly = Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE;
             Native.SetWindowPos(panel.Record.Hwnd, -1, 0, 0, 0, 0, orderOnly);
@@ -285,7 +286,7 @@ internal static class DesktopWorkflowTests
                 var point = new Native.Point { X = bounds.Left + 20, Y = bounds.Top + 20 };
                 Native.SendMessageTimeout(editor, 0x8061, 0, 0, 2, 1000, out var wheelsBefore);
                 DesktopSelfTest.Check(Native.PostWheel(view!.Handle, Native.VerticalWheel, point, -120), "Posting the wheel message to the secondary host failed.");
-                await Task.Delay(120);
+                await WaitForWindowAsync(() => Native.SendMessageTimeout(editor, 0x8061, 0, 0, 2, 1000, out var received) != 0 && received != wheelsBefore);
                 Native.SendMessageTimeout(editor, 0x8061, 0, 0, 2, 1000, out var wheelsAfter);
                 DesktopSelfTest.Check(wheelsAfter == wheelsBefore + 1, "A wheel message routed to the secondary host missed its inactive pane.");
                 DesktopSelfTest.Check(Native.GetForegroundWindow() == active && Native.ForegroundFocus() == focus, "Secondary hover scrolling changed keyboard focus.");
@@ -302,9 +303,9 @@ internal static class DesktopWorkflowTests
             DesktopSelfTest.Check(Native.IsWindowVisible(panel.Record.Hwnd), "Minimizing the primary window hides a separate workspace.");
             main.WindowState = WindowState.Normal;
             view!.Close();
-            await Task.Delay(120);
-            DesktopSelfTest.Check(Native.IsWindow(panel.Record.Hwnd) && Native.GetWindow(panel.Record.Hwnd, 4) == host &&
-                main.TestWorkspaceWindow(testTab.Id) is null && testTab.PresentationDisplay is null,
+            DesktopSelfTest.Check(await WaitForWindowAsync(() => Native.IsWindow(panel.Record.Hwnd) &&
+                Native.GetWindow(panel.Record.Hwnd, 4) == host && main.TestWorkspaceWindow(testTab.Id) is null &&
+                testTab.PresentationDisplay is null),
                 "Returning the tab did not preserve the original application and its owner.");
             DesktopSelfTest.Pass("A second workspace owns its real native panes, forwards hover scroll, binds to the current virtual desktop and returns its panes intact.");
         }
@@ -317,5 +318,16 @@ internal static class DesktopWorkflowTests
             session.SelectedWorkspace = primary.Id;
             main.TestRefresh();
         }
+    }
+
+    private static async Task<bool> WaitForWindowAsync(Func<bool> ready)
+    {
+        var deadline = Environment.TickCount64 + 3000;
+        while (!ready())
+        {
+            if (Environment.TickCount64 >= deadline) return false;
+            await Task.Delay(35);
+        }
+        return true;
     }
 }

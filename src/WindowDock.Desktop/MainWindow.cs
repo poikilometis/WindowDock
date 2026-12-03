@@ -165,6 +165,9 @@ internal sealed partial class MainWindow : Window
                 Session.Config.RestoreGroups && Session.Config.RecoveryShortcuts.Any(shortcut => shortcut.ReopenOnStartup) ||
                 Session.Config.Projects.Any(project => project.RestoreOnStartup)))
                 Dispatcher.UIThread.Post(() => _ = UserActionAsync(() => RestoreWorkAsync(startup: true)), DispatcherPriority.Background);
+            if (OperatingSystem.IsWindows() && Program.IsUpdateRestart && nativeReady && signals is not null &&
+                TryGetPlatformHandle()?.Handle is { } readyWindow && !LegacyUpdateProbe.MarkReady(readyWindow))
+                Store.Log("Portable update readiness could not be published.");
         }
         catch (Exception exception)
         {
@@ -175,6 +178,8 @@ internal sealed partial class MainWindow : Window
     private void OnClosing(object? sender, WindowClosingEventArgs args)
     {
         if (closing || DeferCloseForTaskCreation(args)) return;
+        if (OperatingSystem.IsWindows() && Program.IsUpdateRestart && TryGetPlatformHandle()?.Handle is { } readyWindow)
+            LegacyUpdateProbe.ClearReady(readyWindow);
         closing = true; EndPanelDrag(); timer.Stop(); saveTimer.Stop();
         HideUpdateCard();
         CloseAgentActivity();
