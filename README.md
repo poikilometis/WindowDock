@@ -165,7 +165,7 @@ Hooks retain status and routing metadata. With **Remember agent conversations fo
 
 ## Builds and releases
 
-Pushes and pull requests run CI across the shared core on Windows, Linux, and macOS, plus Windows native and localization checks. A matching version tag builds and publishes portable/source ZIPs with SHA-256 checksums and GitHub provenance attestations. See [publishing and delivery](docs/PUBLISHING.md).
+CI runs the shared core, native window, and localization tests on Windows. A matching version tag builds and publishes portable/source ZIPs with SHA-256 checksums and GitHub provenance attestations. See [publishing and delivery](docs/PUBLISHING.md).
 
 WindowDock checks GitHub for new stable Windows x64 releases. Use **Update** in the toolbar to check on demand. The update card links to the changelog and returns after 24 hours or the next launch if dismissed. Installing verifies the ZIP checksum, restarts WindowDock in the same folder, and opens **What's new** in a new tab. Your saved groups and settings stay with the existing profile.
 
