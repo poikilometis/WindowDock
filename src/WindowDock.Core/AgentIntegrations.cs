@@ -16,6 +16,9 @@ namespace WindowDock
         public string Id,Name,RelativePath,CommandName,HelpKey;
         public string Help => L10n.Get(HelpKey);
         public string[] Events;
+        public string StartEvent => Events[0];
+        public bool FlatHooks => Id=="copilot";
+        public bool OpenCodePlugin => Id=="opencode";
         public static readonly HookProvider[] All={
             new HookProvider { Id="claude",Name="Claude Code",CommandName="claude",RelativePath=@".claude\settings.local.json",
                 Events=new[]{"SessionStart","UserPromptSubmit","PreToolUse","PostToolUse","PermissionRequest","Notification","Stop","StopFailure","SessionEnd"},
@@ -25,7 +28,16 @@ namespace WindowDock
                 HelpKey="AgentIntegrations.WorkingPermissionRequestsAndCompletionRestartCodex" },
             new HookProvider { Id="gemini",Name="Gemini CLI",CommandName="gemini",RelativePath=@".gemini\settings.json",
                 Events=new[]{"SessionStart","BeforeAgent","BeforeTool","AfterTool","Notification","AfterAgent","SessionEnd"},
-                HelpKey="AgentIntegrations.WorkingPermissionRequestsAndCompletionRestartThe" }
+                HelpKey="AgentIntegrations.WorkingPermissionRequestsAndCompletionRestartThe" },
+            new HookProvider { Id="copilot",Name="GitHub Copilot CLI",CommandName="copilot",RelativePath=@".github\hooks\windowdock.json",
+                Events=new[]{"sessionStart","userPromptSubmitted","notification","agentStop","errorOccurred","sessionEnd"},
+                HelpKey="AgentIntegrations.WorkingPermissionRequestsCompletionAndErrorsRestart" },
+            new HookProvider { Id="qwen",Name="Qwen Code",CommandName="qwen",RelativePath=@".qwen\settings.json",
+                Events=new[]{"SessionStart","UserPromptSubmit","PermissionRequest","Stop","StopFailure","SessionEnd"},
+                HelpKey="AgentIntegrations.WorkingPermissionRequestsCompletionAndErrorsRestart" },
+            new HookProvider { Id="opencode",Name="OpenCode v2",CommandName="opencode",RelativePath=@".opencode\plugins\windowdock\index.ts",
+                Events=new[]{"session.created","session.viewed","session.execution.started","session.execution.succeeded","session.execution.failed","session.execution.interrupted","permission.asked","permission.replied","form.created","form.replied","session.deleted"},
+                HelpKey="Integrations.OpenCodeHelp" }
         };
         public static HookProvider Find(string id) { return All.FirstOrDefault(delegate(HookProvider p){return p.Id==id;}); }
         public override string ToString() { return Name; }
@@ -97,6 +109,7 @@ namespace WindowDock
         public static string Group(HookProvider provider,string ev,string executable)
         {
             string command=JsonSyntax.Quote(Create(provider,ev,executable));
+            if(provider.FlatHooks) return "{\"type\":\"command\",\"powershell\":"+command+",\"timeoutSec\":5}";
             string handler="{\"type\":\"command\",\"command\":"+command+",\"timeout\":"+(provider.Id=="gemini"?"5000":ev=="SessionEnd"||ev=="Interrupt"?"3":"5");
             if(provider.Id=="codex") handler+=",\"commandWindows\":"+command;
             if(provider.Id!="gemini"&&ev!="SessionEnd"&&ev!="Interrupt") handler+=",\"async\":true";
@@ -110,6 +123,8 @@ namespace WindowDock
     {
         public static string Edit(string source,HookProvider provider,string executable,bool install)
         {
+            if(provider.OpenCodePlugin) return install ? OpenCodeHook.Render(executable) : source;
+            if(provider.FlatHooks) return EditFlat(source,provider,executable,install);
             JsonNode root=JsonSyntax.Parse(source); if(root.Kind!="object") throw new FormatException(L10n.Get("AgentIntegrations.TheSettingsRootMustBeAJSON"));
             JsonNode hooks=root.Get("hooks");
             if(hooks!=null&&hooks.Kind!="object")
@@ -152,10 +167,53 @@ namespace WindowDock
         }
         public static int OwnedCount(string source,HookProvider provider)
         {
+            if(provider.OpenCodePlugin) return OpenCodeHook.Owned(source) ? 1 : 0;
             JsonNode root=JsonSyntax.Parse(source),hooks=root.Get("hooks"); if(hooks==null||hooks.Kind!="object") return 0;
+            if(provider.FlatHooks) return hooks.Properties.Where(property=>property.Value.Kind=="array")
+                .SelectMany(property=>property.Value.Items).Count(handler=>OwnedFlat(handler,provider.Id));
             return hooks.Properties.Where(delegate(JsonProperty p){return p.Value.Kind=="array";}).SelectMany(delegate(JsonProperty p){return p.Value.Items;})
                 .Where(delegate(JsonNode g){return g.Kind=="object"&&g.Get("hooks")!=null&&g.Get("hooks").Kind=="array";})
                 .SelectMany(delegate(JsonNode g){return g.Get("hooks").Items;}).Count(delegate(JsonNode h){return HookCommands.IsOwned(h,provider.Id);});
+        }
+
+        private static bool OwnedFlat(JsonNode handler,string provider) => handler.Kind=="object" &&
+            handler.Get("bash")==null && handler.Get("command")==null && handler.Get("exec")==null &&
+            HookCommands.IsOwned(handler.String("powershell"),provider);
+
+        private static string EditFlat(string source,HookProvider provider,string executable,bool install)
+        {
+            var root=JsonSyntax.Parse(source);
+            if(root.Kind!="object") throw new FormatException(L10n.Get("AgentIntegrations.TheSettingsRootMustBeAJSON"));
+            if(install && root.Get("version") is { } version && (version.Kind!="number" || version.Text!="1"))
+                throw new FormatException(L10n.Get("Integrations.CopilotHookVersion"));
+            var hooks=root.Get("hooks");
+            if(hooks!=null && hooks.Kind!="object")
+                throw new FormatException(L10n.Get("AgentIntegrations.TheHooksFieldMustBeAnObject"));
+            if(hooks==null && !install) return source;
+            var values=new Dictionary<string,string>(StringComparer.Ordinal);
+            foreach(var property in hooks?.Properties??[])
+            {
+                if(property.Value.Kind!="array")
+                {
+                    if(install && provider.Events.Contains(property.Name))
+                        throw new FormatException(L10n.Format("AgentIntegrations.EventMustContainAHooksArrayThe",property.Name));
+                    values[property.Name]=property.Value.Raw(source);
+                    continue;
+                }
+                var additions=property.Value.Items.Where(item=>!OwnedFlat(item,provider.Id)).Select(item=>item.Raw(source)).ToList();
+                if(install && provider.Events.Contains(property.Name)) additions.Add(HookCommands.Group(provider,property.Name,executable));
+                values[property.Name]="["+string.Join(",",additions)+"]";
+            }
+            if(install)
+                foreach(var ev in provider.Events)
+                    values.TryAdd(ev,"["+HookCommands.Group(provider,ev,executable)+"]");
+            var updated="{\n    "+string.Join(",\n    ",values.Select(pair=>JsonSyntax.Quote(pair.Key)+": "+pair.Value))+"\n  }";
+            if(install && root.Get("version")==null)
+            {
+                source=JsonSyntax.SetProperty(source,root,"version","1");
+                root=JsonSyntax.Parse(source);
+            }
+            return JsonSyntax.SetProperty(source,root,"hooks",updated);
         }
     }
     [DataContract] public sealed class HookInstallRecord
@@ -226,10 +284,14 @@ namespace WindowDock
         public static HookChange Plan(string project,HookProvider provider,string executable,bool install)
         {
             string root=NormalizeProject(project),config=ManagedPath(root,provider.RelativePath),recordPath=ManagedPath(root,@".windowdock\integrations\"+provider.Id+".json");
-            HookFile file=HookFile.Read(config); string updated=HookConfigEditor.Edit(file.Text,provider,executable,install);
+            HookFile file=HookFile.Read(config);
             HookInstallRecord record=File.Exists(recordPath)?Store.Read<HookInstallRecord>(recordPath):null;
             if(record!=null&&(record.Version!=1||record.Provider!=provider.Id||!String.Equals(record.Project,root,StringComparison.OrdinalIgnoreCase)||!String.Equals(record.ConfigPath,config,StringComparison.OrdinalIgnoreCase)))
                 throw new IOException(L10n.Get("AgentIntegrations.TheIntegrationJournalDoesNotMatchThe"));
+            if(provider.OpenCodePlugin && file.Existed && (install || record!=null) &&
+                (record==null || record.InstalledHash!=Hash(file.Bytes)))
+                throw new IOException(L10n.Get("Integrations.OpenCodePluginModified"));
+            string updated=HookConfigEditor.Edit(file.Text,provider,executable,install);
             return new HookChange { Provider=provider,Before=file,After=file.Encode(updated),RecordPath=recordPath,Record=record };
         }
         public static int Install(string project,IEnumerable<HookProvider> providers,string executable)

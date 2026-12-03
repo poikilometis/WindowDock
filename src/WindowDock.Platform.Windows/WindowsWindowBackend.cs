@@ -132,7 +132,10 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
         if (!Native.IsWindowVisible(record.Hwnd) ||
             !Native.IsWindowEnabled(record.Hwnd) || Native.IsHungAppWindow(record.Hwnd)) return;
         Native.SetForegroundWindow(record.Hwnd);
-        if (Native.GetForegroundWindow() == record.Hwnd && Native.ForegroundFocus() == 0)
+        var foreground = Native.GetForegroundWindow();
+        var focused = Native.ForegroundFocus();
+        if ((foreground == record.Hwnd || foreground == OwnerOf(record)) && focused != record.Hwnd &&
+            (focused == 0 || !Native.IsChild(record.Hwnd, focused)))
             Native.FocusExternal(record.Hwnd);
     }
 
@@ -432,7 +435,13 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
             var point = new Native.Point { X = unchecked((short)packed), Y = unchecked((short)(packed >> 16)) };
             if (hover.TryForward(message, point, unchecked((short)(keys >> 16)), (int)(keys & 0xFFFF), true)) return 0;
         }
-        if (message == 0x0312) { Changed?.Invoke(new("hotkey", 0, (int)wParam)); return 0; }
+        if (message == 0x0312)
+        {
+            var command = (int)wParam;
+            var foreground = command == DockShortcuts.CaptureForeground ? Native.GetForegroundWindow().ToInt64() : 0;
+            Changed?.Invoke(new("hotkey", foreground, command));
+            return 0;
+        }
         var result = DefSubclassProc(window, message, wParam, lParam);
         if (message == 0x0047 && !disposed) FollowHostTranslation();
         return result;

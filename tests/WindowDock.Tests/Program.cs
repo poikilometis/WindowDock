@@ -21,6 +21,9 @@ internal static partial class Program
             WorkspaceSnapshotFeatures();
             ProfileResetStateFeatures();
             ProfileResetPersistence();
+            await AgentResumeAndOutboxAsync();
+            ForegroundCaptureAndDisplayProfiles();
+            AgentServiceAdapters();
             report.Add($"ALL CORE CHECKS PASSED ({checks} assertions)"); return 0;
         }
         catch (Exception exception) { report.Add("FAIL " + exception); return 1; }
@@ -191,6 +194,21 @@ internal static partial class Program
         {
             var project = Path.Combine(root, "hooks-" + provider.Id); Directory.CreateDirectory(project);
             var path = HookInstaller.ManagedPath(project, provider.RelativePath); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (provider.OpenCodePlugin)
+            {
+                HookInstaller.Install(project, [provider], RuntimePaths.Executable);
+                var plugin = File.ReadAllText(path);
+                HookInstaller.Install(project, [provider], RuntimePaths.Executable);
+                Check(plugin == File.ReadAllText(path) && HookConfigEditor.OwnedCount(plugin, provider) == 1,
+                    "OpenCode plugin installation was not idempotent.");
+                HookInstaller.Uninstall(project, [provider], RuntimePaths.Executable);
+                Check(!File.Exists(path), "Removing OpenCode setup left the generated plugin.");
+                File.WriteAllText(path, "// Owned by the user");
+                try { HookInstaller.Install(project, [provider], RuntimePaths.Executable); Check(false, "Setup overwrote a user OpenCode plugin."); }
+                catch (IOException) { }
+                Check(File.ReadAllText(path) == "// Owned by the user", "An unmanaged plugin was changed.");
+                continue;
+            }
             var before = new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes("{\r\n  // keep this comment\r\n  \"userSetting\": 9223372036854775807\r\n}\r\n")).ToArray();
             File.WriteAllBytes(path, before);
             HookInstaller.Install(project, [provider], RuntimePaths.Executable); var installed = File.ReadAllBytes(path);
@@ -200,7 +218,7 @@ internal static partial class Program
             HookInstaller.Uninstall(project, [provider], RuntimePaths.Executable);
             Check(before.SequenceEqual(File.ReadAllBytes(path)), "Hook removal lost BOM / CRLF / user config for " + provider.Id);
         }
-        report.Add("PASS all three hook providers: install, idempotence, private backup and exact user-config restoration.");
+        report.Add("PASS command hooks and OpenCode v2 plugin installation, ownership, idempotence and removal.");
     }
     private static async Task TransportAsync()
     {
@@ -240,6 +258,12 @@ internal static partial class Program
             windows.Add(record); return record;
         }
         public bool Release(WindowRecord record, out string? error) { windows.Remove(record); error = null; return true; }
+        public WindowRecord Link(WindowCandidate candidate, string workspace)
+        {
+            var record = Attach(candidate, workspace);
+            record.Linked = true;
+            return record;
+        }
         public bool IsAlive(WindowRecord record) => true;
         public string Title(WindowRecord record) => record.Title;
         public void Activate(WindowRecord record) { }

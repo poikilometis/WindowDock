@@ -40,7 +40,7 @@ internal static class HookTestCommand
             {
                 await process.StandardInput.WriteAsync(JsonSerializer.Serialize(new
                 {
-                    hook_event_name = HookVerification.EventName,
+                    hook_event_name = provider.StartEvent,
                     session_id = HookVerification.SessionPrefix + correlation,
                     cwd = root,
                     windowdock_test_id = correlation

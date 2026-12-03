@@ -2106,4 +2106,284 @@
   <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
     <value>ローカルの診断ログを削除します。</value>
   </data>
+  <data name="ForegroundCapture.Title" xml:space="preserve">
+    <value>アクティブウィンドウを取り込む</value>
+  </data>
+  <data name="ForegroundCapture.Dock" xml:space="preserve">
+    <value>WindowDock に埋め込む</value>
+  </data>
+  <data name="ForegroundCapture.Link" xml:space="preserve">
+    <value>外部ウィンドウのままにする</value>
+  </data>
+  <data name="ForegroundCapture.Mode" xml:space="preserve">
+    <value>取り込みモード</value>
+  </data>
+  <data name="ForegroundCapture.Add" xml:space="preserve">
+    <value>ウィンドウを取り込む</value>
+  </data>
+  <data name="ForegroundCapture.Unavailable" xml:space="preserve">
+    <value>アクティブウィンドウを取り込めません。</value>
+  </data>
+  <data name="ForegroundCapture.Excluded" xml:space="preserve">
+    <value>ルール「{0}」により取り込みがブロックされました。</value>
+  </data>
+  <data name="ForegroundCapture.NoSpace" xml:space="preserve">
+    <value>すべてのタブがいっぱいです。</value>
+  </data>
+  <data name="ForegroundCapture.Captured" xml:space="preserve">
+    <value>{0} を {1} に追加しました。</value>
+  </data>
+  <data name="ForegroundCapture.FirstArea" xml:space="preserve">
+    <value>{0} · 最初の空き領域</value>
+  </data>
+  <data name="ForegroundCapture.Slot" xml:space="preserve">
+    <value>{0} · 位置 {1}</value>
+  </data>
+  <data name="DisplayProfiles.Laptop" xml:space="preserve">
+    <value>ノートパソコン</value>
+  </data>
+  <data name="DisplayProfiles.Dock" xml:space="preserve">
+    <value>ドッキングステーション</value>
+  </data>
+  <data name="DisplayProfiles.Title" xml:space="preserve">
+    <value>モニタープロファイル</value>
+  </data>
+  <data name="DisplayProfiles.Help" xml:space="preserve">
+    <value>接続されたモニターが変わると WindowDock はプロファイルを切り替えます。各プロファイルにはタブのレイアウトとモニターの割り当てが保存されます。</value>
+  </data>
+  <data name="DisplayProfiles.Active" xml:space="preserve">
+    <value>使用中 · モニター {0} 台</value>
+  </data>
+  <data name="DisplayProfiles.Inactive" xml:space="preserve">
+    <value>モニター {0} 台</value>
+  </data>
+  <data name="DisplayProfiles.EmptyName" xml:space="preserve">
+    <value>各プロファイルの名前を入力してください。</value>
+  </data>
+  <data name="AgentServices.Title" xml:space="preserve"><value>エージェントサービス</value></data>
+  <data name="CloudAgents.Title" xml:space="preserve"><value>クラウドエージェント</value></data>
+  <data name="AgentServices.CopilotRepositories" xml:space="preserve"><value>GitHub リポジトリ</value></data>
+  <data name="AgentServices.CloudHelp" xml:space="preserve"><value>所有者/リポジトリを1行に1つ入力します。GitHub は WINDOWDOCK_GITHUB_AGENT_TOKEN、Claude は ANTHROPIC_API_KEY を使用します。</value></data>
+  <data name="AgentServices.WaitingOnly" xml:space="preserve"><value>入力待ちとエラーのみ</value></data>
+  <data name="AgentServices.Refresh" xml:space="preserve"><value>更新</value></data>
+  <data name="AgentServices.OpenSession" xml:space="preserve"><value>セッションを開く</value></data>
+  <data name="AgentServices.OpenPullRequest" xml:space="preserve"><value>プルリクエストを開く</value></data>
+  <data name="AgentServices.NoCloudAgents" xml:space="preserve"><value>クラウドセッションがありません。</value></data>
+  <data name="AgentServices.Loading" xml:space="preserve"><value>読み込み中…</value></data>
+  <data name="AgentServices.MissingToken" xml:space="preserve"><value>{0} には環境変数 {1} が必要です。</value></data>
+  <data name="AgentServices.RequestFailed" xml:space="preserve"><value>{0} を読み込めませんでした。{1}</value></data>
+  <data name="AgentServices.Unavailable" xml:space="preserve"><value>サービスを確認して再試行してください。</value></data>
+  <data name="AgentServices.State.working" xml:space="preserve"><value>作業中</value></data>
+  <data name="AgentServices.State.waiting" xml:space="preserve"><value>入力待ち</value></data>
+  <data name="AgentServices.State.done" xml:space="preserve"><value>完了</value></data>
+  <data name="AgentServices.State.error" xml:space="preserve"><value>エラー</value></data>
+  <data name="AgentServices.State.closed" xml:space="preserve"><value>終了</value></data>
+  <data name="AgentServices.State.queued" xml:space="preserve"><value>待機列</value></data>
+  <data name="AgentServices.State.idle" xml:space="preserve"><value>アイドル</value></data>
+  <data name="AgentServices.State.unknown" xml:space="preserve"><value>不明</value></data>
+  <data name="AgentServices.Mcp" xml:space="preserve"><value>ローカル MCP</value></data>
+  <data name="AgentServices.McpHelp" xml:space="preserve"><value>同じ Windows ユーザーの MCP クライアントからワークスペースやエージェントの状態を参照できます。</value></data>
+  <data name="AgentServices.McpEnable" xml:space="preserve"><value>読み取り専用 MCP を有効にする</value></data>
+  <data name="AgentServices.McpConfig" xml:space="preserve"><value>VS Code 設定</value></data>
+  <data name="AgentServices.Copy" xml:space="preserve"><value>コピー</value></data>
+  <data name="AgentServices.McpUnavailable" xml:space="preserve"><value>WindowDock が閉じているか、ローカル MCP が無効です。</value></data>
+  <data name="AgentServices.Summary" xml:space="preserve"><value>Ollama でプロジェクトを要約</value></data>
+  <data name="AgentServices.SummaryScope" xml:space="preserve"><value>プロジェクトまたはタブ</value></data>
+  <data name="AgentServices.Model" xml:space="preserve"><value>Ollama モデル</value></data>
+  <data name="AgentServices.IncludeEvents" xml:space="preserve"><value>エージェントのイベントを含める</value></data>
+  <data name="AgentServices.IncludeChanges" xml:space="preserve"><value>Git の変更ファイルを含める</value></data>
+  <data name="AgentServices.Preview" xml:space="preserve"><value>入力をプレビュー</value></data>
+  <data name="AgentServices.Generate" xml:space="preserve"><value>要約を生成</value></data>
+  <data name="AgentServices.Context" xml:space="preserve"><value>選択したコンテキスト</value></data>
+  <data name="AgentServices.Result" xml:space="preserve"><value>要約</value></data>
+  <data name="AgentServices.OllamaHelp" xml:space="preserve"><value>選択した内容を 127.0.0.1:11434 のローカル Ollama に送信します。インストール済みモデルを選んでください。</value></data>
+  <data name="AgentServices.BadRepositories" xml:space="preserve"><value>GitHub リポジトリを所有者/リポジトリの形式で入力してください。</value></data>
+  <data name="Integrations.OpenCodeHelp" xml:space="preserve"><value>OpenCode v2 のイベントプラグインをインストールします。共有サーバーではセッション画面で端末を割り当てます。</value></data>
+  <data name="Integrations.OpenCodePluginModified" xml:space="preserve"><value>OpenCode プラグインにローカル変更があります。コピーを保存し、削除または復元してから再試行してください。</value></data>
+  <data name="Integrations.CopilotHookVersion" xml:space="preserve"><value>Copilot フックの設定バージョンがサポートされていません。</value></data>
+  <data name="TaskFlow.AbsolutePath" xml:space="preserve">
+    <value>worktree の絶対パスを入力してください。</value>
+  </data>
+  <data name="TaskFlow.Added" xml:space="preserve">
+    <value>新規ファイル</value>
+  </data>
+  <data name="TaskFlow.Approved" xml:space="preserve">
+    <value>承認済み</value>
+  </data>
+  <data name="TaskFlow.BaseBranch" xml:space="preserve">
+    <value>ベースブランチ</value>
+  </data>
+  <data name="TaskFlow.BranchConflict" xml:space="preserve">
+    <value>既存のベースブランチと未使用のブランチ名を選んでください。</value>
+  </data>
+  <data name="TaskFlow.CannotStartTool" xml:space="preserve">
+    <value>ツールを起動できませんでした。</value>
+  </data>
+  <data name="TaskFlow.Changed" xml:space="preserve">
+    <value>変更されたファイル</value>
+  </data>
+  <data name="TaskFlow.Changes" xml:space="preserve">
+    <value>新規 {0} 件 · 変更 {1} 件</value>
+  </data>
+  <data name="TaskFlow.ChangesList" xml:space="preserve">
+    <value>変更されたファイル</value>
+  </data>
+  <data name="TaskFlow.ChangesRequested" xml:space="preserve">
+    <value>変更が要求されました</value>
+  </data>
+  <data name="TaskFlow.Checks" xml:space="preserve">
+    <value>PR チェック</value>
+  </data>
+  <data name="TaskFlow.CreateAndLaunch" xml:space="preserve">
+    <value>作成して起動</value>
+  </data>
+  <data name="TaskFlow.Creating" xml:space="preserve">
+    <value>worktree を作成中…</value>
+  </data>
+  <data name="TaskFlow.DifferentCommit" xml:space="preserve">
+    <value>リモートのチェックは別のコミットの結果です。</value>
+  </data>
+  <data name="TaskFlow.Failed" xml:space="preserve">
+    <value>失敗</value>
+  </data>
+  <data name="TaskFlow.FileDiff" xml:space="preserve">
+    <value>ファイルの差分</value>
+  </data>
+  <data name="TaskFlow.FileMissing" xml:space="preserve">
+    <value>ファイルが利用できなくなりました。</value>
+  </data>
+  <data name="TaskFlow.FolderExists" xml:space="preserve">
+    <value>worktree 用の新しいフォルダーを指定してください。</value>
+  </data>
+  <data name="TaskFlow.GitError" xml:space="preserve">
+    <value>Git の処理が失敗しました。{0}</value>
+  </data>
+  <data name="TaskFlow.GitHubCliMissing" xml:space="preserve">
+    <value>情報を取得するには GitHub CLI をインストールし、サインインしてください。</value>
+  </data>
+  <data name="TaskFlow.GitHubError" xml:space="preserve">
+    <value>GitHub のデータを読み込めませんでした。{0}</value>
+  </data>
+  <data name="TaskFlow.GitHubUnavailable" xml:space="preserve">
+    <value>現在のブランチは GitHub リポジトリに関連付けられていません。</value>
+  </data>
+  <data name="TaskFlow.GitMissing" xml:space="preserve">
+    <value>worktree の作成には Git が必要です。</value>
+  </data>
+  <data name="TaskFlow.InvalidIssue" xml:space="preserve">
+    <value>GitHub または Linear の課題リンクを入力してください。</value>
+  </data>
+  <data name="TaskFlow.IssueNotFound" xml:space="preserve">
+    <value>課題が見つかりません。</value>
+  </data>
+  <data name="TaskFlow.IssueOptional" xml:space="preserve">
+    <value>課題リンク（任意）</value>
+  </data>
+  <data name="TaskFlow.Label" xml:space="preserve">
+    <value>タスク名</value>
+  </data>
+  <data name="TaskFlow.Launched" xml:space="preserve">
+    <value>「{0}」を起動しました。</value>
+  </data>
+  <data name="TaskFlow.Launcher" xml:space="preserve">
+    <value>保存済みの起動コマンド</value>
+  </data>
+  <data name="TaskFlow.LaunchFailed" xml:space="preserve">
+    <value>{0} に worktree を作成しました。コマンドを起動できませんでした。{1}</value>
+  </data>
+  <data name="TaskFlow.LinearFailure" xml:space="preserve">
+    <value>Linear が HTTP {0} を返しました。</value>
+  </data>
+  <data name="TaskFlow.LinearToken" xml:space="preserve">
+    <value>この検索用の Linear API キー</value>
+  </data>
+  <data name="TaskFlow.LinearTokenRequired" xml:space="preserve">
+    <value>読み取り専用の Linear API キーを入力してください。</value>
+  </data>
+  <data name="TaskFlow.Loading" xml:space="preserve">
+    <value>読み込み中…</value>
+  </data>
+  <data name="TaskFlow.LoadIssue" xml:space="preserve">
+    <value>課題を読み込む</value>
+  </data>
+  <data name="TaskFlow.NewAgent" xml:space="preserve">
+    <value>タスクのエージェントを起動</value>
+  </data>
+  <data name="TaskFlow.NewBranch" xml:space="preserve">
+    <value>新しいブランチ</value>
+  </data>
+  <data name="TaskFlow.NoLaunchers" xml:space="preserve">
+    <value>先にプロジェクト管理で起動コマンドを保存してください。</value>
+  </data>
+  <data name="TaskFlow.OpenCheck" xml:space="preserve">
+    <value>チェックを開く</value>
+  </data>
+  <data name="TaskFlow.OpenDiffInEditor" xml:space="preserve">
+    <value>差分をエディターで開く</value>
+  </data>
+  <data name="TaskFlow.OpenIssue" xml:space="preserve">
+    <value>課題を開く</value>
+  </data>
+  <data name="TaskFlow.OpenPullRequest" xml:space="preserve">
+    <value>PR を開く</value>
+  </data>
+  <data name="TaskFlow.Passed" xml:space="preserve">
+    <value>成功またはスキップ</value>
+  </data>
+  <data name="TaskFlow.Pending" xml:space="preserve">
+    <value>保留中</value>
+  </data>
+  <data name="TaskFlow.PullRequest" xml:space="preserve">
+    <value>PR #{0} · {1} · 失敗したチェック {2} 件</value>
+  </data>
+  <data name="TaskFlow.PullRequestMismatch" xml:space="preserve">
+    <value>PR がこの worktree のブランチと一致しません。</value>
+  </data>
+  <data name="TaskFlow.ReadBranches" xml:space="preserve">
+    <value>ブランチを読み込む</value>
+  </data>
+  <data name="TaskFlow.ReadChecks" xml:space="preserve">
+    <value>PR チェックを読み込む</value>
+  </data>
+  <data name="TaskFlow.Repository" xml:space="preserve">
+    <value>リポジトリのフォルダー</value>
+  </data>
+  <data name="TaskFlow.Review" xml:space="preserve">
+    <value>worktree の変更</value>
+  </data>
+  <data name="TaskFlow.ReviewChanges" xml:space="preserve">
+    <value>worktree の変更を確認</value>
+  </data>
+  <data name="TaskFlow.ReviewRequired" xml:space="preserve">
+    <value>レビュー待ち</value>
+  </data>
+  <data name="TaskFlow.Shared" xml:space="preserve">
+    <value>複数のパネルがこの worktree を使用しています。変更は共有されます。</value>
+  </data>
+  <data name="TaskFlow.ToolTimeout" xml:space="preserve">
+    <value>ツールがタイムアウトしました。</value>
+  </data>
+  <data name="TaskFlow.WorktreeFolder" xml:space="preserve">
+    <value>worktree のフォルダー</value>
+  </data>
+  <data name="TaskFlow.WorktreeHelp" xml:space="preserve">
+    <value>WindowDock はタスク用のプロジェクトを保存し、新しい worktree で選択したコマンドを実行します。</value>
+  </data>
+  <data name="Recovery.ResumeLauncherRequired" xml:space="preserve"><value>「プロジェクト」で対応する起動コマンドを選ぶか、{0} を含む再開引数を設定してください。</value></data>
+  <data name="RecoveryReport.ResumeWaiting" xml:space="preserve"><value>エージェントによる保存済み会話の確認を待っています</value></data>
+  <data name="RecoveryReport.ResumeConfirmed" xml:space="preserve"><value>保存済み会話を確認しました</value></data>
+  <data name="RecoveryReport.ResumeMismatch" xml:space="preserve"><value>エージェントが別の会話を開きました</value></data>
+  <data name="RecoveryReport.ResumeUnconfirmed" xml:space="preserve"><value>エージェントが保存済み会話を確認しませんでした</value></data>
+  <data name="RecoveryReport.ResumeSelectionNeeded" xml:space="preserve"><value>再開する会話を選択してください</value></data>
+  <data name="RecoveryReport.ChooseConversation" xml:space="preserve"><value>保存済み会話を選択</value></data>
+  <data name="RecoveryReport.StartNewConversation" xml:space="preserve"><value>新しい会話を開始</value></data>
+  <data name="RecoveryReport.StartNewHelp" xml:space="preserve"><value>プロジェクトの起動コマンドで新しい会話を開始します。実行中のターミナルは開いたままです。</value></data>
+  <data name="RecoveryReport.ChooseConversationHelp" xml:space="preserve"><value>プロジェクトの起動コマンドで開く会話を選択してください。起動後にエージェントのフックが確認します。</value></data>
+  <data name="RecoveryReport.SavedConversation" xml:space="preserve"><value>保存済み会話</value></data>
+  <data name="AgentInbox.TargetMissing" xml:space="preserve"><value>エージェントのウィンドウが見つかりません。イベントは未読のままです。</value></data>
+  <data name="AgentInbox.TargetNeedsSetup" xml:space="preserve"><value>ターミナルを開きました。エージェントが動作しているタブとペインを選択してください。</value></data>
+  <data name="AgentInbox.TargetUnavailable" xml:space="preserve"><value>対象をアクティブにできませんでした。イベントは未読のままです。</value></data>
+  <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>OpenCode Desktop にこのセッションを開くよう要求しました。イベントは未読のままです。</value></data>
+  <data name="AgentInbox.Rebind" xml:space="preserve"><value>再割り当て</value></data>
+  <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>ウィンドウを復元</value></data>
 </root>

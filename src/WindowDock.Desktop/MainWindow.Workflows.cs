@@ -176,6 +176,7 @@ internal sealed partial class MainWindow
     private async Task CreateRuleAsync(RuntimePanel panel, bool exclude)
     {
         var rule = WindowRule.Create(panel.WorkspaceId);
+        rule.Link = panel.Record.Linked;
         rule.Name = panel.Caption;
         rule.ProcessPattern = panel.Record.ProcessName;
         rule.TitlePattern = panel.Title;
@@ -260,6 +261,11 @@ internal sealed partial class MainWindow
         }
         _ = UserActionAsync(async () =>
         {
+            if (inboxId is not null && Session.InboxEntries(DateTime.UtcNow).FirstOrDefault(entry => entry.Id == inboxId) is { } entry)
+            {
+                await OpenInboxEntryAsync(entry);
+                return;
+            }
             if (sessionKey.Length > 0 && Session.HookSessions.TryGetValue(sessionKey, out var session))
                 panel = Session.Panels.FirstOrDefault(item => item.Id == session.PanelId && item.HookSessions.Contains(sessionKey));
 
@@ -271,9 +277,8 @@ internal sealed partial class MainWindow
                 return;
             }
 
-            lastAgentKey = sessionKey.Length > 0 ? sessionKey : "panel:" + panel.Id;
-            if (inboxId is not null) Session.MarkInboxRead(inboxId);
-            await ActivateAgentAsync(panel, sessionKey, fromNotification: true);
+            if (await ActivateAgentAsync(panel, sessionKey, fromNotification: true) == AgentActivation.Exact)
+                lastAgentKey = sessionKey.Length > 0 ? sessionKey : "panel:" + panel.Id;
         });
     }
 

@@ -4,7 +4,7 @@ internal sealed record CaptureOptions(bool TerminalsOnly = false, bool IncludeMi
 
 internal enum CaptureState { Ready, Added, Filtered, Minimized, Excluded, AlreadyDocked, Full, Failed }
 
-internal sealed record CaptureResult(WindowCandidate Window, CaptureState State, string Tab = "", string Explanation = "");
+internal sealed record CaptureResult(WindowCandidate Window, CaptureState State, string Tab = "", string Explanation = "", bool Linked = false);
 
 internal sealed partial class WorkspaceSession
 {
@@ -33,7 +33,7 @@ internal sealed partial class WorkspaceSession
                 state = CaptureState.Minimized;
 
             yield return (new(window, state, state == CaptureState.Ready ? preferred.Name : "",
-                decision.Excluded ? decision.Rule.Name : rule?.Name ?? ""), preferred, rule?.Overflow != false);
+                decision.Excluded ? decision.Rule.Name : rule?.Name ?? "", rule?.Link == true), preferred, rule?.Overflow != false);
         }
     }
 
@@ -91,8 +91,8 @@ internal sealed partial class WorkspaceSession
             }
             try
             {
-                Attach(result.Window, target, checkpoint: false);
-                results.Add(result with { State = CaptureState.Added, Tab = target.Name });
+                var panel = Attach(result.Window, target, checkpoint: false, link: result.Linked);
+                results.Add(result with { State = CaptureState.Added, Tab = target.Name, Linked = panel.Record.Linked });
             }
             catch (Exception exception)
             {

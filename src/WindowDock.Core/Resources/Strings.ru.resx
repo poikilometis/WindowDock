@@ -2106,4 +2106,284 @@
   <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
     <value>Удалить локальные диагностические журналы.</value>
   </data>
+  <data name="ForegroundCapture.Title" xml:space="preserve">
+    <value>Захватить активное окно</value>
+  </data>
+  <data name="ForegroundCapture.Dock" xml:space="preserve">
+    <value>Встроить в WindowDock</value>
+  </data>
+  <data name="ForegroundCapture.Link" xml:space="preserve">
+    <value>Оставить внешним окном</value>
+  </data>
+  <data name="ForegroundCapture.Mode" xml:space="preserve">
+    <value>Режим захвата</value>
+  </data>
+  <data name="ForegroundCapture.Add" xml:space="preserve">
+    <value>Захватить окно</value>
+  </data>
+  <data name="ForegroundCapture.Unavailable" xml:space="preserve">
+    <value>Активное окно недоступно для захвата.</value>
+  </data>
+  <data name="ForegroundCapture.Excluded" xml:space="preserve">
+    <value>Захват запрещён правилом «{0}».</value>
+  </data>
+  <data name="ForegroundCapture.NoSpace" xml:space="preserve">
+    <value>Во всех вкладках закончились места.</value>
+  </data>
+  <data name="ForegroundCapture.Captured" xml:space="preserve">
+    <value>Окно «{0}» добавлено во вкладку «{1}».</value>
+  </data>
+  <data name="ForegroundCapture.FirstArea" xml:space="preserve">
+    <value>{0} · первая свободная область</value>
+  </data>
+  <data name="ForegroundCapture.Slot" xml:space="preserve">
+    <value>{0} · позиция {1}</value>
+  </data>
+  <data name="DisplayProfiles.Laptop" xml:space="preserve">
+    <value>Ноутбук</value>
+  </data>
+  <data name="DisplayProfiles.Dock" xml:space="preserve">
+    <value>Док-станция</value>
+  </data>
+  <data name="DisplayProfiles.Title" xml:space="preserve">
+    <value>Профили мониторов</value>
+  </data>
+  <data name="DisplayProfiles.Help" xml:space="preserve">
+    <value>WindowDock переключает профили при изменении набора мониторов. Каждый профиль запоминает раскладки и назначения вкладок по мониторам.</value>
+  </data>
+  <data name="DisplayProfiles.Active" xml:space="preserve">
+    <value>Активен · мониторов: {0}</value>
+  </data>
+  <data name="DisplayProfiles.Inactive" xml:space="preserve">
+    <value>Мониторов: {0}</value>
+  </data>
+  <data name="DisplayProfiles.EmptyName" xml:space="preserve">
+    <value>Введите название для каждого профиля.</value>
+  </data>
+  <data name="AgentServices.Title" xml:space="preserve"><value>Сервисы агентов</value></data>
+  <data name="CloudAgents.Title" xml:space="preserve"><value>Облачные агенты</value></data>
+  <data name="AgentServices.CopilotRepositories" xml:space="preserve"><value>Репозитории GitHub</value></data>
+  <data name="AgentServices.CloudHelp" xml:space="preserve"><value>Введите владелец/репозиторий по одному на строку. Для GitHub укажите WINDOWDOCK_GITHUB_AGENT_TOKEN, для Claude — ANTHROPIC_API_KEY.</value></data>
+  <data name="AgentServices.WaitingOnly" xml:space="preserve"><value>Только ожидание и ошибки</value></data>
+  <data name="AgentServices.Refresh" xml:space="preserve"><value>Обновить</value></data>
+  <data name="AgentServices.OpenSession" xml:space="preserve"><value>Открыть сеанс</value></data>
+  <data name="AgentServices.OpenPullRequest" xml:space="preserve"><value>Открыть pull request</value></data>
+  <data name="AgentServices.NoCloudAgents" xml:space="preserve"><value>Облачных сеансов пока нет.</value></data>
+  <data name="AgentServices.Loading" xml:space="preserve"><value>Загрузка…</value></data>
+  <data name="AgentServices.MissingToken" xml:space="preserve"><value>Для {0} нужна переменная среды {1}.</value></data>
+  <data name="AgentServices.RequestFailed" xml:space="preserve"><value>Не удалось загрузить {0}. {1}</value></data>
+  <data name="AgentServices.Unavailable" xml:space="preserve"><value>Проверьте сервис и повторите попытку.</value></data>
+  <data name="AgentServices.State.working" xml:space="preserve"><value>Работает</value></data>
+  <data name="AgentServices.State.waiting" xml:space="preserve"><value>Ждёт ввода</value></data>
+  <data name="AgentServices.State.done" xml:space="preserve"><value>Готово</value></data>
+  <data name="AgentServices.State.error" xml:space="preserve"><value>Ошибка</value></data>
+  <data name="AgentServices.State.closed" xml:space="preserve"><value>Закрыт</value></data>
+  <data name="AgentServices.State.queued" xml:space="preserve"><value>В очереди</value></data>
+  <data name="AgentServices.State.idle" xml:space="preserve"><value>Бездействует</value></data>
+  <data name="AgentServices.State.unknown" xml:space="preserve"><value>Неизвестно</value></data>
+  <data name="AgentServices.Mcp" xml:space="preserve"><value>Локальный MCP</value></data>
+  <data name="AgentServices.McpHelp" xml:space="preserve"><value>Клиент MCP от имени этого пользователя Windows может читать вкладки и статусы агентов.</value></data>
+  <data name="AgentServices.McpEnable" xml:space="preserve"><value>Включить MCP для чтения</value></data>
+  <data name="AgentServices.McpConfig" xml:space="preserve"><value>Конфигурация VS Code</value></data>
+  <data name="AgentServices.Copy" xml:space="preserve"><value>Копировать</value></data>
+  <data name="AgentServices.McpUnavailable" xml:space="preserve"><value>WindowDock закрыт или локальный MCP отключён.</value></data>
+  <data name="AgentServices.Summary" xml:space="preserve"><value>Сводка проекта в Ollama</value></data>
+  <data name="AgentServices.SummaryScope" xml:space="preserve"><value>Проект или вкладка</value></data>
+  <data name="AgentServices.Model" xml:space="preserve"><value>Модель Ollama</value></data>
+  <data name="AgentServices.IncludeEvents" xml:space="preserve"><value>Добавить события агентов</value></data>
+  <data name="AgentServices.IncludeChanges" xml:space="preserve"><value>Добавить изменённые файлы Git</value></data>
+  <data name="AgentServices.Preview" xml:space="preserve"><value>Посмотреть данные</value></data>
+  <data name="AgentServices.Generate" xml:space="preserve"><value>Сгенерировать сводку</value></data>
+  <data name="AgentServices.Context" xml:space="preserve"><value>Выбранные данные</value></data>
+  <data name="AgentServices.Result" xml:space="preserve"><value>Сводка</value></data>
+  <data name="AgentServices.OllamaHelp" xml:space="preserve"><value>Данные отправляются в локальный Ollama на 127.0.0.1:11434. Укажите установленную модель.</value></data>
+  <data name="AgentServices.BadRepositories" xml:space="preserve"><value>Введите репозиторий GitHub в формате владелец/репозиторий.</value></data>
+  <data name="Integrations.OpenCodeHelp" xml:space="preserve"><value>Устанавливает плагин событий OpenCode v2. На общем сервере привяжите сеанс к терминалу в разделе «Сеансы».</value></data>
+  <data name="Integrations.OpenCodePluginModified" xml:space="preserve"><value>Плагин OpenCode изменён. Сохраните копию и удалите или восстановите файл перед повторной настройкой.</value></data>
+  <data name="Integrations.CopilotHookVersion" xml:space="preserve"><value>Файл хуков Copilot использует неподдерживаемую версию конфигурации.</value></data>
+  <data name="TaskFlow.AbsolutePath" xml:space="preserve">
+    <value>Укажите абсолютный путь к папке worktree.</value>
+  </data>
+  <data name="TaskFlow.Added" xml:space="preserve">
+    <value>Новый файл</value>
+  </data>
+  <data name="TaskFlow.Approved" xml:space="preserve">
+    <value>Одобрено</value>
+  </data>
+  <data name="TaskFlow.BaseBranch" xml:space="preserve">
+    <value>Базовая ветка</value>
+  </data>
+  <data name="TaskFlow.BranchConflict" xml:space="preserve">
+    <value>Выберите существующую базовую ветку и свободное имя новой ветки.</value>
+  </data>
+  <data name="TaskFlow.CannotStartTool" xml:space="preserve">
+    <value>Не удалось запустить инструмент.</value>
+  </data>
+  <data name="TaskFlow.Changed" xml:space="preserve">
+    <value>Изменённый файл</value>
+  </data>
+  <data name="TaskFlow.Changes" xml:space="preserve">
+    <value>Новых: {0} · изменённых: {1}</value>
+  </data>
+  <data name="TaskFlow.ChangesList" xml:space="preserve">
+    <value>Изменённые файлы</value>
+  </data>
+  <data name="TaskFlow.ChangesRequested" xml:space="preserve">
+    <value>Запрошены изменения</value>
+  </data>
+  <data name="TaskFlow.Checks" xml:space="preserve">
+    <value>Проверки PR</value>
+  </data>
+  <data name="TaskFlow.CreateAndLaunch" xml:space="preserve">
+    <value>Создать и запустить</value>
+  </data>
+  <data name="TaskFlow.Creating" xml:space="preserve">
+    <value>Создание worktree…</value>
+  </data>
+  <data name="TaskFlow.DifferentCommit" xml:space="preserve">
+    <value>Удалённые проверки относятся к другому коммиту.</value>
+  </data>
+  <data name="TaskFlow.Failed" xml:space="preserve">
+    <value>Ошибка</value>
+  </data>
+  <data name="TaskFlow.FileDiff" xml:space="preserve">
+    <value>Разница в файле</value>
+  </data>
+  <data name="TaskFlow.FileMissing" xml:space="preserve">
+    <value>Файл больше недоступен.</value>
+  </data>
+  <data name="TaskFlow.FolderExists" xml:space="preserve">
+    <value>Выберите новую папку для worktree.</value>
+  </data>
+  <data name="TaskFlow.GitError" xml:space="preserve">
+    <value>Git не завершил операцию. {0}</value>
+  </data>
+  <data name="TaskFlow.GitHubCliMissing" xml:space="preserve">
+    <value>Установите GitHub CLI и войдите в аккаунт.</value>
+  </data>
+  <data name="TaskFlow.GitHubError" xml:space="preserve">
+    <value>Не удалось прочитать данные GitHub. {0}</value>
+  </data>
+  <data name="TaskFlow.GitHubUnavailable" xml:space="preserve">
+    <value>Текущая ветка не связана с репозиторием GitHub.</value>
+  </data>
+  <data name="TaskFlow.GitMissing" xml:space="preserve">
+    <value>Для работы с worktree нужен Git.</value>
+  </data>
+  <data name="TaskFlow.InvalidIssue" xml:space="preserve">
+    <value>Введите ссылку на задачу GitHub или Linear.</value>
+  </data>
+  <data name="TaskFlow.IssueNotFound" xml:space="preserve">
+    <value>Задача недоступна.</value>
+  </data>
+  <data name="TaskFlow.IssueOptional" xml:space="preserve">
+    <value>Ссылка на задачу (необязательно)</value>
+  </data>
+  <data name="TaskFlow.Label" xml:space="preserve">
+    <value>Имя задачи</value>
+  </data>
+  <data name="TaskFlow.Launched" xml:space="preserve">
+    <value>Запущен «{0}».</value>
+  </data>
+  <data name="TaskFlow.Launcher" xml:space="preserve">
+    <value>Сохранённая команда</value>
+  </data>
+  <data name="TaskFlow.LaunchFailed" xml:space="preserve">
+    <value>Worktree создан в {0}. Не удалось запустить команду. {1}</value>
+  </data>
+  <data name="TaskFlow.LinearFailure" xml:space="preserve">
+    <value>Linear вернул HTTP {0}.</value>
+  </data>
+  <data name="TaskFlow.LinearToken" xml:space="preserve">
+    <value>Ключ Linear для этого запроса</value>
+  </data>
+  <data name="TaskFlow.LinearTokenRequired" xml:space="preserve">
+    <value>Введите ключ API Linear с доступом на чтение.</value>
+  </data>
+  <data name="TaskFlow.Loading" xml:space="preserve">
+    <value>Загрузка…</value>
+  </data>
+  <data name="TaskFlow.LoadIssue" xml:space="preserve">
+    <value>Загрузить задачу</value>
+  </data>
+  <data name="TaskFlow.NewAgent" xml:space="preserve">
+    <value>Новый агент для задачи</value>
+  </data>
+  <data name="TaskFlow.NewBranch" xml:space="preserve">
+    <value>Новая ветка</value>
+  </data>
+  <data name="TaskFlow.NoLaunchers" xml:space="preserve">
+    <value>Сначала сохраните команду запуска в «Управлении проектами».</value>
+  </data>
+  <data name="TaskFlow.OpenCheck" xml:space="preserve">
+    <value>Открыть проверку</value>
+  </data>
+  <data name="TaskFlow.OpenDiffInEditor" xml:space="preserve">
+    <value>Открыть сравнение в редакторе</value>
+  </data>
+  <data name="TaskFlow.OpenIssue" xml:space="preserve">
+    <value>Открыть задачу</value>
+  </data>
+  <data name="TaskFlow.OpenPullRequest" xml:space="preserve">
+    <value>Открыть PR</value>
+  </data>
+  <data name="TaskFlow.Passed" xml:space="preserve">
+    <value>Пройдено или пропущено</value>
+  </data>
+  <data name="TaskFlow.Pending" xml:space="preserve">
+    <value>Ожидает</value>
+  </data>
+  <data name="TaskFlow.PullRequest" xml:space="preserve">
+    <value>PR #{0} · {1} · ошибок проверок: {2}</value>
+  </data>
+  <data name="TaskFlow.PullRequestMismatch" xml:space="preserve">
+    <value>Pull request не соответствует ветке этого worktree.</value>
+  </data>
+  <data name="TaskFlow.ReadBranches" xml:space="preserve">
+    <value>Загрузить ветки</value>
+  </data>
+  <data name="TaskFlow.ReadChecks" xml:space="preserve">
+    <value>Загрузить проверки PR</value>
+  </data>
+  <data name="TaskFlow.Repository" xml:space="preserve">
+    <value>Папка репозитория</value>
+  </data>
+  <data name="TaskFlow.Review" xml:space="preserve">
+    <value>Изменения в worktree</value>
+  </data>
+  <data name="TaskFlow.ReviewChanges" xml:space="preserve">
+    <value>Проверить изменения в worktree</value>
+  </data>
+  <data name="TaskFlow.ReviewRequired" xml:space="preserve">
+    <value>Нужно ревью</value>
+  </data>
+  <data name="TaskFlow.Shared" xml:space="preserve">
+    <value>Этот worktree используют несколько панелей. Изменения общие.</value>
+  </data>
+  <data name="TaskFlow.ToolTimeout" xml:space="preserve">
+    <value>Время ожидания инструмента истекло.</value>
+  </data>
+  <data name="TaskFlow.WorktreeFolder" xml:space="preserve">
+    <value>Папка worktree</value>
+  </data>
+  <data name="TaskFlow.WorktreeHelp" xml:space="preserve">
+    <value>WindowDock сохранит проект для задачи и выполнит выбранную команду в новом worktree.</value>
+  </data>
+  <data name="Recovery.ResumeLauncherRequired" xml:space="preserve"><value>Выберите поддерживаемый способ запуска агента или задайте в «Проектах» аргументы возобновления с {0}.</value></data>
+  <data name="RecoveryReport.ResumeWaiting" xml:space="preserve"><value>Ожидается подтверждение сохранённого диалога от агента</value></data>
+  <data name="RecoveryReport.ResumeConfirmed" xml:space="preserve"><value>Агент подтвердил сохранённый диалог</value></data>
+  <data name="RecoveryReport.ResumeMismatch" xml:space="preserve"><value>Агент открыл другой диалог</value></data>
+  <data name="RecoveryReport.ResumeUnconfirmed" xml:space="preserve"><value>Агент не подтвердил сохранённый диалог</value></data>
+  <data name="RecoveryReport.ResumeSelectionNeeded" xml:space="preserve"><value>Выберите диалог для возобновления</value></data>
+  <data name="RecoveryReport.ChooseConversation" xml:space="preserve"><value>Выбрать сохранённый диалог</value></data>
+  <data name="RecoveryReport.StartNewConversation" xml:space="preserve"><value>Начать новый диалог</value></data>
+  <data name="RecoveryReport.StartNewHelp" xml:space="preserve"><value>Новый диалог откроется через команду проекта. Запущенный терминал останется открытым.</value></data>
+  <data name="RecoveryReport.ChooseConversationHelp" xml:space="preserve"><value>Выберите диалог для запуска командой проекта. После запуска его подтвердит хук агента.</value></data>
+  <data name="RecoveryReport.SavedConversation" xml:space="preserve"><value>Сохранённый диалог</value></data>
+  <data name="AgentInbox.TargetMissing" xml:space="preserve"><value>Окно агента недоступно. Событие останется непрочитанным.</value></data>
+  <data name="AgentInbox.TargetNeedsSetup" xml:space="preserve"><value>Окно терминала открыто. Выберите вкладку и панель, в которой работает агент.</value></data>
+  <data name="AgentInbox.TargetUnavailable" xml:space="preserve"><value>Не удалось активировать нужное окно. Событие останется непрочитанным.</value></data>
+  <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>Запрос на открытие этого сеанса передан в OpenCode Desktop. Событие останется непрочитанным.</value></data>
+  <data name="AgentInbox.Rebind" xml:space="preserve"><value>Перепривязать</value></data>
+  <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>Восстановить окно</value></data>
 </root>

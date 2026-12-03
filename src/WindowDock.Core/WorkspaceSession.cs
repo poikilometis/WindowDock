@@ -94,6 +94,7 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
 
     private SessionSnapshotWriter.Snapshot CaptureSnapshot()
     {
+        CaptureActiveDisplayLayout();
         var saved = Panels.Select(panel => panel.Capture()).ToList();
         var ids = saved.Select(panel => panel.Id).ToHashSet(); var workspaces = Config.Workspaces.Select(w => w.Id).ToHashSet();
         saved.AddRange(Pending.Where(panel => !ids.Contains(panel.Id) && workspaces.Contains(panel.WorkspaceId)));
@@ -115,7 +116,7 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
         Notify(nameof(CanUndo)); Notify(nameof(UndoName));
     }
     public RuntimePanel Attach(WindowCandidate candidate, WorkspaceConfig? workspace = null, SavedPanel? saved = null,
-        bool checkpoint = true, SplitArea? area = null, bool link = false)
+        bool checkpoint = true, SplitArea? area = null, bool link = false, Action<RuntimePanel>? initialize = null)
     {
         workspace ??= Current;
         if (Panels.Any(p => p.Record.Handle == candidate.Handle)) throw new InvalidOperationException(L10n.Get("WorkspaceSession.ThisWindowIsAlreadyDocked"));
@@ -130,6 +131,7 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
         if (area is { IsLeaf: true, PanelId: null } && workspace.CustomLayout?.Leaves().Contains(area) == true)
             area.PanelId = panel.Id;
         suppressed.Remove(WindowMatching.Identity(candidate));
+        initialize?.Invoke(panel);
         ApplyEarlySignals(panel); RaiseStructureChanged(); RequestSave(); return panel;
     }
     public WorkspaceConfig NewWorkspace(string name, WorkspaceConfig? inherit = null, bool checkpoint = true)
@@ -286,6 +288,7 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
             if (!Backend.IsAlive(panel.Record)) { Pending.Add(panel.Capture()); Panels.Remove(panel); changed = true; continue; }
             panel.Title = Backend.Title(panel.Record);
         }
+        PollConversationChecks();
         var needsCatalog = (Config.RestoreGroups || forceRestore) && Pending.Count > 0 || launches.Count > 0 || shortcutAttempt is not null ||
             Config.AutomaticRules && Config.Rules.Any(rule => rule.Enabled && !rule.Exclude);
         if (!Backend.Available || !needsCatalog) { if (changed) { RaiseStructureChanged(); RequestSave(); } return; }
@@ -311,7 +314,7 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
                 var previous = Config.Workspaces.Select(w => w.Id).ToHashSet();
                 var workspace = Destination(preferred, decision.Rule.Overflow); if (workspace is null) continue;
                 attempts[identity] = DateTime.UtcNow;
-                try { Attach(candidate, workspace, checkpoint: false); changed = true; } catch (Exception exception) { RemoveFailedDestination(workspace, previous); Store.Log(exception.Message); }
+                try { Attach(candidate, workspace, checkpoint: false, link: decision.Rule.Link); changed = true; } catch (Exception exception) { RemoveFailedDestination(workspace, previous); Store.Log(exception.Message); }
             }
         }
         if (changed) { RaiseStructureChanged(); RequestSave(); }
@@ -340,7 +343,7 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
         panel.Style ??= saved.Style;
         foreach (var (key, entry) in HookSessions.ToArray()) if (entry.PanelId == oldId) HookSessions[key] = entry with { PanelId = panel.Id };
         Pending.Remove(saved);
-        RecordRecovery(saved, RecoveryState.ManualAttached);
+        ObserveReattachedConversation(saved, panel, RecoveryState.ManualAttached);
         shortcutProcesses.Remove(saved.Id);
         if (origin != target.Id) ClearLayoutIfEmpty(origin);
         if (selectWorkspace) SelectedWorkspace = target.Id;

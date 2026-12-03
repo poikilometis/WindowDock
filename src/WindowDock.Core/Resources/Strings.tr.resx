@@ -2106,4 +2106,284 @@
   <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
     <value>Yerel tanılama günlüklerini siler.</value>
   </data>
+  <data name="ForegroundCapture.Title" xml:space="preserve">
+    <value>Etkin pencereyi yakala</value>
+  </data>
+  <data name="ForegroundCapture.Dock" xml:space="preserve">
+    <value>WindowDock içine yerleştir</value>
+  </data>
+  <data name="ForegroundCapture.Link" xml:space="preserve">
+    <value>Harici pencere olarak tut</value>
+  </data>
+  <data name="ForegroundCapture.Mode" xml:space="preserve">
+    <value>Yakalama modu</value>
+  </data>
+  <data name="ForegroundCapture.Add" xml:space="preserve">
+    <value>Pencereyi yakala</value>
+  </data>
+  <data name="ForegroundCapture.Unavailable" xml:space="preserve">
+    <value>Etkin pencere yakalanamıyor.</value>
+  </data>
+  <data name="ForegroundCapture.Excluded" xml:space="preserve">
+    <value>“{0}” kuralı yakalamayı engelliyor.</value>
+  </data>
+  <data name="ForegroundCapture.NoSpace" xml:space="preserve">
+    <value>Tüm çalışma alanı sekmeleri dolu.</value>
+  </data>
+  <data name="ForegroundCapture.Captured" xml:space="preserve">
+    <value>{0}, {1} sekmesine eklendi.</value>
+  </data>
+  <data name="ForegroundCapture.FirstArea" xml:space="preserve">
+    <value>{0} · ilk boş alan</value>
+  </data>
+  <data name="ForegroundCapture.Slot" xml:space="preserve">
+    <value>{0} · konum {1}</value>
+  </data>
+  <data name="DisplayProfiles.Laptop" xml:space="preserve">
+    <value>Dizüstü</value>
+  </data>
+  <data name="DisplayProfiles.Dock" xml:space="preserve">
+    <value>Yerleştirme istasyonu</value>
+  </data>
+  <data name="DisplayProfiles.Title" xml:space="preserve">
+    <value>Monitör profilleri</value>
+  </data>
+  <data name="DisplayProfiles.Help" xml:space="preserve">
+    <value>WindowDock, bağlı monitörler değiştiğinde profil değiştirir. Her profil sekme düzenlerini ve monitör atamalarını hatırlar.</value>
+  </data>
+  <data name="DisplayProfiles.Active" xml:space="preserve">
+    <value>Etkin · {0} monitör</value>
+  </data>
+  <data name="DisplayProfiles.Inactive" xml:space="preserve">
+    <value>{0} monitör</value>
+  </data>
+  <data name="DisplayProfiles.EmptyName" xml:space="preserve">
+    <value>Her profil için bir ad girin.</value>
+  </data>
+  <data name="AgentServices.Title" xml:space="preserve"><value>Ajan hizmetleri</value></data>
+  <data name="CloudAgents.Title" xml:space="preserve"><value>Bulut ajanları</value></data>
+  <data name="AgentServices.CopilotRepositories" xml:space="preserve"><value>GitHub depoları</value></data>
+  <data name="AgentServices.CloudHelp" xml:space="preserve"><value>Satır başına sahip/depo girin. GitHub için WINDOWDOCK_GITHUB_AGENT_TOKEN, Claude için ANTHROPIC_API_KEY kullanın.</value></data>
+  <data name="AgentServices.WaitingOnly" xml:space="preserve"><value>Yalnız bekleyenler ve hatalar</value></data>
+  <data name="AgentServices.Refresh" xml:space="preserve"><value>Yenile</value></data>
+  <data name="AgentServices.OpenSession" xml:space="preserve"><value>Oturumu aç</value></data>
+  <data name="AgentServices.OpenPullRequest" xml:space="preserve"><value>Çekme isteğini aç</value></data>
+  <data name="AgentServices.NoCloudAgents" xml:space="preserve"><value>Bulut oturumu yok.</value></data>
+  <data name="AgentServices.Loading" xml:space="preserve"><value>Yükleniyor…</value></data>
+  <data name="AgentServices.MissingToken" xml:space="preserve"><value>{0} için {1} ortam değişkeni gerekir.</value></data>
+  <data name="AgentServices.RequestFailed" xml:space="preserve"><value>{0} yüklenemedi. {1}</value></data>
+  <data name="AgentServices.Unavailable" xml:space="preserve"><value>Hizmeti kontrol edip tekrar deneyin.</value></data>
+  <data name="AgentServices.State.working" xml:space="preserve"><value>Çalışıyor</value></data>
+  <data name="AgentServices.State.waiting" xml:space="preserve"><value>Girdi bekliyor</value></data>
+  <data name="AgentServices.State.done" xml:space="preserve"><value>Tamamlandı</value></data>
+  <data name="AgentServices.State.error" xml:space="preserve"><value>Hata</value></data>
+  <data name="AgentServices.State.closed" xml:space="preserve"><value>Kapalı</value></data>
+  <data name="AgentServices.State.queued" xml:space="preserve"><value>Sırada</value></data>
+  <data name="AgentServices.State.idle" xml:space="preserve"><value>Boşta</value></data>
+  <data name="AgentServices.State.unknown" xml:space="preserve"><value>Bilinmiyor</value></data>
+  <data name="AgentServices.Mcp" xml:space="preserve"><value>Yerel MCP</value></data>
+  <data name="AgentServices.McpHelp" xml:space="preserve"><value>Aynı Windows kullanıcısının MCP istemcisi çalışma alanlarını ve ajan durumunu okuyabilir.</value></data>
+  <data name="AgentServices.McpEnable" xml:space="preserve"><value>Salt okunur MCP’yi etkinleştir</value></data>
+  <data name="AgentServices.McpConfig" xml:space="preserve"><value>VS Code yapılandırması</value></data>
+  <data name="AgentServices.Copy" xml:space="preserve"><value>Kopyala</value></data>
+  <data name="AgentServices.McpUnavailable" xml:space="preserve"><value>WindowDock kapalı veya yerel MCP devre dışı.</value></data>
+  <data name="AgentServices.Summary" xml:space="preserve"><value>Ollama ile proje özeti</value></data>
+  <data name="AgentServices.SummaryScope" xml:space="preserve"><value>Proje veya sekme</value></data>
+  <data name="AgentServices.Model" xml:space="preserve"><value>Ollama modeli</value></data>
+  <data name="AgentServices.IncludeEvents" xml:space="preserve"><value>Ajan olaylarını ekle</value></data>
+  <data name="AgentServices.IncludeChanges" xml:space="preserve"><value>Git’te değişen dosyaları ekle</value></data>
+  <data name="AgentServices.Preview" xml:space="preserve"><value>Girdiyi önizle</value></data>
+  <data name="AgentServices.Generate" xml:space="preserve"><value>Özet oluştur</value></data>
+  <data name="AgentServices.Context" xml:space="preserve"><value>Seçilen bağlam</value></data>
+  <data name="AgentServices.Result" xml:space="preserve"><value>Özet</value></data>
+  <data name="AgentServices.OllamaHelp" xml:space="preserve"><value>Bağlam 127.0.0.1:11434 adresindeki yerel Ollama’ya gönderilir. Kurulu bir model seçin.</value></data>
+  <data name="AgentServices.BadRepositories" xml:space="preserve"><value>GitHub deposunu sahip/depo biçiminde girin.</value></data>
+  <data name="Integrations.OpenCodeHelp" xml:space="preserve"><value>OpenCode v2 olay eklentisini kurar. Paylaşılan sunucuda Oturumlar bölümünden terminali bağlayın.</value></data>
+  <data name="Integrations.OpenCodePluginModified" xml:space="preserve"><value>OpenCode eklentisinde yerel değişiklikler var. Bir kopya saklayıp yeniden denemeden önce silin veya geri yükleyin.</value></data>
+  <data name="Integrations.CopilotHookVersion" xml:space="preserve"><value>Copilot kanca dosyası desteklenmeyen bir yapılandırma sürümü kullanıyor.</value></data>
+  <data name="TaskFlow.AbsolutePath" xml:space="preserve">
+    <value>Mutlak bir çalışma ağacı yolu girin.</value>
+  </data>
+  <data name="TaskFlow.Added" xml:space="preserve">
+    <value>Yeni dosya</value>
+  </data>
+  <data name="TaskFlow.Approved" xml:space="preserve">
+    <value>Onaylandı</value>
+  </data>
+  <data name="TaskFlow.BaseBranch" xml:space="preserve">
+    <value>Temel dal</value>
+  </data>
+  <data name="TaskFlow.BranchConflict" xml:space="preserve">
+    <value>Var olan bir temel dal ve kullanılmayan bir dal adı seçin.</value>
+  </data>
+  <data name="TaskFlow.CannotStartTool" xml:space="preserve">
+    <value>Araç başlatılamadı.</value>
+  </data>
+  <data name="TaskFlow.Changed" xml:space="preserve">
+    <value>Değişen dosya</value>
+  </data>
+  <data name="TaskFlow.Changes" xml:space="preserve">
+    <value>{0} yeni · {1} değişmiş</value>
+  </data>
+  <data name="TaskFlow.ChangesList" xml:space="preserve">
+    <value>Değişen dosyalar</value>
+  </data>
+  <data name="TaskFlow.ChangesRequested" xml:space="preserve">
+    <value>Değişiklik istendi</value>
+  </data>
+  <data name="TaskFlow.Checks" xml:space="preserve">
+    <value>PR kontrolleri</value>
+  </data>
+  <data name="TaskFlow.CreateAndLaunch" xml:space="preserve">
+    <value>Oluştur ve başlat</value>
+  </data>
+  <data name="TaskFlow.Creating" xml:space="preserve">
+    <value>Çalışma ağacı oluşturuluyor…</value>
+  </data>
+  <data name="TaskFlow.DifferentCommit" xml:space="preserve">
+    <value>Uzak kontroller başka bir commit'e ait.</value>
+  </data>
+  <data name="TaskFlow.Failed" xml:space="preserve">
+    <value>Başarısız</value>
+  </data>
+  <data name="TaskFlow.FileDiff" xml:space="preserve">
+    <value>Dosya farkı</value>
+  </data>
+  <data name="TaskFlow.FileMissing" xml:space="preserve">
+    <value>Dosya artık kullanılamıyor.</value>
+  </data>
+  <data name="TaskFlow.FolderExists" xml:space="preserve">
+    <value>Çalışma ağacı için yeni bir klasör seçin.</value>
+  </data>
+  <data name="TaskFlow.GitError" xml:space="preserve">
+    <value>Git işlemi tamamlayamadı. {0}</value>
+  </data>
+  <data name="TaskFlow.GitHubCliMissing" xml:space="preserve">
+    <value>Bilgiyi almak için GitHub CLI'ı kurup giriş yapın.</value>
+  </data>
+  <data name="TaskFlow.GitHubError" xml:space="preserve">
+    <value>GitHub verileri okunamadı. {0}</value>
+  </data>
+  <data name="TaskFlow.GitHubUnavailable" xml:space="preserve">
+    <value>Geçerli dal bir GitHub deposuna bağlı değil.</value>
+  </data>
+  <data name="TaskFlow.GitMissing" xml:space="preserve">
+    <value>Çalışma ağacı görevleri için Git gerekli.</value>
+  </data>
+  <data name="TaskFlow.InvalidIssue" xml:space="preserve">
+    <value>GitHub veya Linear görev bağlantısı girin.</value>
+  </data>
+  <data name="TaskFlow.IssueNotFound" xml:space="preserve">
+    <value>Görev kullanılamıyor.</value>
+  </data>
+  <data name="TaskFlow.IssueOptional" xml:space="preserve">
+    <value>Görev bağlantısı (isteğe bağlı)</value>
+  </data>
+  <data name="TaskFlow.Label" xml:space="preserve">
+    <value>Görev adı</value>
+  </data>
+  <data name="TaskFlow.Launched" xml:space="preserve">
+    <value>“{0}” başlatıldı.</value>
+  </data>
+  <data name="TaskFlow.Launcher" xml:space="preserve">
+    <value>Kayıtlı başlatma komutu</value>
+  </data>
+  <data name="TaskFlow.LaunchFailed" xml:space="preserve">
+    <value>Çalışma ağacı {0} konumunda oluşturuldu. Komut başlatılamadı. {1}</value>
+  </data>
+  <data name="TaskFlow.LinearFailure" xml:space="preserve">
+    <value>Linear HTTP {0} döndürdü.</value>
+  </data>
+  <data name="TaskFlow.LinearToken" xml:space="preserve">
+    <value>Bu sorgu için Linear API anahtarı</value>
+  </data>
+  <data name="TaskFlow.LinearTokenRequired" xml:space="preserve">
+    <value>Salt okunur Linear API anahtarı girin.</value>
+  </data>
+  <data name="TaskFlow.Loading" xml:space="preserve">
+    <value>Yükleniyor…</value>
+  </data>
+  <data name="TaskFlow.LoadIssue" xml:space="preserve">
+    <value>Görevi yükle</value>
+  </data>
+  <data name="TaskFlow.NewAgent" xml:space="preserve">
+    <value>Görev için yeni ajan</value>
+  </data>
+  <data name="TaskFlow.NewBranch" xml:space="preserve">
+    <value>Yeni dal</value>
+  </data>
+  <data name="TaskFlow.NoLaunchers" xml:space="preserve">
+    <value>Önce Projeleri yönet bölümünde bir başlatma komutu kaydedin.</value>
+  </data>
+  <data name="TaskFlow.OpenCheck" xml:space="preserve">
+    <value>Kontrolü aç</value>
+  </data>
+  <data name="TaskFlow.OpenDiffInEditor" xml:space="preserve">
+    <value>Farkı düzenleyicide aç</value>
+  </data>
+  <data name="TaskFlow.OpenIssue" xml:space="preserve">
+    <value>Görevi aç</value>
+  </data>
+  <data name="TaskFlow.OpenPullRequest" xml:space="preserve">
+    <value>PR'ı aç</value>
+  </data>
+  <data name="TaskFlow.Passed" xml:space="preserve">
+    <value>Başarılı veya atlandı</value>
+  </data>
+  <data name="TaskFlow.Pending" xml:space="preserve">
+    <value>Bekliyor</value>
+  </data>
+  <data name="TaskFlow.PullRequest" xml:space="preserve">
+    <value>PR #{0} · {1} · {2} başarısız kontrol</value>
+  </data>
+  <data name="TaskFlow.PullRequestMismatch" xml:space="preserve">
+    <value>Pull request bu çalışma ağacının dalıyla eşleşmiyor.</value>
+  </data>
+  <data name="TaskFlow.ReadBranches" xml:space="preserve">
+    <value>Dalları yükle</value>
+  </data>
+  <data name="TaskFlow.ReadChecks" xml:space="preserve">
+    <value>PR kontrollerini yükle</value>
+  </data>
+  <data name="TaskFlow.Repository" xml:space="preserve">
+    <value>Depo klasörü</value>
+  </data>
+  <data name="TaskFlow.Review" xml:space="preserve">
+    <value>Çalışma ağacındaki değişiklikler</value>
+  </data>
+  <data name="TaskFlow.ReviewChanges" xml:space="preserve">
+    <value>Çalışma ağacı değişikliklerini incele</value>
+  </data>
+  <data name="TaskFlow.ReviewRequired" xml:space="preserve">
+    <value>İnceleme gerekiyor</value>
+  </data>
+  <data name="TaskFlow.Shared" xml:space="preserve">
+    <value>Birden fazla panel bu çalışma ağacını kullanıyor. Değişiklikler ortak.</value>
+  </data>
+  <data name="TaskFlow.ToolTimeout" xml:space="preserve">
+    <value>Araç zaman aşımına uğradı.</value>
+  </data>
+  <data name="TaskFlow.WorktreeFolder" xml:space="preserve">
+    <value>Çalışma ağacı klasörü</value>
+  </data>
+  <data name="TaskFlow.WorktreeHelp" xml:space="preserve">
+    <value>WindowDock görev için bir proje kaydeder ve seçili komutu yeni çalışma ağacında çalıştırır.</value>
+  </data>
+  <data name="Recovery.ResumeLauncherRequired" xml:space="preserve"><value>Projeler bölümünde desteklenen bir aracı başlatıcısı seçin veya {0} içeren devam argümanlarını ayarlayın.</value></data>
+  <data name="RecoveryReport.ResumeWaiting" xml:space="preserve"><value>Aracının kayıtlı konuşmayı doğrulaması bekleniyor</value></data>
+  <data name="RecoveryReport.ResumeConfirmed" xml:space="preserve"><value>Kayıtlı konuşma doğrulandı</value></data>
+  <data name="RecoveryReport.ResumeMismatch" xml:space="preserve"><value>Aracı farklı bir konuşma açtı</value></data>
+  <data name="RecoveryReport.ResumeUnconfirmed" xml:space="preserve"><value>Aracı kayıtlı konuşmayı doğrulamadı</value></data>
+  <data name="RecoveryReport.ResumeSelectionNeeded" xml:space="preserve"><value>Devam edilecek konuşmayı seçin</value></data>
+  <data name="RecoveryReport.ChooseConversation" xml:space="preserve"><value>Kayıtlı konuşmayı seç</value></data>
+  <data name="RecoveryReport.StartNewConversation" xml:space="preserve"><value>Yeni konuşma başlat</value></data>
+  <data name="RecoveryReport.StartNewHelp" xml:space="preserve"><value>Proje başlatıcısı ile yeni bir konuşma başlatır. Çalışan terminal açık kalır.</value></data>
+  <data name="RecoveryReport.ChooseConversationHelp" xml:space="preserve"><value>Proje başlatıcısı ile açılacak konuşmayı seçin. Aracı kancası başlatmadan sonra konuşmayı doğrular.</value></data>
+  <data name="RecoveryReport.SavedConversation" xml:space="preserve"><value>Kayıtlı konuşma</value></data>
+  <data name="AgentInbox.TargetMissing" xml:space="preserve"><value>Aracının penceresi kullanılamıyor. Olay okunmamış kalır.</value></data>
+  <data name="AgentInbox.TargetNeedsSetup" xml:space="preserve"><value>Terminal penceresi açıldı. Bu aracının sekmesini ve bölmesini seçin.</value></data>
+  <data name="AgentInbox.TargetUnavailable" xml:space="preserve"><value>Hedef etkinleştirilemedi. Olay okunmamış kalır.</value></data>
+  <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>OpenCode Desktop uygulamasından bu oturumu açması istendi. Olay okunmamış kalır.</value></data>
+  <data name="AgentInbox.Rebind" xml:space="preserve"><value>Yeniden bağla</value></data>
+  <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>Pencereyi geri yükle</value></data>
 </root>

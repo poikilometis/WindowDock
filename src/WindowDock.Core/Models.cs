@@ -58,6 +58,10 @@ namespace WindowDock
         [DataMember(EmitDefaultValue = false)] public SurfaceStyle WindowStyle, HeaderStyle, TabStyle;
         [DataMember(EmitDefaultValue = false)] public string SleepMode;
         [DataMember(EmitDefaultValue = false)] public List<DisplayPlacement> DisplayPlacements;
+        [DataMember(EmitDefaultValue = false)] public bool WorkspaceMcpEnabled, TrackClaudeCloud;
+        [DataMember(EmitDefaultValue = false)] public string CloudCopilotRepositories, OllamaModel;
+        [DataMember(EmitDefaultValue = false)] public List<DisplayLayoutProfile> DisplayLayoutProfiles;
+        [DataMember(EmitDefaultValue = false)] public string ActiveDisplayLayout;
         public static AppConfig Default()
         {
             WorkspaceConfig w = WorkspaceConfig.Create(L10n.Get("Models.Agents"));
@@ -74,8 +78,16 @@ namespace WindowDock
             RecoveryShortcuts = (RecoveryShortcuts ?? []).Where(shortcut => shortcut != null && shortcut.Valid)
                 .DistinctBy(shortcut => shortcut.Id).ToList();
             Shortcuts ??= new Dictionary<int, string>();
+            CloudCopilotRepositories = CloudCopilotRepositories is { Length: <= 1200 } ? CloudCopilotRepositories : "";
+            OllamaModel = OllamaModel is { Length: <= 128 } ? OllamaModel : "";
             DisplayPlacements = (DisplayPlacements ?? new List<DisplayPlacement>())
                 .Where(p => p != null && p.IsValid).DistinctBy(p => p.Topology).TakeLast(12).ToList();
+            DisplayLayoutProfiles = (DisplayLayoutProfiles ?? new List<DisplayLayoutProfile>())
+                .Where(profile => profile != null && profile.IsValid).DistinctBy(profile => profile.Topology).TakeLast(12).ToList();
+            foreach (var profile in DisplayLayoutProfiles)
+                profile.Tabs = (profile.Tabs ?? new List<DisplayTabLayout>())
+                    .Where(tab => tab != null && !string.IsNullOrWhiteSpace(tab.TabId)).DistinctBy(tab => tab.TabId).ToList();
+            if (DisplayLayoutProfiles.All(profile => profile.Topology != ActiveDisplayLayout)) ActiveDisplayLayout = null;
             Rules.RemoveAll(delegate(WindowRule rule) { return rule == null; });
             Projects.RemoveAll(delegate(ProjectProfile project) { return project == null; });
             foreach (WindowRule rule in Rules) rule.Validate();

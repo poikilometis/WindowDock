@@ -115,6 +115,8 @@ internal static class ProfileResetStore
         }
         if (options.HasFlag(ProfileResetOptions.TerminalHistory))
             foreach (var path in NumberedFiles(profile, "terminal-history", ".txt")) yield return path;
+        if (options.HasFlag(ProfileResetOptions.AgentData))
+            foreach (var path in NumberedFiles(profile, AgentOutbox.DirectoryName, ".json")) yield return path;
         if (options.HasFlag(ProfileResetOptions.Snapshots))
             foreach (var path in NumberedFiles(profile, "workspace-snapshots", ".json")) yield return path;
     }

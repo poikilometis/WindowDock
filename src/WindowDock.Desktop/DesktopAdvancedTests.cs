@@ -40,7 +40,7 @@ internal static class DesktopAdvancedTests
             Check(panel.AgentStatus == "working" && panel.HookSessions.Any(key => key.StartsWith(provider.Id + ":")), "Generated " + provider.Id + " hook did not bind / update the panel.");
         }
         Check(!File.ReadAllText(GroupPersistence.PathName).Contains("PRIVATE_DO_NOT_SAVE"), "Private hook payload leaked into group persistence.");
-        Pass("Actual generated Claude / Codex / Gemini callbacks run through PowerShell and the new .NET executable, return neutral JSON and persist only metadata.");
+        Pass("Generated adapter callbacks reach the .NET executable, return neutral JSON and persist only metadata.");
     }
     [SupportedOSPlatform("windows")]
     private static async Task<WindowCandidate> WaitAsync(MainWindow main, Func<WindowCandidate, bool> predicate)

@@ -42,6 +42,7 @@ internal static class Program
             Directory.CreateDirectory(CrashDirectory); return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         if (args.FirstOrDefault() == "--agent-status") return AgentBridge.SendAsync(args).GetAwaiter().GetResult();
+        if (args is ["--mcp"]) return WorkspaceMcp.RunAsync().GetAwaiter().GetResult();
         if (OperatingSystem.IsWindows() && args is ["--test-agent-hook", var provider, var project, var correlation])
             return HookTestCommand.RunAsync(provider, project, correlation).GetAwaiter().GetResult();
         if (args.FirstOrDefault() == "--agent-hook") return RunHookAsync(args).GetAwaiter().GetResult();
@@ -152,7 +153,7 @@ internal static class Program
             var parents = OperatingSystem.IsWindows() ? WindowsProcessInfo.Parents(Environment.ProcessId).ToList() : [];
             var console = OperatingSystem.IsWindows() ? WindowsProcessInfo.ConsoleHandle(parents) : 0;
             var signal = HookPayload.Parse(provider, fallback, input.ToString(), Environment.GetEnvironmentVariable("WINDOWDOCK_AGENT_ID"), parents, console, ticks);
-            if (signal is not null) await AgentBridge.SendSignalAsync(signal);
+            if (signal is not null) await AgentBridge.DeliverHookAsync(signal);
         }
         catch { /* Observational notifications must never interrupt an agent's turn. */ }
         return 0;

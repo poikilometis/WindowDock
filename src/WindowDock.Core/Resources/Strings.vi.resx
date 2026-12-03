@@ -2106,4 +2106,284 @@
   <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
     <value>Xóa nhật ký chẩn đoán cục bộ.</value>
   </data>
+  <data name="ForegroundCapture.Title" xml:space="preserve">
+    <value>Thu cửa sổ đang hoạt động</value>
+  </data>
+  <data name="ForegroundCapture.Dock" xml:space="preserve">
+    <value>Nhúng vào WindowDock</value>
+  </data>
+  <data name="ForegroundCapture.Link" xml:space="preserve">
+    <value>Giữ dưới dạng cửa sổ bên ngoài</value>
+  </data>
+  <data name="ForegroundCapture.Mode" xml:space="preserve">
+    <value>Chế độ thu cửa sổ</value>
+  </data>
+  <data name="ForegroundCapture.Add" xml:space="preserve">
+    <value>Thu cửa sổ</value>
+  </data>
+  <data name="ForegroundCapture.Unavailable" xml:space="preserve">
+    <value>Không thể thu cửa sổ đang hoạt động.</value>
+  </data>
+  <data name="ForegroundCapture.Excluded" xml:space="preserve">
+    <value>Quy tắc “{0}” chặn thu cửa sổ.</value>
+  </data>
+  <data name="ForegroundCapture.NoSpace" xml:space="preserve">
+    <value>Tất cả tab không gian làm việc đã đầy.</value>
+  </data>
+  <data name="ForegroundCapture.Captured" xml:space="preserve">
+    <value>Đã thêm {0} vào {1}.</value>
+  </data>
+  <data name="ForegroundCapture.FirstArea" xml:space="preserve">
+    <value>{0} · vùng trống đầu tiên</value>
+  </data>
+  <data name="ForegroundCapture.Slot" xml:space="preserve">
+    <value>{0} · vị trí {1}</value>
+  </data>
+  <data name="DisplayProfiles.Laptop" xml:space="preserve">
+    <value>Máy tính xách tay</value>
+  </data>
+  <data name="DisplayProfiles.Dock" xml:space="preserve">
+    <value>Đế kết nối</value>
+  </data>
+  <data name="DisplayProfiles.Title" xml:space="preserve">
+    <value>Hồ sơ màn hình</value>
+  </data>
+  <data name="DisplayProfiles.Help" xml:space="preserve">
+    <value>WindowDock chuyển hồ sơ khi màn hình kết nối thay đổi. Mỗi hồ sơ ghi nhớ bố cục tab và màn hình được gán.</value>
+  </data>
+  <data name="DisplayProfiles.Active" xml:space="preserve">
+    <value>Đang dùng · {0} màn hình</value>
+  </data>
+  <data name="DisplayProfiles.Inactive" xml:space="preserve">
+    <value>{0} màn hình</value>
+  </data>
+  <data name="DisplayProfiles.EmptyName" xml:space="preserve">
+    <value>Nhập tên cho từng hồ sơ.</value>
+  </data>
+  <data name="AgentServices.Title" xml:space="preserve"><value>Dịch vụ tác tử</value></data>
+  <data name="CloudAgents.Title" xml:space="preserve"><value>Tác tử đám mây</value></data>
+  <data name="AgentServices.CopilotRepositories" xml:space="preserve"><value>Kho GitHub</value></data>
+  <data name="AgentServices.CloudHelp" xml:space="preserve"><value>Nhập chủ-sở-hữu/kho mỗi dòng. Dùng WINDOWDOCK_GITHUB_AGENT_TOKEN cho GitHub và ANTHROPIC_API_KEY cho Claude.</value></data>
+  <data name="AgentServices.WaitingOnly" xml:space="preserve"><value>Chỉ đang chờ hoặc gặp lỗi</value></data>
+  <data name="AgentServices.Refresh" xml:space="preserve"><value>Làm mới</value></data>
+  <data name="AgentServices.OpenSession" xml:space="preserve"><value>Mở phiên</value></data>
+  <data name="AgentServices.OpenPullRequest" xml:space="preserve"><value>Mở pull request</value></data>
+  <data name="AgentServices.NoCloudAgents" xml:space="preserve"><value>Không có phiên đám mây.</value></data>
+  <data name="AgentServices.Loading" xml:space="preserve"><value>Đang tải…</value></data>
+  <data name="AgentServices.MissingToken" xml:space="preserve"><value>{0} cần biến môi trường {1}.</value></data>
+  <data name="AgentServices.RequestFailed" xml:space="preserve"><value>Không tải được {0}. {1}</value></data>
+  <data name="AgentServices.Unavailable" xml:space="preserve"><value>Kiểm tra dịch vụ rồi thử lại.</value></data>
+  <data name="AgentServices.State.working" xml:space="preserve"><value>Đang làm việc</value></data>
+  <data name="AgentServices.State.waiting" xml:space="preserve"><value>Đang chờ nhập</value></data>
+  <data name="AgentServices.State.done" xml:space="preserve"><value>Đã xong</value></data>
+  <data name="AgentServices.State.error" xml:space="preserve"><value>Lỗi</value></data>
+  <data name="AgentServices.State.closed" xml:space="preserve"><value>Đã đóng</value></data>
+  <data name="AgentServices.State.queued" xml:space="preserve"><value>Đang xếp hàng</value></data>
+  <data name="AgentServices.State.idle" xml:space="preserve"><value>Rảnh</value></data>
+  <data name="AgentServices.State.unknown" xml:space="preserve"><value>Không rõ</value></data>
+  <data name="AgentServices.Mcp" xml:space="preserve"><value>MCP cục bộ</value></data>
+  <data name="AgentServices.McpHelp" xml:space="preserve"><value>Ứng dụng MCP của cùng người dùng Windows có thể đọc không gian làm việc và trạng thái tác tử.</value></data>
+  <data name="AgentServices.McpEnable" xml:space="preserve"><value>Bật MCP chỉ đọc</value></data>
+  <data name="AgentServices.McpConfig" xml:space="preserve"><value>Cấu hình VS Code</value></data>
+  <data name="AgentServices.Copy" xml:space="preserve"><value>Sao chép</value></data>
+  <data name="AgentServices.McpUnavailable" xml:space="preserve"><value>WindowDock đang đóng hoặc MCP cục bộ bị tắt.</value></data>
+  <data name="AgentServices.Summary" xml:space="preserve"><value>Tóm tắt dự án bằng Ollama</value></data>
+  <data name="AgentServices.SummaryScope" xml:space="preserve"><value>Dự án hoặc thẻ</value></data>
+  <data name="AgentServices.Model" xml:space="preserve"><value>Mô hình Ollama</value></data>
+  <data name="AgentServices.IncludeEvents" xml:space="preserve"><value>Kèm sự kiện tác tử</value></data>
+  <data name="AgentServices.IncludeChanges" xml:space="preserve"><value>Kèm tệp thay đổi trong Git</value></data>
+  <data name="AgentServices.Preview" xml:space="preserve"><value>Xem trước dữ liệu</value></data>
+  <data name="AgentServices.Generate" xml:space="preserve"><value>Tạo tóm tắt</value></data>
+  <data name="AgentServices.Context" xml:space="preserve"><value>Ngữ cảnh đã chọn</value></data>
+  <data name="AgentServices.Result" xml:space="preserve"><value>Tóm tắt</value></data>
+  <data name="AgentServices.OllamaHelp" xml:space="preserve"><value>Dữ liệu được gửi tới Ollama cục bộ tại 127.0.0.1:11434. Hãy chọn mô hình đã cài.</value></data>
+  <data name="AgentServices.BadRepositories" xml:space="preserve"><value>Nhập kho GitHub dưới dạng chủ-sở-hữu/kho.</value></data>
+  <data name="Integrations.OpenCodeHelp" xml:space="preserve"><value>Cài plugin sự kiện OpenCode v2. Với máy chủ dùng chung, hãy liên kết phiên với terminal trong Phiên.</value></data>
+  <data name="Integrations.OpenCodePluginModified" xml:space="preserve"><value>Plugin OpenCode có sửa đổi cục bộ. Lưu một bản sao và xóa hoặc khôi phục trước khi thử lại.</value></data>
+  <data name="Integrations.CopilotHookVersion" xml:space="preserve"><value>Tệp hook Copilot dùng phiên bản cấu hình không được hỗ trợ.</value></data>
+  <data name="TaskFlow.AbsolutePath" xml:space="preserve">
+    <value>Nhập đường dẫn tuyệt đối của worktree.</value>
+  </data>
+  <data name="TaskFlow.Added" xml:space="preserve">
+    <value>Tệp mới</value>
+  </data>
+  <data name="TaskFlow.Approved" xml:space="preserve">
+    <value>Đã duyệt</value>
+  </data>
+  <data name="TaskFlow.BaseBranch" xml:space="preserve">
+    <value>Nhánh cơ sở</value>
+  </data>
+  <data name="TaskFlow.BranchConflict" xml:space="preserve">
+    <value>Chọn nhánh cơ sở có sẵn và tên nhánh chưa dùng.</value>
+  </data>
+  <data name="TaskFlow.CannotStartTool" xml:space="preserve">
+    <value>Không thể khởi động công cụ.</value>
+  </data>
+  <data name="TaskFlow.Changed" xml:space="preserve">
+    <value>Tệp đã sửa</value>
+  </data>
+  <data name="TaskFlow.Changes" xml:space="preserve">
+    <value>{0} mới · {1} đã sửa</value>
+  </data>
+  <data name="TaskFlow.ChangesList" xml:space="preserve">
+    <value>Tệp đã thay đổi</value>
+  </data>
+  <data name="TaskFlow.ChangesRequested" xml:space="preserve">
+    <value>Yêu cầu sửa đổi</value>
+  </data>
+  <data name="TaskFlow.Checks" xml:space="preserve">
+    <value>Kiểm tra PR</value>
+  </data>
+  <data name="TaskFlow.CreateAndLaunch" xml:space="preserve">
+    <value>Tạo và chạy</value>
+  </data>
+  <data name="TaskFlow.Creating" xml:space="preserve">
+    <value>Đang tạo worktree…</value>
+  </data>
+  <data name="TaskFlow.DifferentCommit" xml:space="preserve">
+    <value>Các kiểm tra từ xa thuộc một commit khác.</value>
+  </data>
+  <data name="TaskFlow.Failed" xml:space="preserve">
+    <value>Thất bại</value>
+  </data>
+  <data name="TaskFlow.FileDiff" xml:space="preserve">
+    <value>Thay đổi trong tệp</value>
+  </data>
+  <data name="TaskFlow.FileMissing" xml:space="preserve">
+    <value>Tệp không còn khả dụng.</value>
+  </data>
+  <data name="TaskFlow.FolderExists" xml:space="preserve">
+    <value>Chọn thư mục mới cho worktree.</value>
+  </data>
+  <data name="TaskFlow.GitError" xml:space="preserve">
+    <value>Git không thể hoàn tất. {0}</value>
+  </data>
+  <data name="TaskFlow.GitHubCliMissing" xml:space="preserve">
+    <value>Hãy cài GitHub CLI và đăng nhập để đọc thông tin.</value>
+  </data>
+  <data name="TaskFlow.GitHubError" xml:space="preserve">
+    <value>Không đọc được dữ liệu GitHub. {0}</value>
+  </data>
+  <data name="TaskFlow.GitHubUnavailable" xml:space="preserve">
+    <value>Nhánh hiện tại không có liên kết tới kho GitHub.</value>
+  </data>
+  <data name="TaskFlow.GitMissing" xml:space="preserve">
+    <value>Cần Git để thực hiện tác vụ worktree.</value>
+  </data>
+  <data name="TaskFlow.InvalidIssue" xml:space="preserve">
+    <value>Nhập liên kết tác vụ GitHub hoặc Linear.</value>
+  </data>
+  <data name="TaskFlow.IssueNotFound" xml:space="preserve">
+    <value>Không tìm được tác vụ.</value>
+  </data>
+  <data name="TaskFlow.IssueOptional" xml:space="preserve">
+    <value>Liên kết tác vụ (tùy chọn)</value>
+  </data>
+  <data name="TaskFlow.Label" xml:space="preserve">
+    <value>Nhãn tác vụ</value>
+  </data>
+  <data name="TaskFlow.Launched" xml:space="preserve">
+    <value>Đã khởi động “{0}”.</value>
+  </data>
+  <data name="TaskFlow.Launcher" xml:space="preserve">
+    <value>Lệnh khởi chạy đã lưu</value>
+  </data>
+  <data name="TaskFlow.LaunchFailed" xml:space="preserve">
+    <value>Đã tạo worktree ở {0}. Không chạy được lệnh. {1}</value>
+  </data>
+  <data name="TaskFlow.LinearFailure" xml:space="preserve">
+    <value>Linear trả về HTTP {0}.</value>
+  </data>
+  <data name="TaskFlow.LinearToken" xml:space="preserve">
+    <value>Khóa Linear cho lần tra cứu này</value>
+  </data>
+  <data name="TaskFlow.LinearTokenRequired" xml:space="preserve">
+    <value>Nhập khóa API Linear chỉ đọc.</value>
+  </data>
+  <data name="TaskFlow.Loading" xml:space="preserve">
+    <value>Đang tải…</value>
+  </data>
+  <data name="TaskFlow.LoadIssue" xml:space="preserve">
+    <value>Tải tác vụ</value>
+  </data>
+  <data name="TaskFlow.NewAgent" xml:space="preserve">
+    <value>Tác nhân mới cho tác vụ</value>
+  </data>
+  <data name="TaskFlow.NewBranch" xml:space="preserve">
+    <value>Nhánh mới</value>
+  </data>
+  <data name="TaskFlow.NoLaunchers" xml:space="preserve">
+    <value>Hãy lưu lệnh khởi chạy trong Quản lý dự án trước.</value>
+  </data>
+  <data name="TaskFlow.OpenCheck" xml:space="preserve">
+    <value>Mở kiểm tra</value>
+  </data>
+  <data name="TaskFlow.OpenDiffInEditor" xml:space="preserve">
+    <value>Mở bản so sánh trong trình chỉnh sửa</value>
+  </data>
+  <data name="TaskFlow.OpenIssue" xml:space="preserve">
+    <value>Mở tác vụ</value>
+  </data>
+  <data name="TaskFlow.OpenPullRequest" xml:space="preserve">
+    <value>Mở PR</value>
+  </data>
+  <data name="TaskFlow.Passed" xml:space="preserve">
+    <value>Đạt hoặc bỏ qua</value>
+  </data>
+  <data name="TaskFlow.Pending" xml:space="preserve">
+    <value>Đang chờ</value>
+  </data>
+  <data name="TaskFlow.PullRequest" xml:space="preserve">
+    <value>PR #{0} · {1} · {2} kiểm tra lỗi</value>
+  </data>
+  <data name="TaskFlow.PullRequestMismatch" xml:space="preserve">
+    <value>Pull request không khớp với nhánh worktree.</value>
+  </data>
+  <data name="TaskFlow.ReadBranches" xml:space="preserve">
+    <value>Tải nhánh</value>
+  </data>
+  <data name="TaskFlow.ReadChecks" xml:space="preserve">
+    <value>Tải kiểm tra PR</value>
+  </data>
+  <data name="TaskFlow.Repository" xml:space="preserve">
+    <value>Thư mục kho mã</value>
+  </data>
+  <data name="TaskFlow.Review" xml:space="preserve">
+    <value>Thay đổi trong worktree</value>
+  </data>
+  <data name="TaskFlow.ReviewChanges" xml:space="preserve">
+    <value>Xem thay đổi trong worktree</value>
+  </data>
+  <data name="TaskFlow.ReviewRequired" xml:space="preserve">
+    <value>Cần đánh giá</value>
+  </data>
+  <data name="TaskFlow.Shared" xml:space="preserve">
+    <value>Nhiều bảng dùng chung worktree này. Các thay đổi là chung.</value>
+  </data>
+  <data name="TaskFlow.ToolTimeout" xml:space="preserve">
+    <value>Đã hết thời gian chờ công cụ.</value>
+  </data>
+  <data name="TaskFlow.WorktreeFolder" xml:space="preserve">
+    <value>Thư mục worktree</value>
+  </data>
+  <data name="TaskFlow.WorktreeHelp" xml:space="preserve">
+    <value>WindowDock lưu dự án cho tác vụ này và chạy lệnh đã chọn trong worktree mới.</value>
+  </data>
+  <data name="Recovery.ResumeLauncherRequired" xml:space="preserve"><value>Chọn trình khởi chạy tác nhân được hỗ trợ hoặc đặt đối số tiếp tục có chứa {0} trong Dự án.</value></data>
+  <data name="RecoveryReport.ResumeWaiting" xml:space="preserve"><value>Đang chờ tác nhân xác nhận cuộc trò chuyện đã lưu</value></data>
+  <data name="RecoveryReport.ResumeConfirmed" xml:space="preserve"><value>Đã xác nhận cuộc trò chuyện đã lưu</value></data>
+  <data name="RecoveryReport.ResumeMismatch" xml:space="preserve"><value>Tác nhân đã mở cuộc trò chuyện khác</value></data>
+  <data name="RecoveryReport.ResumeUnconfirmed" xml:space="preserve"><value>Tác nhân chưa xác nhận cuộc trò chuyện đã lưu</value></data>
+  <data name="RecoveryReport.ResumeSelectionNeeded" xml:space="preserve"><value>Chọn cuộc trò chuyện để tiếp tục</value></data>
+  <data name="RecoveryReport.ChooseConversation" xml:space="preserve"><value>Chọn cuộc trò chuyện đã lưu</value></data>
+  <data name="RecoveryReport.StartNewConversation" xml:space="preserve"><value>Bắt đầu cuộc trò chuyện mới</value></data>
+  <data name="RecoveryReport.StartNewHelp" xml:space="preserve"><value>Bắt đầu cuộc trò chuyện mới bằng trình khởi chạy dự án. Cửa sổ dòng lệnh đang chạy vẫn mở.</value></data>
+  <data name="RecoveryReport.ChooseConversationHelp" xml:space="preserve"><value>Chọn cuộc trò chuyện để mở bằng trình khởi chạy dự án. Hook của tác nhân sẽ xác nhận sau khi khởi chạy.</value></data>
+  <data name="RecoveryReport.SavedConversation" xml:space="preserve"><value>Cuộc trò chuyện đã lưu</value></data>
+  <data name="AgentInbox.TargetMissing" xml:space="preserve"><value>Cửa sổ của tác nhân không khả dụng. Sự kiện vẫn chưa đọc.</value></data>
+  <data name="AgentInbox.TargetNeedsSetup" xml:space="preserve"><value>Đã mở cửa sổ dòng lệnh. Hãy chọn thẻ và ngăn của tác nhân này để chuyển đến đó.</value></data>
+  <data name="AgentInbox.TargetUnavailable" xml:space="preserve"><value>Không thể kích hoạt đích. Sự kiện vẫn chưa đọc.</value></data>
+  <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>Đã yêu cầu OpenCode Desktop mở phiên này. Sự kiện vẫn chưa đọc.</value></data>
+  <data name="AgentInbox.Rebind" xml:space="preserve"><value>Liên kết lại</value></data>
+  <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>Khôi phục cửa sổ</value></data>
 </root>

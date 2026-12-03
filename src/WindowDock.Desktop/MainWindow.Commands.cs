@@ -104,8 +104,10 @@ internal sealed partial class MainWindow
         ]));
         entries.Add(AsyncItem(L10n.Get("MainWindowCommands.CaptureRules"), async () => { var dialog = new RulesWindow(this); if (await ShowEditorAsync(dialog)) { Session.Config.Rules = dialog.Result; Session.Config.AutomaticRules = dialog.Automatic; Session.Save(); } }));
         entries.Add(AsyncItem(L10n.Get("MainWindowCommands.AgentIntegrations"), async () => { await ShowEditorAsync(new IntegrationWindow(this)); }));
+        entries.Add(AgentServicesMenu());
         List<Control> projects = Session.Config.Projects.Select(profile => (Control)AsyncItem(profile.Name, () => OpenProjectAsync(profile))).ToList();
         if (projects.Count > 0) projects.Add(new Separator());
+        projects.Add(AsyncItem(L10n.Get("TaskFlow.NewAgent"), StartTaskAsync, Session.Backend.Available));
         projects.Add(AsyncItem(L10n.Get("MainWindowCommands.ManageProjects"), async () => { var dialog = new ProjectsWindow(this); if (await ShowEditorAsync(dialog)) { Session.Config.Projects = dialog.Result; Session.Save(); } }));
         entries.Add(Group(L10n.Get("MainWindowCommands.Projects"), projects));
         var selected = Session.ActionPanels();
@@ -121,6 +123,7 @@ internal sealed partial class MainWindow
             AsyncItem(L10n.Get("MainWindowCommands.TabBackground"), () => BackgroundAsync(Session.Current)),
             Item(L10n.Get("MainWindowCommands.ScrollOnHover"), () => { Session.Config.HoverScroll = !Session.Config.HoverScroll; Session.Backend.HoverEnabled = Session.Config.HoverScroll; Session.Save(); }, check: Session.Config.HoverScroll),
             DisplayMenu(),
+            AsyncItem(L10n.Get("DisplayProfiles.Title"), EditDisplayProfilesAsync, Session.Config.DisplayLayoutProfiles.Count > 0),
             AsyncItem(L10n.Get("Workflow.Shortcuts"), EditShortcutsAsync, OperatingSystem.IsWindows()),
             Item(L10n.Get("Workflow.AgentNotifications"),
                 () => SetAgentNotifications(!Session.Config.AgentNotifications, Session.Config.NotifyOnCompletion),

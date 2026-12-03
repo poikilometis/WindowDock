@@ -11,6 +11,7 @@ namespace WindowDock
         [DataMember] public string Id, Name, ProcessPattern, TitlePattern, WorkspaceId;
         [DataMember(EmitDefaultValue = false)] public string ExecutablePattern, DirectoryPattern;
         [DataMember] public bool Enabled, Exclude, TerminalOnly, Overflow;
+        [DataMember(EmitDefaultValue = false)] public bool Link;
         public static WindowRule Create(string workspace)
         {
             return new WindowRule { Id = Guid.NewGuid().ToString("N"), Name = L10n.Get("WindowRules.NewRule"), Enabled = true,

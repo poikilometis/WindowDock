@@ -122,14 +122,15 @@ internal sealed partial class MainWindow
             }
             try
             {
-                await ActivateAgentAsync(panel, test.Key, fromNotification: true);
+                var result = await ActivateAgentAsync(panel, test.Key, fromNotification: true);
+                if (result == AgentActivation.WindowOnly) { SetHookTestState(test, HookTestState.TerminalTargetUnavailable); return; }
                 await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
                 var located = workspaceWindows.TryGetValue(panel.WorkspaceId, out var view)
                     ? OperatingSystem.IsWindows() && VirtualDesktops.OnCurrent(view.Handle)
                     : Session.SelectedWorkspace == panel.WorkspaceId;
                 var active = Session.Config.Workspaces.FirstOrDefault(workspace => workspace.Id == panel.WorkspaceId) is { } workspace &&
                     Session.ActivePanel(workspace) == panel;
-                SetHookTestState(test, located && active && Session.Backend.IsAlive(panel.Record)
+                SetHookTestState(test, result == AgentActivation.Exact && located && active && Session.Backend.IsAlive(panel.Record)
                     ? HookTestState.TargetOpened : HookTestState.TargetUnavailable);
             }
             catch (Exception exception) when (exception is IOException or TimeoutException or InvalidOperationException or

@@ -9,6 +9,12 @@
 - **Find the right Git checkout.** Window titles show the repository and branch when the working folder is known. Search can filter by worktree, and project commands can choose an existing worktree as their working directory.
 - **Arrange linked windows on the desktop.** Apply a tab's layout to linked windows on a selected display and keep their native title bars, menus, and input.
 - **Clear selected profile data from WindowDock.** Choose what to reset, such as saved positions, startup launches, pending windows, appearance, or history. Apply a full reset by selecting every category.
+- **Verify the conversation that reopened.** Recovery waits for the saved agent session ID. It reports a mismatch or timeout and gives you a choice of saved conversations or a fresh start.
+- **Give a new task its own checkout.** Pick the base branch and launcher to start an agent in a new Git worktree. Completion cards show changed and new files, with an action to review the diff in VS Code. Link GitHub or Linear issues and see the branch's PR and Actions checks.
+- **Keep alerts while WindowDock is closed.** Hooks queue requests, failures and completions locally. Clicking an alert keeps it unread until its destination is confirmed, with actions to rebind the session or restore its window.
+- **Capture the active window from anywhere.** `Ctrl+Alt+W` places the active window in the first free slot of the tab you choose. Capture rules can embed a window or keep it linked on the desktop.
+- **Return to your dock layout.** Each monitor setup remembers its tab placements, panel order and proportions. Tabs on a disconnected monitor come back to the main window until the matching setup returns.
+- **Connect more agents and services.** Set up GitHub Copilot CLI, Qwen Code and OpenCode v2 from Agent integrations. Agent services adds GitHub Copilot cloud agent and Claude Managed Agents status, local Ollama summaries and read-only MCP for editor clients.
 
 ## 0.2.3 — Reopen your work and check agents from the toolbar
 

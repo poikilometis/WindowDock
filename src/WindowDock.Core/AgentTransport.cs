@@ -40,6 +40,13 @@ internal static class AgentBridge
         catch (IOException) { return 3; }
     }
     public static int SendSignal(AgentSignal signal) => SendSignalAsync(signal).GetAwaiter().GetResult();
+    internal static async Task<int> DeliverHookAsync(AgentSignal signal, CancellationToken cancellationToken = default)
+    {
+        var result = await SendSignalAsync(signal, cancellationToken);
+        if (result == 3 && !cancellationToken.IsCancellationRequested && AgentOutbox.TryEnqueue(Store.DirectoryPath, signal, DateTime.UtcNow))
+            return 0;
+        return result;
+    }
     public static async Task<int> SendAsync(string[] arguments)
     {
         if (arguments.Length < 2 || !ValidStatus(arguments[1])) return 2;

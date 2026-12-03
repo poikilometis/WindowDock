@@ -83,6 +83,9 @@ internal static class ProfileResetState
         if (!forgetAll && forgotten.Length == 0) return;
         var ids = forgotten.Select(panel => panel.Id).ToHashSet();
         groups.Panels.RemoveAll(panel => ids.Contains(panel.Id));
+        foreach (var profile in config.DisplayLayoutProfiles)
+            foreach (var tab in profile.Tabs)
+                tab.ForgetPanels(ids, forgetAll);
         // Automatic capture must not undo an explicit reset as the old windows return to the desktop.
         groups.Suppressed = groups.Suppressed.Concat(forgotten.Where(panel => panel.Handle != 0 &&
                 panel.ProcessId > 0 && panel.ProcessStartTicks > 0)
@@ -110,6 +113,8 @@ internal static class ProfileResetState
         config.WindowHeight = defaults.WindowHeight;
         config.Maximized = defaults.Maximized;
         config.DisplayPlacements.Clear();
+        config.DisplayLayoutProfiles.Clear();
+        config.ActiveDisplayLayout = null;
 
         var defaultTab = defaults.Workspaces[0];
         var panelsByTab = groups.Panels.ToLookup(panel => panel.WorkspaceId);
@@ -161,12 +166,16 @@ internal static class ProfileResetState
         config.AgentNotifications = defaults.AgentNotifications;
         config.NotifyOnCompletion = defaults.NotifyOnCompletion;
         config.RestoreGroups = defaults.RestoreGroups;
+        config.WorkspaceMcpEnabled = false;
+        config.OllamaModel = null;
     }
 
     private static void ResetAgentData(AppConfig config, GroupState groups)
     {
         config.LastHookProject = null;
         config.RememberAgentSessions = false;
+        config.TrackClaudeCloud = false;
+        config.CloudCopilotRepositories = null;
         foreach (var command in config.Projects.SelectMany(project => project.Commands)) command.ResumeSessionKey = null;
         foreach (var panel in groups.Panels)
         {

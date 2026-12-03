@@ -63,12 +63,16 @@ internal sealed partial class WorkspaceSession
     private RuntimePanel? Resolve(AgentSignal signal)
     {
         if (signal.Handle != 0) return Panels.FirstOrDefault(panel => panel.Record.Handle == signal.Handle);
+        if (!string.IsNullOrEmpty(signal.AgentId))
+        {
+            var launched = Panels.Where(panel => panel.AgentId == signal.AgentId).Take(2).ToArray();
+            if (launched.Length != 0) return launched.Length == 1 ? launched[0] : null;
+        }
         if (!string.IsNullOrEmpty(signal.SessionKey))
         {
             var bound = Panels.Where(panel => panel.HookSessions.Contains(signal.SessionKey)).ToArray();
             if (bound.Length > 0) return bound.Length == 1 ? bound[0] : null;
         }
-        if (!string.IsNullOrEmpty(signal.AgentId)) return Panels.FirstOrDefault(panel => panel.AgentId == signal.AgentId);
         if (signal.ConsoleHandle != 0 && Panels.FirstOrDefault(panel => panel.Record.Handle == signal.ConsoleHandle) is { } console)
             return console;
         var matches = Panels.Where(panel => signal.ProcessChain?.Any(process => process.Id == panel.Record.ProcessId &&
@@ -81,10 +85,13 @@ internal sealed partial class WorkspaceSession
         if (!IsStale(signal, panel.AgentSignalUtcTicks))
         {
             if (!string.IsNullOrWhiteSpace(signal.Directory)) panel.Record.ProjectDirectory = signal.Directory;
-            panel.AgentSignalUtcTicks = Math.Max(panel.AgentSignalUtcTicks, signal.EventUtcTicks);
-            panel.AgentStatus = signal.Status == "clear" ? "" : signal.Status;
-            panel.AgentMessage = signal.Message ?? "";
-            panel.Attention = signal.Status is "waiting" or "done" or "error";
+            if (!signal.SessionViewed)
+            {
+                panel.AgentSignalUtcTicks = Math.Max(panel.AgentSignalUtcTicks, signal.EventUtcTicks);
+                panel.AgentStatus = signal.Status == "clear" ? "" : signal.Status;
+                panel.AgentMessage = signal.Message ?? "";
+                panel.Attention = signal.Status is "waiting" or "done" or "error";
+            }
         }
 
         StoreAgentSession(panel, signal);
@@ -108,6 +115,15 @@ internal sealed partial class WorkspaceSession
         RuntimePanel? panel, bool notify = true)
     {
         var previous = index.GetValueOrDefault(key);
+        if (signal.SessionViewed && previous is not null && previous.Signal.Status != "clear")
+        {
+            if (panel is not null && previous.PanelId != panel.Id)
+            {
+                index[key] = previous with { PanelId = panel.Id };
+                AgentActivityChanged?.Invoke();
+            }
+            return;
+        }
         var changed = previous?.Signal.Status != signal.Status;
         var now = DateTime.UtcNow;
         var since = changed ? now : previous?.StateSince ?? now;

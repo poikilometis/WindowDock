@@ -2106,4 +2106,284 @@
   <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
     <value>Delete local diagnostic logs.</value>
   </data>
+  <data name="ForegroundCapture.Title" xml:space="preserve">
+    <value>Capture active window</value>
+  </data>
+  <data name="ForegroundCapture.Dock" xml:space="preserve">
+    <value>Embed in WindowDock</value>
+  </data>
+  <data name="ForegroundCapture.Link" xml:space="preserve">
+    <value>Keep as an external window</value>
+  </data>
+  <data name="ForegroundCapture.Mode" xml:space="preserve">
+    <value>Capture mode</value>
+  </data>
+  <data name="ForegroundCapture.Add" xml:space="preserve">
+    <value>Capture window</value>
+  </data>
+  <data name="ForegroundCapture.Unavailable" xml:space="preserve">
+    <value>The active window is unavailable for capture.</value>
+  </data>
+  <data name="ForegroundCapture.Excluded" xml:space="preserve">
+    <value>Capture is blocked by the rule “{0}”.</value>
+  </data>
+  <data name="ForegroundCapture.NoSpace" xml:space="preserve">
+    <value>All workspace tabs are full.</value>
+  </data>
+  <data name="ForegroundCapture.Captured" xml:space="preserve">
+    <value>Added {0} to {1}.</value>
+  </data>
+  <data name="ForegroundCapture.FirstArea" xml:space="preserve">
+    <value>{0} · first available area</value>
+  </data>
+  <data name="ForegroundCapture.Slot" xml:space="preserve">
+    <value>{0} · position {1}</value>
+  </data>
+  <data name="DisplayProfiles.Laptop" xml:space="preserve">
+    <value>Laptop</value>
+  </data>
+  <data name="DisplayProfiles.Dock" xml:space="preserve">
+    <value>Docking station</value>
+  </data>
+  <data name="DisplayProfiles.Title" xml:space="preserve">
+    <value>Display profiles</value>
+  </data>
+  <data name="DisplayProfiles.Help" xml:space="preserve">
+    <value>WindowDock switches profiles when your connected displays change. Each profile remembers tab layouts and monitor assignments.</value>
+  </data>
+  <data name="DisplayProfiles.Active" xml:space="preserve">
+    <value>Active · displays {0}</value>
+  </data>
+  <data name="DisplayProfiles.Inactive" xml:space="preserve">
+    <value>Displays {0}</value>
+  </data>
+  <data name="DisplayProfiles.EmptyName" xml:space="preserve">
+    <value>Enter a name for each profile.</value>
+  </data>
+  <data name="AgentServices.Title" xml:space="preserve"><value>Agent services</value></data>
+  <data name="CloudAgents.Title" xml:space="preserve"><value>Cloud agents</value></data>
+  <data name="AgentServices.CopilotRepositories" xml:space="preserve"><value>GitHub repositories</value></data>
+  <data name="AgentServices.CloudHelp" xml:space="preserve"><value>Enter owner/repository, one per line. Set WINDOWDOCK_GITHUB_AGENT_TOKEN for GitHub tasks or ANTHROPIC_API_KEY for Claude.</value></data>
+  <data name="AgentServices.WaitingOnly" xml:space="preserve"><value>Waiting or failed only</value></data>
+  <data name="AgentServices.Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="AgentServices.OpenSession" xml:space="preserve"><value>Open session</value></data>
+  <data name="AgentServices.OpenPullRequest" xml:space="preserve"><value>Open pull request</value></data>
+  <data name="AgentServices.NoCloudAgents" xml:space="preserve"><value>No cloud sessions to show.</value></data>
+  <data name="AgentServices.Loading" xml:space="preserve"><value>Loading…</value></data>
+  <data name="AgentServices.MissingToken" xml:space="preserve"><value>{0} needs the {1} environment variable.</value></data>
+  <data name="AgentServices.RequestFailed" xml:space="preserve"><value>{0} could not be loaded. {1}</value></data>
+  <data name="AgentServices.Unavailable" xml:space="preserve"><value>Check the service and try again.</value></data>
+  <data name="AgentServices.State.working" xml:space="preserve"><value>Working</value></data>
+  <data name="AgentServices.State.waiting" xml:space="preserve"><value>Waiting for input</value></data>
+  <data name="AgentServices.State.done" xml:space="preserve"><value>Done</value></data>
+  <data name="AgentServices.State.error" xml:space="preserve"><value>Error</value></data>
+  <data name="AgentServices.State.closed" xml:space="preserve"><value>Closed</value></data>
+  <data name="AgentServices.State.queued" xml:space="preserve"><value>Queued</value></data>
+  <data name="AgentServices.State.idle" xml:space="preserve"><value>Idle</value></data>
+  <data name="AgentServices.State.unknown" xml:space="preserve"><value>Unknown</value></data>
+  <data name="AgentServices.Mcp" xml:space="preserve"><value>Local MCP</value></data>
+  <data name="AgentServices.McpHelp" xml:space="preserve"><value>Read workspaces and agent attention from an MCP client running as this Windows user.</value></data>
+  <data name="AgentServices.McpEnable" xml:space="preserve"><value>Enable read-only MCP</value></data>
+  <data name="AgentServices.McpConfig" xml:space="preserve"><value>VS Code configuration</value></data>
+  <data name="AgentServices.Copy" xml:space="preserve"><value>Copy</value></data>
+  <data name="AgentServices.McpUnavailable" xml:space="preserve"><value>WindowDock is closed or local MCP is disabled.</value></data>
+  <data name="AgentServices.Summary" xml:space="preserve"><value>Project summary with Ollama</value></data>
+  <data name="AgentServices.SummaryScope" xml:space="preserve"><value>Project or tab</value></data>
+  <data name="AgentServices.Model" xml:space="preserve"><value>Ollama model</value></data>
+  <data name="AgentServices.IncludeEvents" xml:space="preserve"><value>Include agent events</value></data>
+  <data name="AgentServices.IncludeChanges" xml:space="preserve"><value>Include files changed in Git</value></data>
+  <data name="AgentServices.Preview" xml:space="preserve"><value>Preview input</value></data>
+  <data name="AgentServices.Generate" xml:space="preserve"><value>Generate summary</value></data>
+  <data name="AgentServices.Context" xml:space="preserve"><value>Selected context</value></data>
+  <data name="AgentServices.Result" xml:space="preserve"><value>Summary</value></data>
+  <data name="AgentServices.OllamaHelp" xml:space="preserve"><value>The selected context goes to Ollama at 127.0.0.1:11434. Choose an installed model.</value></data>
+  <data name="AgentServices.BadRepositories" xml:space="preserve"><value>Enter a GitHub repository as owner/repository.</value></data>
+  <data name="Integrations.OpenCodeHelp" xml:space="preserve"><value>Installs an OpenCode v2 event plugin. For a shared server, bind the session to its terminal in Sessions.</value></data>
+  <data name="Integrations.OpenCodePluginModified" xml:space="preserve"><value>The installed OpenCode plugin has local changes. Keep your copy and remove or restore it before repeating setup.</value></data>
+  <data name="Integrations.CopilotHookVersion" xml:space="preserve"><value>The Copilot hook file uses an unsupported configuration version.</value></data>
+  <data name="TaskFlow.AbsolutePath" xml:space="preserve">
+    <value>Enter an absolute worktree path.</value>
+  </data>
+  <data name="TaskFlow.Added" xml:space="preserve">
+    <value>New file</value>
+  </data>
+  <data name="TaskFlow.Approved" xml:space="preserve">
+    <value>Approved</value>
+  </data>
+  <data name="TaskFlow.BaseBranch" xml:space="preserve">
+    <value>Base branch</value>
+  </data>
+  <data name="TaskFlow.BranchConflict" xml:space="preserve">
+    <value>Choose an existing base branch and an unused branch name.</value>
+  </data>
+  <data name="TaskFlow.CannotStartTool" xml:space="preserve">
+    <value>Could not start the tool.</value>
+  </data>
+  <data name="TaskFlow.Changed" xml:space="preserve">
+    <value>Changed file</value>
+  </data>
+  <data name="TaskFlow.Changes" xml:space="preserve">
+    <value>{0} new · {1} changed</value>
+  </data>
+  <data name="TaskFlow.ChangesList" xml:space="preserve">
+    <value>Changed files</value>
+  </data>
+  <data name="TaskFlow.ChangesRequested" xml:space="preserve">
+    <value>Changes requested</value>
+  </data>
+  <data name="TaskFlow.Checks" xml:space="preserve">
+    <value>PR checks</value>
+  </data>
+  <data name="TaskFlow.CreateAndLaunch" xml:space="preserve">
+    <value>Create and launch</value>
+  </data>
+  <data name="TaskFlow.Creating" xml:space="preserve">
+    <value>Creating worktree…</value>
+  </data>
+  <data name="TaskFlow.DifferentCommit" xml:space="preserve">
+    <value>Remote checks belong to a different commit than the current checkout.</value>
+  </data>
+  <data name="TaskFlow.Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="TaskFlow.FileDiff" xml:space="preserve">
+    <value>File diff</value>
+  </data>
+  <data name="TaskFlow.FileMissing" xml:space="preserve">
+    <value>The file is no longer available.</value>
+  </data>
+  <data name="TaskFlow.FolderExists" xml:space="preserve">
+    <value>Choose a new folder for the worktree.</value>
+  </data>
+  <data name="TaskFlow.GitError" xml:space="preserve">
+    <value>Git could not finish. {0}</value>
+  </data>
+  <data name="TaskFlow.GitHubCliMissing" xml:space="preserve">
+    <value>Install and sign in to GitHub CLI to retrieve this information.</value>
+  </data>
+  <data name="TaskFlow.GitHubError" xml:space="preserve">
+    <value>Could not read GitHub data. {0}</value>
+  </data>
+  <data name="TaskFlow.GitHubUnavailable" xml:space="preserve">
+    <value>The current branch has no GitHub repository link.</value>
+  </data>
+  <data name="TaskFlow.GitMissing" xml:space="preserve">
+    <value>Git is required for worktree tasks.</value>
+  </data>
+  <data name="TaskFlow.InvalidIssue" xml:space="preserve">
+    <value>Enter a GitHub or Linear issue URL.</value>
+  </data>
+  <data name="TaskFlow.IssueNotFound" xml:space="preserve">
+    <value>The issue is unavailable.</value>
+  </data>
+  <data name="TaskFlow.IssueOptional" xml:space="preserve">
+    <value>Issue URL (optional)</value>
+  </data>
+  <data name="TaskFlow.Label" xml:space="preserve">
+    <value>Task label</value>
+  </data>
+  <data name="TaskFlow.Launched" xml:space="preserve">
+    <value>Started “{0}”.</value>
+  </data>
+  <data name="TaskFlow.Launcher" xml:space="preserve">
+    <value>Saved launcher</value>
+  </data>
+  <data name="TaskFlow.LaunchFailed" xml:space="preserve">
+    <value>Worktree created at {0}. The launcher could not start. {1}</value>
+  </data>
+  <data name="TaskFlow.LinearFailure" xml:space="preserve">
+    <value>Linear returned HTTP {0}.</value>
+  </data>
+  <data name="TaskFlow.LinearToken" xml:space="preserve">
+    <value>Linear API key for this lookup</value>
+  </data>
+  <data name="TaskFlow.LinearTokenRequired" xml:space="preserve">
+    <value>Enter a read-only Linear API key.</value>
+  </data>
+  <data name="TaskFlow.Loading" xml:space="preserve">
+    <value>Loading…</value>
+  </data>
+  <data name="TaskFlow.LoadIssue" xml:space="preserve">
+    <value>Load issue</value>
+  </data>
+  <data name="TaskFlow.NewAgent" xml:space="preserve">
+    <value>New agent for task</value>
+  </data>
+  <data name="TaskFlow.NewBranch" xml:space="preserve">
+    <value>New branch</value>
+  </data>
+  <data name="TaskFlow.NoLaunchers" xml:space="preserve">
+    <value>Save a launch command in Manage projects first.</value>
+  </data>
+  <data name="TaskFlow.OpenCheck" xml:space="preserve">
+    <value>Open check</value>
+  </data>
+  <data name="TaskFlow.OpenDiffInEditor" xml:space="preserve">
+    <value>Open diff in editor</value>
+  </data>
+  <data name="TaskFlow.OpenIssue" xml:space="preserve">
+    <value>Open issue</value>
+  </data>
+  <data name="TaskFlow.OpenPullRequest" xml:space="preserve">
+    <value>Open PR</value>
+  </data>
+  <data name="TaskFlow.Passed" xml:space="preserve">
+    <value>Passed or skipped</value>
+  </data>
+  <data name="TaskFlow.Pending" xml:space="preserve">
+    <value>Pending</value>
+  </data>
+  <data name="TaskFlow.PullRequest" xml:space="preserve">
+    <value>PR #{0} · {1} · {2} failed checks</value>
+  </data>
+  <data name="TaskFlow.PullRequestMismatch" xml:space="preserve">
+    <value>The pull request does not match this worktree branch.</value>
+  </data>
+  <data name="TaskFlow.ReadBranches" xml:space="preserve">
+    <value>Read branches</value>
+  </data>
+  <data name="TaskFlow.ReadChecks" xml:space="preserve">
+    <value>Load PR checks</value>
+  </data>
+  <data name="TaskFlow.Repository" xml:space="preserve">
+    <value>Repository folder</value>
+  </data>
+  <data name="TaskFlow.Review" xml:space="preserve">
+    <value>Worktree changes</value>
+  </data>
+  <data name="TaskFlow.ReviewChanges" xml:space="preserve">
+    <value>Review worktree changes</value>
+  </data>
+  <data name="TaskFlow.ReviewRequired" xml:space="preserve">
+    <value>Review required</value>
+  </data>
+  <data name="TaskFlow.Shared" xml:space="preserve">
+    <value>Several panels use this worktree. The changes are shared.</value>
+  </data>
+  <data name="TaskFlow.ToolTimeout" xml:space="preserve">
+    <value>The tool timed out.</value>
+  </data>
+  <data name="TaskFlow.WorktreeFolder" xml:space="preserve">
+    <value>Worktree folder</value>
+  </data>
+  <data name="TaskFlow.WorktreeHelp" xml:space="preserve">
+    <value>WindowDock saves a project for this task and runs the chosen launcher in the new worktree.</value>
+  </data>
+  <data name="Recovery.ResumeLauncherRequired" xml:space="preserve"><value>Choose a supported agent launcher or set resume arguments containing {0} in Projects.</value></data>
+  <data name="RecoveryReport.ResumeWaiting" xml:space="preserve"><value>Waiting for the agent to confirm the saved conversation</value></data>
+  <data name="RecoveryReport.ResumeConfirmed" xml:space="preserve"><value>Saved conversation confirmed</value></data>
+  <data name="RecoveryReport.ResumeMismatch" xml:space="preserve"><value>The agent opened a different conversation</value></data>
+  <data name="RecoveryReport.ResumeUnconfirmed" xml:space="preserve"><value>The agent did not confirm the saved conversation</value></data>
+  <data name="RecoveryReport.ResumeSelectionNeeded" xml:space="preserve"><value>Choose which conversation to resume</value></data>
+  <data name="RecoveryReport.ChooseConversation" xml:space="preserve"><value>Choose saved conversation</value></data>
+  <data name="RecoveryReport.StartNewConversation" xml:space="preserve"><value>Start a new conversation</value></data>
+  <data name="RecoveryReport.StartNewHelp" xml:space="preserve"><value>Starts a new conversation with the project launcher. Any running terminal stays open.</value></data>
+  <data name="RecoveryReport.ChooseConversationHelp" xml:space="preserve"><value>Select a conversation to open with the project launcher. The agent hook confirms it after launch.</value></data>
+  <data name="RecoveryReport.SavedConversation" xml:space="preserve"><value>Saved conversation</value></data>
+  <data name="AgentInbox.TargetMissing" xml:space="preserve"><value>The agent’s window is unavailable. The event stays unread.</value></data>
+  <data name="AgentInbox.TargetNeedsSetup" xml:space="preserve"><value>The terminal window opened. Choose the tab and pane for this agent to focus it.</value></data>
+  <data name="AgentInbox.TargetUnavailable" xml:space="preserve"><value>The target could not be activated. The event stays unread.</value></data>
+  <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>OpenCode Desktop was asked to open this session. The event stays unread.</value></data>
+  <data name="AgentInbox.Rebind" xml:space="preserve"><value>Rebind</value></data>
+  <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>Restore window</value></data>
 </root>

@@ -151,6 +151,7 @@ internal sealed partial class MainWindow : Window
             StartDisplayTracking();
             ApplyAppearance(); UpdateCollectCaption(); Poll(); timer.Start(); QueueSync();
             InitializeUpdates();
+            ConfigureWorkspaceMcp();
             if (Program.ProfileResetStatus is { } resetStatus) SetStatus(resetStatus);
             if (Program.CrashTarget != 0)
             {
@@ -193,6 +194,7 @@ internal sealed partial class MainWindow : Window
         surfaceBrushes.Dispose();
         updateLifetime.Dispose();
         recoveryLifetime.Dispose();
+        workspaceMcp?.Dispose();
         Session.AgentStatusTransition -= OnAgentStatusTransition;
         if (signals is not null) _ = signals.DisposeAsync();
     }
@@ -201,10 +203,12 @@ internal sealed partial class MainWindow : Window
     {
         if (closing) return;
         PollHookTest();
+        PollAgentOutbox();
+        PollCloudAgents();
         UpdateWakefulness();
         if (DateTime.UtcNow >= nextInboxRefresh) QueueAttentionUpdate();
         PollUpdates();
-        if (dialogDepth > 0) { Session.Backend.Maintain(); return; }
+        if (dialogDepth > 0) { UserAction(Session.PollRecoveryLaunches); Session.Backend.Maintain(); return; }
         UserAction(() => { Session.Poll(); RefreshStatus(); Session.Backend.Maintain(); });
         PollGitLabels();
         if (OperatingSystem.IsWindows()) PollTerminalHistory();
@@ -530,7 +534,7 @@ internal sealed partial class MainWindow : Window
         if (closing || dialogDepth > 0) return;
         UserAction(() =>
         {
-            if (change.Kind == "hotkey") RunHotkey(change.Command);
+            if (change.Kind == "hotkey") RunHotkey(change.Command, change.Handle);
             else if (change.Kind == "foreground")
             {
                 var panel = Session.Panels.FirstOrDefault(p => p.Record.Handle == change.Handle);
@@ -561,11 +565,15 @@ internal sealed partial class MainWindow : Window
             else if (change.Kind == "move-end" && Session.Config.Magnet && OperatingSystem.IsWindows() && Native.GetCursorPos(out var cursor) && ScreenBounds(workspace).Contains(cursor.X, cursor.Y))
             {
                 var candidate = Session.DesktopWindows().FirstOrDefault(c => c.Handle == change.Handle);
-                if (candidate is not null && !RuleEngine.Evaluate(Session.Config.Rules, candidate).Excluded) Session.Attach(candidate);
+                if (candidate is not null)
+                {
+                    var decision = RuleEngine.Evaluate(Session.Config.Rules, candidate);
+                    if (!decision.Excluded) Session.Attach(candidate, link: decision.Rule?.Link == true);
+                }
             }
         });
     });
-    private void RunHotkey(int id)
+    private void RunHotkey(int id, long foreground)
     {
         if (id is >= 101 and <= 109)
         {
@@ -583,6 +591,7 @@ internal sealed partial class MainWindow : Window
             case 126: ToggleHost(); break;
             case 127: if (Session.PreviousPanel() is { } previous) ActivatePanel(previous); break;
             case 128: NextAgent(); break;
+            case DockShortcuts.CaptureForeground: _ = UserActionAsync(() => CaptureForegroundAsync(foreground)); break;
         }
     }
     private void OnKeyDown(object? sender, KeyEventArgs args)

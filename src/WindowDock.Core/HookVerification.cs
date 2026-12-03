@@ -9,19 +9,25 @@ internal static class HookVerification
     {
         var path = HookInstaller.ManagedPath(project, provider.RelativePath);
         var file = HookFile.Read(path);
+        var eventName = provider.StartEvent;
+        var expected = HookCommands.Create(provider, eventName, executable);
+        if (provider.OpenCodePlugin)
+        {
+            if (file.Text == OpenCodeHook.Render(executable)) return expected;
+            throw Missing();
+        }
         var root = JsonSyntax.Parse(file.Text);
-        var groups = root.Get("hooks")?.Get(EventName);
-        var expected = HookCommands.Create(provider, EventName, executable);
+        var groups = root.Get("hooks")?.Get(eventName);
         if (groups?.Kind == "array")
         {
             foreach (var group in groups.Items)
             {
-                var handlers = group.Get("hooks");
-                if (handlers?.Kind != "array") continue;
-                foreach (var handler in handlers.Items)
+                var handlers = provider.FlatHooks ? [group] : group.Get("hooks")?.Items;
+                if (handlers is null) continue;
+                foreach (var handler in handlers)
                 {
                     if (handler.String("type") != "command") continue;
-                    var command = handler.String("command");
+                    var command = provider.FlatHooks ? handler.String("powershell") : handler.String("command");
                     if (provider.Id == "codex")
                         command = handler.String("commandWindows") ?? handler.String("command_windows") ?? command;
                     // A marker alone can be copied into an arbitrary script. Run only the command generated for this executable.
@@ -29,7 +35,9 @@ internal static class HookVerification
                 }
             }
         }
-        throw new InvalidOperationException(L10n.Format("HookTest.NoConfiguredHook", provider.Name));
+        throw Missing();
+
+        InvalidOperationException Missing() => new(L10n.Format("HookTest.NoConfiguredHook", provider.Name));
     }
 
     internal static string TerminalCommand(HookProvider provider, string project, Guid id, string executable)

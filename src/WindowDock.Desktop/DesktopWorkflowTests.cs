@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 
 namespace WindowDock;
@@ -98,6 +99,19 @@ internal static class DesktopWorkflowTests
         var host = main.TryGetPlatformHandle()!.Handle;
         void Click(uint id) => Native.SendMessageTimeout(host, WindowsAttentionTray.CallbackMessage, 0,
             (nint)((id << 16) | WindowsAttentionTray.BalloonUserClick), 2, 1000, out _);
+        bool FocusFailureVisible() => main.GetVisualDescendants().OfType<Popup>()
+            .Any(popup => popup.Child is AgentActivityCard card && card.GetVisualDescendants().OfType<TextBlock>()
+                .Any(text => text.IsEffectivelyVisible && text.Text == L10n.Get("AgentInbox.TargetUnavailable")));
+        async Task<bool> WaitForNotificationAsync(string key, RuntimePanel panel)
+        {
+            bool Read() => session.InboxEntries(DateTime.UtcNow).Single(entry => entry.Key == key).Read;
+            for (var attempt = 0; attempt < 25 && !Read() && !FocusFailureVisible(); attempt++) await Task.Delay(40);
+            var read = Read();
+            var foreground = Native.GetForegroundWindow();
+            DesktopSelfTest.Check(read || FocusFailureVisible() && foreground != 0 && foreground != panel.Record.Hwnd,
+                "A notification did not report its foreground outcome and retain unread state when Windows denied activation.");
+            return read;
+        }
         try
         {
             main.SetAgentNotifications(true, true);
@@ -117,13 +131,15 @@ internal static class DesktopWorkflowTests
             main.WindowState = WindowState.Minimized;
             await Task.Delay(80);
             Click(shown[0]);
-            await Task.Delay(150);
+            var firstRead = await WaitForNotificationAsync(firstKey, first);
             DesktopSelfTest.Check(main.WindowState != WindowState.Minimized && session.SelectedWorkspace == originalTab.Id &&
                 session.ActivePanel(originalTab) == first && Native.IsWindowVisible(first.Record.Hwnd),
                 "The first notification did not restore the workspace and reveal its own window.");
             var firstCard = main.TestCards.Single(card => card.Panel.Id == first.Id);
-            var highlight = firstCard.GetVisualDescendants().OfType<NotificationHighlight>().SingleOrDefault();
-            DesktopSelfTest.Check(highlight is { IsEffectivelyVisible: true, IsHitTestVisible: false },
+            var highlight = main.TestNotificationHighlight;
+            if (!firstRead) firstCard.ShowNotificationHighlight(highlight);
+            DesktopSelfTest.Check(highlight is { IsEffectivelyVisible: true, IsHitTestVisible: false } &&
+                firstCard.GetVisualDescendants().Contains(highlight),
                 "The notification did not add a non-interactive highlight to its card.");
             DesktopSelfTest.Snapshot(main, "avalonia-notification-highlight.png");
 
@@ -138,10 +154,11 @@ internal static class DesktopWorkflowTests
                     "A notification changed the tab before the current editor closed.");
             }
             finally { editor.Close(false); await dialog; }
-            await Task.Delay(150);
+            var secondRead = await WaitForNotificationAsync(secondKey, second);
             DesktopSelfTest.Check(session.SelectedWorkspace == otherTab.Id && session.ActivePanel(otherTab) == second &&
                 Native.IsWindowVisible(second.Record.Hwnd), "The completion notification did not reveal its window after moving it to another tab.");
             var secondCard = main.TestCards.Single(card => card.Panel.Id == second.Id);
+            if (!secondRead) secondCard.ShowNotificationHighlight(highlight);
             DesktopSelfTest.Check(highlight is { IsEffectivelyVisible: true } &&
                 secondCard.GetVisualDescendants().Contains(highlight) && !firstCard.GetVisualDescendants().Contains(highlight),
                 "A new notification did not move the highlight to its own card.");
@@ -151,10 +168,12 @@ internal static class DesktopWorkflowTests
             DesktopSelfTest.Check(shown.All(id => !icons.ContainsKey(id)), "Clicked notification icons were left registered.");
             await Task.Delay(4100);
             DesktopSelfTest.Check(highlight is { IsVisible: false }, "The notification highlight stays visible after four seconds.");
-            DesktopSelfTest.Pass("Notification clicks reveal their native windows and transfer a four-second highlight to the target card.");
+            DesktopSelfTest.Pass("Notification clicks reveal their native windows and the target highlight transfers between cards for four seconds." +
+                (!firstRead || !secondRead ? " A denied activation stays unread, and the highlight was exercised separately." : ""));
         }
         finally
         {
+            foreach (var popup in main.GetVisualDescendants().OfType<Popup>().Where(popup => popup.Child is AgentActivityCard).ToArray()) popup.Close();
             main.SetAgentNotifications(false, false);
             backend.TestTrayOperation = null;
             main.SetAgentNotifications(enabled, completion);

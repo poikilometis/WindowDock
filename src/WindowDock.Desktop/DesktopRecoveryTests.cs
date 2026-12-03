@@ -50,10 +50,21 @@ internal static class DesktopRecoveryTests
         DesktopSelfTest.Snapshot(card, "avalonia-agent-activity.png");
         list.SelectedItem = activity;
         list.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
-        await Task.Delay(100);
-        DesktopSelfTest.Check(FindPopup() is null && session.ActivePanel(session.Current) == panel &&
-            session.InboxEntries(DateTime.UtcNow).Single(entry => entry.Id == activity.Entry.Id).Read,
-            "Opening an agent from the card did not dismiss it and focus its panel.");
+        bool IsRead() => session.InboxEntries(DateTime.UtcNow).Single(entry => entry.Id == activity.Entry.Id).Read;
+        bool ShowsFocusFailure() => FindPopup()?.Child is AgentActivityCard failed && failed.GetVisualDescendants().OfType<TextBlock>()
+            .Any(text => text.IsEffectivelyVisible && text.Text == L10n.Get("AgentInbox.TargetUnavailable"));
+        for (var attempt = 0; attempt < 25 && !IsRead() && !ShowsFocusFailure(); attempt++) await Task.Delay(40);
+        var opened = FindPopup() is null && IsRead();
+        var foreground = Native.GetForegroundWindow();
+        var denied = foreground != 0 && foreground != panel.Record.Hwnd &&
+            !IsRead() && ShowsFocusFailure();
+        DesktopSelfTest.Check(session.ActivePanel(session.Current) == panel && (opened || denied),
+            "Opening an inbox event did not target its panel and report the observed native focus outcome.");
+        if (denied)
+        {
+            ClickBell();
+            session.MarkInboxRead(activity.Entry.Id);
+        }
         ClickBell();
         await Task.Delay(65);
         var reopened = (AgentActivityCard)FindPopup()!.Child!;
@@ -65,7 +76,8 @@ internal static class DesktopRecoveryTests
         ClickBell();
         DesktopSelfTest.Check(FindPopup() is null, "Clicking the bell twice left the popup open.");
         session.ReceiveAgentSignal(new() { SessionKey = key, Handle = panel.Record.Handle, Status = "clear" });
-        DesktopSelfTest.Pass("The bell shows an inbox over native windows, opens the selected panel and retains the read event in history.");
+        DesktopSelfTest.Pass("The bell shows an inbox over native windows and retains read events in history." + (denied ?
+            " A denied foreground change leaves the event unread and explains the failed navigation." : " Opening an event focuses its panel before reading it."));
     }
 
     private static async Task LaunchShortcutAsync(MainWindow main)

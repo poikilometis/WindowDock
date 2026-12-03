@@ -60,7 +60,7 @@ internal sealed class RuntimePanel(WindowRecord record, string? savedId = null) 
         ProjectId = saved.ProjectId ?? ""; CommandId = saved.CommandId ?? ""; ActivatedUtc = saved.ActivatedUtc;
         RecoveryShortcutId = saved.RecoveryShortcutId;
         Record.ProjectDirectory ??= saved.ProjectDirectory;
-        AgentSessions = (saved.AgentSessions ?? []).Where(item => item is not null && AgentResume.ParseId(item.Id) is not null &&
+        AgentSessions = (saved.AgentSessions ?? []).Where(item => item is not null && AgentResume.ParseId(item.Provider, item.Id) is not null &&
             HookProvider.Find(item.Provider) is not null && !string.IsNullOrWhiteSpace(item.Directory))
             .DistinctBy(item => item.Key).Take(25).ToList();
         TerminalTargets = (saved.TerminalTargets ?? []).Where(item => item is not null && item.Valid && HookSessions.Contains(item.Key))

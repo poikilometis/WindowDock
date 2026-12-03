@@ -18,7 +18,9 @@ internal sealed partial class MainWindow
         RestoreHost();
         var card = new AgentActivityCard(Session, waitingAgentsOnly, () => CloseAgentActivity(focusBell: true),
             activity => _ = UserActionAsync(() => OpenAgentActivityAsync(activity)),
-            entry => _ = UserActionAsync(() => OpenInboxEntryAsync(entry)));
+            entry => _ = UserActionAsync(() => OpenInboxEntryAsync(entry)),
+            () => _ = UserActionAsync(() => CloudAgentsAsync()),
+            entry => _ = UserActionAsync(() => ReviewAgentChangesAsync(entry)), CanReviewAgentChanges, WorktreeChangeSummary);
         var popup = new Popup
         {
             Child = card, PlacementTarget = toolbar, Placement = PlacementMode.BottomEdgeAlignedRight,
@@ -59,22 +61,55 @@ internal sealed partial class MainWindow
     private async Task OpenInboxEntryAsync(AgentInboxEntry entry)
     {
         var target = Session.InboxPanel(entry);
-        if (target is null && Session.HookSessions.ContainsKey(entry.Key))
-        {
-            var picker = new PanelPicker(Session);
-            if (!await ShowEditorAsync(picker) || picker.Selected is not { } panel) return;
-            Session.BindHook(entry.Key, panel);
-            target = panel;
-        }
         if (target is null || !Session.Panels.Contains(target) || !Session.Backend.IsAlive(target.Record))
         {
-            agentActivityCard?.ShowUnavailable();
+            if (entry.Provider == "opencode" && TryOpenOpenCodeSession(entry.Key))
+            {
+                CloseAgentActivity();
+                SetStatus(L10n.Get("AgentInbox.OpenCodeRequested"));
+                return;
+            }
+            var message = L10n.Get("AgentInbox.TargetMissing");
+            var saved = Session.RecoveryReportRows().Where(row => !row.Restored &&
+                (row.Saved.Id == entry.PanelId || row.Saved.HookSessions?.Contains(entry.Key) == true))
+                .Select(row => row.Saved).Take(2).ToArray();
+            if (saved.Length == 1)
+                ShowAgentIssue(message, L10n.Get("AgentInbox.RestoreWindow"), () =>
+                    _ = UserActionAsync(async () => { await ShowEditorAsync(new PendingGroupsWindow(this, saved[0].Id)); }));
+            else if (!entry.Key.StartsWith("panel:", StringComparison.Ordinal) && Session.Panels.Count > 0)
+                ShowAgentIssue(message, L10n.Get("AgentInbox.Rebind"), () => _ = UserActionAsync(async () =>
+                {
+                    var picker = new PanelPicker(Session);
+                    if (!await ShowEditorAsync(picker) || picker.Selected is not { } panel) return;
+                    Session.BindInboxPanel(entry, panel);
+                    await OpenInboxEntryAsync(entry);
+                }));
+            else ShowAgentIssue(message);
             return;
         }
         CloseAgentActivity();
-        Session.MarkInboxRead(entry.Id);
-        lastAgentKey = entry.Key;
-        await ActivateAgentAsync(target, entry.Key, fromNotification: true);
+        var result = await ActivateAgentAsync(target, entry.Key, fromNotification: true);
+        if (result == AgentActivation.Exact)
+        {
+            Session.MarkInboxRead(entry.Id);
+            lastAgentKey = entry.Key;
+        }
+        else if (result == AgentActivation.WindowOnly)
+        {
+            ShowAgentIssue(L10n.Get("AgentInbox.TargetNeedsSetup"), L10n.Get("AgentInbox.Rebind"), () =>
+                _ = UserActionAsync(async () =>
+                {
+                    if (await EditTerminalTargetAsync(target, entry.Key)) await OpenInboxEntryAsync(entry);
+                }));
+        }
+        else ShowAgentIssue(L10n.Get("AgentInbox.TargetUnavailable"));
+    }
+
+    private void ShowAgentIssue(string message, string? actionLabel = null, Action? action = null)
+    {
+        notificationHighlight.Stop();
+        if (agentActivityPopup?.IsOpen != true) ToggleAgentActivity();
+        agentActivityCard?.ShowUnavailable(message, actionLabel, action);
     }
 
     private async Task OpenAgentActivityAsync(AgentActivity selected)
@@ -83,7 +118,11 @@ internal sealed partial class MainWindow
         if (selected.Panel is { } panel && Session.Panels.Contains(panel) && Session.Backend.IsAlive(panel.Record))
         {
             lastAgentKey = selected.Key;
-            await ActivateAgentAsync(panel, selected.Key);
+            var result = await ActivateAgentAsync(panel, selected.Key);
+            if (result == AgentActivation.WindowOnly)
+                ShowAgentIssue(L10n.Get("AgentInbox.TargetNeedsSetup"), L10n.Get("AgentInbox.Rebind"), () =>
+                    _ = UserActionAsync(() => EditTerminalTargetAsync(panel, selected.Key)));
+            else if (result == AgentActivation.Unavailable) ShowAgentIssue(L10n.Get("AgentInbox.TargetUnavailable"));
         }
         else if (Session.HookSessions.ContainsKey(selected.Key))
         {

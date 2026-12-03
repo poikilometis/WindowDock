@@ -23,21 +23,30 @@ internal static class TerminalAccess
                 [Console]::Write((ConvertTo-Json -InputObject @($tabs | ForEach-Object { $_.Current.Name } | Select-Object -First 128) -Compress))
                 exit 0
             }
-            $target = @($tabs | Where-Object { $_.Current.Name -ceq $env:WD_UI_TAB })
-            if ($target.Count -ne 1) { exit 3 }
-            $select = $target[0].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
-            $select.Select()
-            if ([int]$env:WD_UI_PANE -eq 0) { exit 0 }
-            Start-Sleep -Milliseconds 140
+            if ($action -eq 'focus') {
+                $target = @($tabs | Where-Object { $_.Current.Name -ceq $env:WD_UI_TAB })
+                if ($target.Count -ne 1) { exit 3 }
+                $select = $target[0].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
+                $select.Select()
+                Start-Sleep -Milliseconds 140
+                if (-not $select.Current.IsSelected) { exit 3 }
+            }
         }
         $property = [Windows.Automation.AutomationElement]::IsTextPatternAvailableProperty
         $condition = [Windows.Automation.PropertyCondition]::new($property, $true)
         $panes = @($root.FindAll($scope, $condition) | Where-Object { $_.Current.ClassName -eq 'TermControl' -and -not $_.Current.IsOffscreen } |
             Sort-Object { $_.Current.BoundingRectangle.Top }, { $_.Current.BoundingRectangle.Left })
+        if ($action -eq 'single') {
+            if ($tabs.Count -eq 1 -and $panes.Count -eq 1) { [Console]::Write('1') }
+            exit 0
+        }
         $index = [int]$env:WD_UI_PANE - 1
         if ($action -eq 'focus') {
+            if ($index -eq -1 -and $panes.Count -eq 1) { $index = 0 }
             if ($index -lt 0 -or $index -ge $panes.Count) { exit 4 }
             $panes[$index].SetFocus()
+            Start-Sleep -Milliseconds 60
+            if (-not $panes[$index].Current.HasKeyboardFocus) { exit 4 }
             exit 0
         }
         if ($root.GetCurrentPropertyValue($property) -eq $true) { $panes = @($root) }
@@ -59,6 +68,9 @@ internal static class TerminalAccess
 
     internal static Task<string> FocusAsync(WindowRecord window, TerminalTarget target) =>
         InvokeAsync(window, "focus", target.Tab, target.Pane);
+
+    internal static async Task<bool> SinglePaneAsync(WindowRecord window) =>
+        (await InvokeAsync(window, "single", "", 0)).Trim() == "1";
 
     internal static async Task SaveHistoryAsync(RuntimePanel panel)
     {

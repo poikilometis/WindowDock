@@ -60,13 +60,14 @@ internal sealed partial class WorkspaceSession
     {
         if (!Pending.Contains(saved)) return;
         var workspace = SavedDestination(saved) ?? throw new InvalidOperationException(L10n.Get("WorkspaceSession.TheSavedPanelSTabIsFull"));
-        try { Attach(candidate, workspace, saved); }
+        RuntimePanel panel;
+        try { panel = Attach(candidate, workspace, saved); }
         catch (Exception exception) when (IsRecoveryFailure(exception))
         {
             RecordRecovery(saved, RecoveryState.AttachFailed, RecoveryLauncher(saved), error: exception.Message);
             throw;
         }
-        RecordRecovery(saved, RecoveryState.ManualAttached);
+        ObserveReattachedConversation(saved, panel, RecoveryState.ManualAttached);
         shortcutProcesses.Remove(saved.Id);
     }
 
@@ -182,7 +183,7 @@ internal sealed partial class WorkspaceSession
         {
             var panel = Attach(outputs[0], workspace, attempt.Saved, checkpoint: false);
             panel.RecoveryShortcutId = attempt.Shortcut.Id;
-            RecordRecovery(attempt.Saved, RecoveryState.ShortcutAttached, attempt.Shortcut.Path);
+            ObserveReattachedConversation(attempt.Saved, panel, RecoveryState.ShortcutAttached, attempt.Shortcut.Path);
             shortcutProcesses.Remove(attempt.Saved.Id);
             shortcutAttempt = null;
             return true;
@@ -206,6 +207,7 @@ internal sealed partial class WorkspaceSession
         var roles = Pending.Where(saved => shortcutAttempt?.Saved != saved &&
             !launches.Any(launch => launch.SavedId == saved.Id) && SavedDestination(saved) is not null).OrderBy(saved => saved.Order).ToArray();
         var matches = WindowMatching.RestoreMatches(roles, candidates.Where(candidate =>
+            !discardedConversationWindows.Contains(WindowMatching.Identity(candidate)) &&
             !Panels.Any(panel => panel.Record.Handle == candidate.Handle)).ToArray());
         var changed = false;
         foreach (var (saved, candidate, count) in matches)
@@ -218,11 +220,12 @@ internal sealed partial class WorkspaceSession
             }
             try
             {
-                Attach(candidate, workspace, saved, checkpoint: false);
+                var panel = Attach(candidate, workspace, saved, checkpoint: false);
                 shortcutProcesses.Remove(saved.Id);
                 var previous = recoveryReports.GetValueOrDefault(saved.Id);
                 var relaunched = previous?.State is RecoveryState.ShortcutTimedOut or RecoveryState.ShortcutStarting;
-                RecordRecovery(saved, relaunched ? RecoveryState.ShortcutAttached : RecoveryState.LiveAttached, relaunched ? previous?.Launcher : null);
+                ObserveReattachedConversation(saved, panel, relaunched ? RecoveryState.ShortcutAttached : RecoveryState.LiveAttached,
+                    relaunched ? previous?.Launcher : null);
                 changed = true;
             }
             catch (Exception exception)

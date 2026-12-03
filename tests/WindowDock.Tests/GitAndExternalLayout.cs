@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Diagnostics;
+using System.Text.Json;
 using WindowDock;
 
 namespace WindowDock.Tests;
@@ -8,6 +9,7 @@ internal static partial class Program
 {
     private static async Task GitAndExternalLayoutAsync()
     {
+        TaskServiceMetadata();
         var repo = Path.Combine(root, "Git fixture");
         var nested = Path.Combine(repo, "Feature branch");
         var detached = Path.Combine(root, "日本語");
@@ -49,6 +51,10 @@ internal static partial class Program
         File.WriteAllText(isolatedConfig, "");
         var emptyHooks = Directory.CreateDirectory(Path.Combine(repo, "empty-hooks")).FullName;
         await RunGit("init", "--initial-branch=main");
+        File.WriteAllText(Path.Combine(repo, "tracked.txt"), "base\n");
+        byte[] rawBaseline = [0xFF, 0xFE, 0x78, 0x00, 0x0A, 0x00];
+        File.WriteAllBytes(Path.Combine(repo, "original.bin"), rawBaseline);
+        await RunGit("add", "--", "tracked.txt", "original.bin");
         await RunGit("-c", "user.name=WindowDock Test", "-c", "user.email=fixture@example.invalid",
             "-c", "core.hooksPath=" + emptyHooks, "commit", "--allow-empty", "--no-gpg-sign", "-m", "Fixture");
         await RunGit("worktree", "add", "-b", "feature/actual", other);
@@ -57,6 +63,53 @@ internal static partial class Program
         Check(detected?.Current.Branch == "feature/actual" && GitWorktrees.SamePath(detected.Current.Path, other) &&
             detected.Worktrees.Count == 2, "Git worktree discovery failed on a real repository.");
         report.Add("PASS Git worktree discovery against a real repository with two checkouts.");
+        var source = await TaskGit.InspectAsync(repo);
+        var taskDir = Path.Combine(root, "Git worktree — task");
+        var profile = ProjectProfile.Create(tab.Id);
+        var template = ProjectCommand.Create();
+        var task = new WorkspaceTaskRequest(source, "main", TaskGit.ProposeBranch("Review changes"), taskDir,
+            "Review changes", new(profile, template), "https://github.com/example/project/issues/42");
+        var baseCommit = await TaskGit.CreateAsync(task);
+        var current = await TaskGit.InspectAsync(taskDir);
+        Check(current.Branch == task.Branch && current.Head == baseCommit && source.Head == baseCommit, "New task worktree has the wrong base or branch.");
+        File.WriteAllText(Path.Combine(taskDir, "tracked.txt"), "task\n");
+        File.WriteAllText(Path.Combine(taskDir, "新しい ملف.txt"), "new\n");
+        await RunGit("-C", taskDir, "add", "--", "tracked.txt");
+        await RunGit("-C", taskDir, "-c", "user.name=WindowDock Test", "-c", "user.email=fixture@example.invalid",
+            "-c", "core.hooksPath=" + emptyHooks, "commit", "--no-gpg-sign", "-m", "Task change");
+        var changes = await TaskGit.WorktreeChangesAsync(taskDir, baseCommit);
+        Check(changes.Count == 2 && changes.Any(change => change is { Path: "tracked.txt", IsNew: false }) &&
+            changes.Any(change => change is { Path: "新しい ملف.txt", IsNew: true, IsUntracked: true }),
+            "Worktree review omitted committed changes or untracked Unicode paths.");
+        var diff = await TaskGit.DiffAsync(taskDir, changes.First(change => !change.IsNew), baseCommit);
+        Check(diff.Contains("+task", StringComparison.Ordinal) && File.ReadAllText(Path.Combine(repo, "tracked.txt")).Trim() == "base",
+            "Task diff used the original checkout or included the wrong changes.");
+        var untracked = changes.Single(change => change.IsUntracked);
+        Check((await TaskGit.DiffAsync(taskDir, untracked, baseCommit)).Contains("+new", StringComparison.Ordinal) &&
+            (await TaskGit.BaselineAsync(taskDir, untracked, baseCommit)) is { Length: 0 },
+            "The editor diff could not compare an untracked file to an empty baseline.");
+        File.Delete(Path.Combine(taskDir, "original.bin"));
+        var deleted = (await TaskGit.WorktreeChangesAsync(taskDir, baseCommit)).Single(change => change.Path == "original.bin");
+        Check((await TaskGit.BaselineAsync(taskDir, deleted, baseCommit))?.SequenceEqual(rawBaseline) == true &&
+            (await TaskGit.DiffAsync(taskDir, deleted, baseCommit)).Contains("deleted file mode", StringComparison.Ordinal),
+            "The editor diff could not recover the byte-exact baseline and patch of a deleted file.");
+        var duplicateRejected = false;
+        try { await TaskGit.CreateAsync(task with { Directory = Path.Combine(root, "duplicate") }); }
+        catch (InvalidOperationException) { duplicateRejected = true; }
+        Check(duplicateRejected && !Directory.Exists(Path.Combine(root, "duplicate")), "Duplicate task branch was created.");
+        template.Directory = taskDir;
+        template.TaskIssueUrl = task.IssueUrl;
+        template.TaskBaseCommit = baseCommit;
+        profile.Commands.Add(template);
+        session.Config.Projects.Add(profile);
+        var replay = new AgentSignal { SessionKey = "codex:offline-task", Status = "done", Provider = "codex",
+            Directory = taskDir, EventUtcTicks = DateTime.UtcNow.Ticks };
+        var replayed = session.ReplayAgentOutbox([new("fixture", replay)]);
+        var completed = session.InboxEntries(DateTime.UtcNow).Single(entry => entry.Key == replay.SessionKey);
+        Check(replayed && completed.PanelId is null && session.AgentTaskContext(completed) is { } context &&
+            context.Directory == taskDir && context.BaseCommit == baseCommit && context.IssueUrl == task.IssueUrl,
+            "An offline completion lost the worktree and issue association after its window closed.");
+        report.Add("PASS task worktree creation from the selected base, committed/untracked review, no source changes, and duplicate branch rejection.");
 
         async Task RunGit(params string[] args)
         {
@@ -75,5 +128,29 @@ internal static partial class Program
             await Task.WhenAll(error, outputText, process.WaitForExitAsync()).WaitAsync(TimeSpan.FromSeconds(15));
             Check(process.ExitCode == 0, "Could not create the Git worktree fixture: " + await error);
         }
+    }
+
+    private static void TaskServiceMetadata()
+    {
+        Check(TaskServices.ParseGitHubRemote("git@github.com:poikilometis/WindowDock.git") == "poikilometis/WindowDock" &&
+            TaskServices.ParseGitHubRemote("https://example.com/poikilometis/WindowDock") is null, "GitHub repository validation is incorrect.");
+        Check(TaskServices.ParseTaskLink("https://github.com/poikilometis/WindowDock/issues/5") is { Id: "5", Provider: "github" } &&
+            TaskServices.ParseTaskLink("https://linear.app/fixture/issue/WRK-12/review") is { Id: "WRK-12", Provider: "linear" } &&
+            TaskServices.ParseTaskLink("https://not-github.com/poikilometis/WindowDock/issues/5") is null, "Issue link parsing accepted the wrong provider.");
+        var repository = new TaskRepository(root, "feature/task", "", [], "poikilometis/WindowDock");
+        using var document = JsonDocument.Parse("""
+            { "number": 23, "title": "Worktree check", "url": "https://github.com/poikilometis/WindowDock/pull/23",
+              "headRefOid": "e821", "headRefName": "feature/task", "headRepository": {"name": "WindowDock"},
+              "headRepositoryOwner": {"login": "poikilometis"}, "reviewDecision": "CHANGES_REQUESTED",
+              "statusCheckRollup": [{"name": "Windows UI", "conclusion": "FAILURE",
+              "detailsUrl":"https://github.com/poikilometis/WindowDock/actions/runs/5"}] }
+            """);
+        var pull = TaskServices.ParsePullRequest(document.RootElement, repository, "poikilometis/WindowDock");
+        Check(pull.Checks.Single().Failed && pull.Checks.Single().Url is not null && pull.Review == "CHANGES_REQUESTED",
+            "A failed CI check or review state was lost.");
+        var mismatched = false;
+        try { TaskServices.ParsePullRequest(document.RootElement, repository, "fork/WindowDock"); }
+        catch (InvalidOperationException) { mismatched = true; }
+        Check(mismatched, "Accepted a PR from a different source repository.");
     }
 }

@@ -34,6 +34,7 @@ namespace WindowDock
         [DataMember] public string Id,Name,Executable,Arguments,Directory,TitlePattern,IntegrationId;
         [DataMember(EmitDefaultValue = false)] public string ReuseProcess, ReuseTitle, ResumeArguments;
         [DataMember(EmitDefaultValue = false)] public string ResumeSessionKey;
+        [DataMember(EmitDefaultValue = false)] public string TaskIssueUrl, TaskBaseCommit;
         [DataMember] public List<EnvironmentEntry> Environment;
         internal bool UsesShortcut(string executable) => Path.GetExtension(executable).Equals(".lnk", StringComparison.OrdinalIgnoreCase);
         internal void ValidateShortcutSettings(string executable)
@@ -57,6 +58,8 @@ namespace WindowDock
             ReuseTitle = (ReuseTitle ?? "").Trim();
             ResumeArguments = ResumeArguments ?? "";
             if (ResumeSessionKey?.Length > 128) ResumeSessionKey = null;
+            if (TaskIssueUrl is not null && TaskServices.ParseTaskLink(TaskIssueUrl) is null) TaskIssueUrl = null;
+            if (!TaskGit.IsCommitId(TaskBaseCommit)) TaskBaseCommit = null;
             if(Environment==null) Environment=new List<EnvironmentEntry>();
             Environment.RemoveAll(delegate(EnvironmentEntry e){return e==null||String.IsNullOrWhiteSpace(e.Key)||e.Key.IndexOf('=')>=0||e.Key.IndexOf('\0')>=0|| (e.Value??"").IndexOf('\0')>=0;});
         }

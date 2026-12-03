@@ -19,23 +19,33 @@ internal sealed class AgentActivityCard : Border
     private readonly ListBox list;
     private readonly TextBlock empty;
     private readonly TextBlock feedback;
+    private readonly StackPanel footer;
+    private readonly Button repair;
     private readonly CheckBox waitingOnly;
     private readonly Button close;
     private readonly Button[] modeButtons;
     private readonly Action<AgentActivity> activate;
     private readonly Action<AgentInboxEntry> openInboxEntry;
+    private readonly Action<AgentInboxEntry>? review;
+    private readonly Func<AgentInboxEntry, bool>? canReview;
+    private readonly Func<AgentInboxEntry, string?>? changeSummary;
+    private Action? repairTarget;
     private readonly DispatcherTimer timer;
     private View view;
     private object[] rows = [];
 
-    internal sealed record InboxRow(AgentInboxEntry Entry, string Title, string Detail, string? GroupHeader, bool Unread, bool Snoozed);
+    internal sealed record InboxRow(AgentInboxEntry Entry, string Title, string Detail, string? GroupHeader, bool Unread, bool Snoozed, string? Changes = null);
 
     internal AgentActivityCard(WorkspaceSession session, bool onlyWaiting, Action dismiss, Action<AgentActivity> activate,
-        Action<AgentInboxEntry> openInboxEntry)
+        Action<AgentInboxEntry> openInboxEntry, Action openCloud, Action<AgentInboxEntry>? review = null,
+        Func<AgentInboxEntry, bool>? canReview = null, Func<AgentInboxEntry, string?>? changeSummary = null)
     {
         this.session = session;
         this.activate = activate;
         this.openInboxEntry = openInboxEntry;
+        this.review = review;
+        this.canReview = canReview;
+        this.changeSummary = changeSummary;
         Width = 388;
         Background = DockTheme.Surface;
         BorderBrush = DockTheme.Border;
@@ -51,9 +61,12 @@ internal sealed class AgentActivityCard : Border
             VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap
         };
         close = DockControls.Button("", "close", dismiss, tip: L10n.Get("BasicDialogs.Close"));
-        var header = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8 };
+        var header = new Grid { ColumnDefinitions = new("*,Auto,Auto"), ColumnSpacing = 8 };
         header.Children.Add(title);
-        Grid.SetColumn(close, 1);
+        var cloud = DockControls.Button(L10n.Get("CloudAgents.Title"), "", openCloud);
+        Grid.SetColumn(cloud, 1);
+        header.Children.Add(cloud);
+        Grid.SetColumn(close, 2);
         header.Children.Add(close);
 
         var modes = new UniformGrid { Rows = 1, Columns = 3 };
@@ -93,8 +106,10 @@ internal sealed class AgentActivityCard : Border
         };
         empty = DockControls.Note("");
         empty.Margin = new Thickness(0, 4, 0, 2);
-        feedback = DockControls.Note(L10n.Get("SessionDialogs.NoPanelAssigned"));
-        feedback.IsVisible = false;
+        feedback = DockControls.Note("");
+        AutomationProperties.SetLiveSetting(feedback, AutomationLiveSetting.Polite);
+        repair = DockControls.Button("", "focus", () => repairTarget?.Invoke());
+        footer = new StackPanel { IsVisible = false, Spacing = 3, Children = { feedback, repair } };
         var body = new Grid { RowDefinitions = new("Auto,Auto,Auto,*,Auto"), RowSpacing = 4 };
         body.Children.Add(header);
         Grid.SetRow(modes, 1);
@@ -105,8 +120,8 @@ internal sealed class AgentActivityCard : Border
         body.Children.Add(list);
         Grid.SetRow(empty, 3);
         body.Children.Add(empty);
-        Grid.SetRow(feedback, 4);
-        body.Children.Add(feedback);
+        Grid.SetRow(footer, 4);
+        body.Children.Add(footer);
         Child = body;
         AddHandler(KeyDownEvent, (_, args) =>
         {
@@ -122,7 +137,16 @@ internal sealed class AgentActivityCard : Border
     }
 
     internal bool WaitingOnly => waitingOnly.IsChecked == true;
-    internal void ShowUnavailable() => feedback.IsVisible = true;
+    internal void ShowUnavailable(string message, string? actionLabel = null, Action? action = null)
+    {
+        feedback.Text = message;
+        repairTarget = action;
+        repair.IsVisible = action is not null;
+        var label = actionLabel ?? "";
+        repair.Content = label;
+        AutomationProperties.SetName(repair, label);
+        footer.IsVisible = true;
+    }
     internal void FocusContent()
     {
         if (list.IsVisible) list.Focus();
@@ -139,7 +163,7 @@ internal sealed class AgentActivityCard : Border
 
     private void SelectView(View mode)
     {
-        feedback.IsVisible = false;
+        footer.IsVisible = false;
         view = mode;
         for (var index = 0; index < modeButtons.Length; index++)
             modeButtons[index].Classes.Set("active", index == (int)mode);
@@ -184,7 +208,7 @@ internal sealed class AgentActivityCard : Border
 
     private void Open(object item)
     {
-        feedback.IsVisible = false;
+        footer.IsVisible = false;
         if (item is InboxRow row) openInboxEntry(row.Entry);
         else if (item is AgentActivity activity) activate(activity);
     }
@@ -196,6 +220,7 @@ internal sealed class AgentActivityCard : Border
             entries = entries.Where(entry => entry.IsUnread(now)).OrderByDescending(entry => entry.NeedsAttention)
                 .ThenBy(entry => entry.NeedsAttention ? entry.ReceivedUtc.Ticks : -entry.ReceivedUtc.Ticks);
 
+        var remainingSummaries = 48;
         return entries.GroupBy(entry => entry.ProjectKey).SelectMany(group => group.Select((entry, index) =>
         {
             var panel = session.InboxPanel(entry);
@@ -207,7 +232,8 @@ internal sealed class AgentActivityCard : Border
             var detail = string.Join(" · ", new[] { status, provider == title ? null : provider, time, until }.Where(value => value is not null));
             var header = index == 0 ? session.Config.Projects.FirstOrDefault(project => project.Id == entry.ProjectKey)?.Name ??
                 entry.ProjectLabel ?? L10n.Get("AgentInbox.OtherSessions") : null;
-            return new InboxRow(entry, title, detail, header, entry.IsUnread(now), entry.IsSnoozed(now));
+            var changes = entry.Status == "done" && remainingSummaries-- > 0 ? changeSummary?.Invoke(entry) : null;
+            return new InboxRow(entry, title, detail, header, entry.IsUnread(now), entry.IsSnoozed(now), changes);
         })).ToArray();
     }
 
@@ -218,9 +244,19 @@ internal sealed class AgentActivityCard : Border
         var snooze = DockControls.Button("", row.Snoozed ? "bell" : "clock", () => session.ToggleInboxSnooze(row.Entry.Id),
             tip: L10n.Get(row.Snoozed ? "AgentInbox.Resume" : "AgentInbox.Snooze"));
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        if (review is not null && row.Entry.Status == "done" && canReview?.Invoke(row.Entry) != false)
+            actions.Children.Add(DockControls.Button("", "search", () => review(row.Entry), tip: L10n.Get("TaskFlow.ReviewChanges")));
         actions.Children.AddRange([mark, snooze]);
 
         var line = (StackPanel)Rows.Line(row.Title, row.Detail);
+        if (row.Changes is { } changes)
+        {
+            var stats = DockControls.Note(changes);
+            stats.TextWrapping = TextWrapping.NoWrap;
+            stats.TextTrimming = TextTrimming.CharacterEllipsis;
+            ToolTip.SetTip(stats, L10n.Get("TaskFlow.Review") + " · " + changes);
+            line.Children.Add(stats);
+        }
         if (row.Unread && line.Children[0] is TextBlock title) title.FontWeight = FontWeight.SemiBold;
         if (row.Unread && row.Entry.NeedsAttention && line.Children[1] is TextBlock detail) detail.Foreground = DockTheme.Accent;
         var content = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 4 };

@@ -3,6 +3,8 @@ using Avalonia.Threading;
 
 namespace WindowDock;
 
+internal enum AgentActivation { Exact, WindowOnly, Unavailable }
+
 internal sealed partial class MainWindow
 {
     private readonly HashSet<string> historyCaptures = [];
@@ -13,6 +15,7 @@ internal sealed partial class MainWindow
     private bool restoringWork;
 
     internal bool RestoringWork => restoringWork;
+    internal NotificationHighlight TestNotificationHighlight => notificationHighlight;
 
     internal async Task RestoreWorkAsync(bool startup, Action<string>? report = null, SavedPanel? only = null)
     {
@@ -76,7 +79,7 @@ internal sealed partial class MainWindow
                 var result = Session.OpenProject(profile, startMissing: true, useResumeArguments: true, selectWorkspace: false,
                     retryUnmatched: only is not null, commands: startup ? null : commands);
                 foreach (var role in result)
-                    if (role.Saved is { } saved)
+                    if (role.Saved is { } saved && !Session.IsConversationRecovery(saved))
                     {
                         var state = role.State switch
                         {
@@ -119,19 +122,49 @@ internal sealed partial class MainWindow
         finally { restoringWork = false; }
     }
 
-    internal async Task EditTerminalTargetAsync(RuntimePanel panel, string key, EditorWindow owner)
+    internal async Task<bool> EditTerminalTargetAsync(RuntimePanel panel, string key, EditorWindow? owner = null)
     {
-        if (!OperatingSystem.IsWindows() || panel.Record.ClassName != Native.TerminalWindowClass) return;
+        if (!OperatingSystem.IsWindows() || panel.Record.ClassName != Native.TerminalWindowClass) return false;
         var tabs = await TerminalAccess.TabsAsync(panel.Record);
         var current = panel.TerminalTargets.FirstOrDefault(target => target.Key == key);
         var dialog = new TerminalTargetWindow(key, tabs, current);
-        if (await ShowEditorAsync(dialog, owner) && dialog.Result is { } target)
-            Session.SaveTerminalTarget(panel, target);
+        if (!await ShowEditorAsync(dialog, owner) || dialog.Result is not { } target) return false;
+        Session.SaveTerminalTarget(panel, target);
+        return true;
     }
 
-    private async Task ActivateAgentAsync(RuntimePanel panel, string key, bool fromNotification = false)
+    private async Task<AgentActivation> ActivateAgentAsync(RuntimePanel panel, string key, bool fromNotification = false)
     {
         ActivatePanel(panel);
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        if (closing || !Session.Panels.Contains(panel) || !Session.Backend.IsAlive(panel.Record) ||
+            (workspaceWindows.TryGetValue(panel.WorkspaceId, out var view)
+                ? !OperatingSystem.IsWindows() || !VirtualDesktops.OnCurrent(view.Handle) : Session.SelectedWorkspace != panel.WorkspaceId))
+            return AgentActivation.Unavailable;
+
+        if (OperatingSystem.IsWindows())
+        {
+            var deadline = Environment.TickCount64 + 500;
+            while (!HasAgentFocus(panel.Record) && !closing && Environment.TickCount64 < deadline)
+                await Task.Delay(30);
+            if (closing || !HasAgentFocus(panel.Record)) return AgentActivation.Unavailable;
+            if (panel.Record.ClassName == Native.TerminalWindowClass)
+            {
+                try
+                {
+                    if (panel.TerminalTargets.FirstOrDefault(target => target.Key == key) is { } target)
+                        await TerminalAccess.FocusAsync(panel.Record, target);
+                    else if (!await TerminalAccess.SinglePaneAsync(panel.Record))
+                        return AgentActivation.WindowOnly;
+                }
+                catch (Exception exception) when (exception is IOException or InvalidOperationException or TimeoutException or
+                    System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+                {
+                    return AgentActivation.WindowOnly;
+                }
+                if (closing || !HasAgentFocus(panel.Record)) return AgentActivation.Unavailable;
+            }
+        }
         if (fromNotification)
         {
             var card = Session.SelectedWorkspace == panel.WorkspaceId ? cards.GetValueOrDefault(panel.Id) : null;
@@ -140,12 +173,17 @@ internal sealed partial class MainWindow
             if (card is { IsEffectivelyVisible: true }) card.ShowNotificationHighlight(notificationHighlight);
             else notificationHighlight.Stop();
         }
-        if (!OperatingSystem.IsWindows() || panel.TerminalTargets.FirstOrDefault(target => target.Key == key) is not { } target) return;
-        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-        if (closing || !Session.Panels.Contains(panel) ||
-            (workspaceWindows.TryGetValue(panel.WorkspaceId, out var view)
-                ? !VirtualDesktops.OnCurrent(view.Handle) : Session.SelectedWorkspace != panel.WorkspaceId)) return;
-        await TerminalAccess.FocusAsync(panel.Record, target);
+        return AgentActivation.Exact;
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static bool HasAgentFocus(WindowRecord window)
+    {
+        var foreground = Native.GetForegroundWindow();
+        if (foreground == window.Hwnd) return true;
+        if (foreground == 0 || window.Linked) return false;
+        var focused = Native.ForegroundFocus();
+        return focused == window.Hwnd || focused != 0 && Native.IsChild(window.Hwnd, focused);
     }
 
     private async Task SaveTerminalHistoryAsync(RuntimePanel panel)

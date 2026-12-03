@@ -59,11 +59,12 @@ internal sealed class AgentInbox : IDisposable
         return refresh;
     }
 
-    internal string? Record(string key, AgentSignal signal, RuntimePanel? panel, ProjectProfile? project, DateTime now)
+    internal string? Record(string key, AgentSignal signal, RuntimePanel? panel, ProjectProfile? project, DateTime now, bool replay = false)
     {
         if (key.Length is 0 or > 256 || signal.Status is not ("waiting" or "error" or "done")) return null;
         var recent = Recent(now).ToArray();
-        if (signal.EventUtcTicks > 0 && recent.Any(entry => entry.Key == key && entry.SourceTicks >= signal.EventUtcTicks))
+        if (signal.EventUtcTicks > 0 && recent.Any(entry => entry.Key == key && (entry.SourceTicks == signal.EventUtcTicks ||
+            !replay && entry.SourceTicks > signal.EventUtcTicks)))
             return null;
 
         var directory = (string.IsNullOrWhiteSpace(signal.Directory) ? panel?.Record.ProjectDirectory : signal.Directory)?.TrimEnd('\\', '/');
@@ -79,7 +80,8 @@ internal sealed class AgentInbox : IDisposable
 
         var entry = new AgentInboxEntry(Guid.NewGuid().ToString("N"), key, panel?.Id, ShortLabel(panel?.Alias),
             HookProvider.Find(signal.Provider)?.Id, group, ShortLabel(label), signal.Status, now, signal.EventUtcTicks);
-        Update([entry, .. recent.Take(MaximumEntries - 1)]);
+        Update(replay ? recent.Append(entry).OrderByDescending(item => item.ReceivedUtc).Take(MaximumEntries).ToArray() :
+            [entry, .. recent.Take(MaximumEntries - 1)]);
         return entry.Id;
     }
 
@@ -139,20 +141,22 @@ internal sealed class AgentInbox : IDisposable
         return label.Length <= 128 ? label : label[..(char.IsHighSurrogate(label[127]) ? 127 : 128)];
     }
 
-    private void Flush()
+    internal bool Flush()
     {
         lock (writeGate)
         {
             var snapshot = Volatile.Read(ref entries);
-            if (ReferenceEquals(snapshot, written)) return;
+            if (ReferenceEquals(snapshot, written)) return true;
             try
             {
                 Store.Write(path, snapshot);
                 written = snapshot;
+                return true;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SerializationException)
             {
                 Store.Log("Agent inbox: " + exception.Message);
+                return false;
             }
         }
     }
@@ -171,6 +175,22 @@ internal sealed partial class WorkspaceSession
     internal IEnumerable<AgentInboxEntry> InboxEntries(DateTime now) => inbox.Recent(now);
     internal DateTime NextInboxRefresh(DateTime now) => inbox.NextRefresh(now);
 
+    internal bool ReplayAgentOutbox(IEnumerable<AgentOutbox.Item> items)
+    {
+        var changed = false;
+        foreach (var item in items)
+        {
+            var signal = item.Signal;
+            var matches = Panels.Where(panel => panel.HookSessions.Contains(signal.SessionKey) && CanOpenConversation(panel, signal.SessionKey)).Take(2).ToArray();
+            var panel = matches.Length == 1 ? matches[0] : null;
+            var project = panel is null ? UnambiguousTaskProject(signal.Directory)
+                : Config.Projects.FirstOrDefault(candidate => candidate.Id == panel.ProjectId);
+            changed |= inbox.Record(signal.SessionKey, signal, panel, project, new DateTime(signal.EventUtcTicks, DateTimeKind.Utc), replay: true) is not null;
+        }
+        if (changed) AgentActivityChanged?.Invoke();
+        return inbox.Flush();
+    }
+
     internal void MarkInboxRead(string id, bool read = true)
     {
         if (inbox.MarkRead(id, read, DateTime.UtcNow)) AgentActivityChanged?.Invoke();
@@ -187,6 +207,19 @@ internal sealed partial class WorkspaceSession
             return Panels.FirstOrDefault(panel => panel.Id == entry.PanelId);
 
         var matches = Panels.Where(panel => panel.HookSessions.Contains(entry.Key)).Take(2).ToArray();
-        return matches.Length == 1 ? matches[0] : null;
+        return matches.Length == 1 && CanOpenConversation(matches[0], entry.Key) ? matches[0] : null;
+    }
+
+    internal void BindInboxPanel(AgentInboxEntry entry, RuntimePanel panel)
+    {
+        if (!Panels.Contains(panel) || entry.Key.StartsWith("panel:", StringComparison.Ordinal)) return;
+        if (HookSessions.ContainsKey(entry.Key)) BindHook(entry.Key, panel);
+        else
+        {
+            foreach (var item in Panels) item.HookSessions.Remove(entry.Key);
+            panel.HookSessions.Add(entry.Key);
+            RequestSave();
+            AgentActivityChanged?.Invoke();
+        }
     }
 }

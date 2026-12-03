@@ -17,6 +17,7 @@ internal static class DesktopHookVerificationTests
         var backend = (WindowsWindowBackend)session.Backend;
         var enabled = session.Config.AgentNotifications;
         var completion = session.Config.NotifyOnCompletion;
+        var foregroundDenied = false;
         List<uint> notifications = [];
         main.SetAgentNotifications(false, false);
         backend.TestTrayOperation = (uint operation, ref WindowsAttentionTray.NotificationData data) =>
@@ -62,7 +63,8 @@ internal static class DesktopHookVerificationTests
                 observed.Key == HookPayload.SessionKey(actual.Id, key) && observed.Panel == panel,
                 "A configured live hook callback did not verify the real agent session key.");
             await ClickAsync();
-            Pass("The installed Claude, Codex and Gemini callbacks verify terminal-to-notification delivery and click routing. Real-event observation retains the provider session key.");
+            Pass("Installed adapter callbacks verify terminal-to-notification delivery and click routing. Real-event observation retains the provider session key." +
+                (foregroundDenied ? " Synthetic clicks that Windows denied foreground access were reported as unavailable." : ""));
         }
         finally
         {
@@ -78,9 +80,23 @@ internal static class DesktopHookVerificationTests
                 (nint)((notifications[^1] << 16) | WindowsAttentionTray.BalloonUserClick), 2, 1_000, out _);
             for (var step = 0; step < 20 && main.ActiveHookTest?.State == HookTestState.NotificationSent; step++)
                 await Task.Delay(50);
-            Check(main.ActiveHookTest?.State == HookTestState.TargetOpened &&
+            var foreground = Native.GetForegroundWindow();
+            var focus = Native.ForegroundFocus();
+            var expected = panel.Record.Hwnd;
+            var thread = Native.GetWindowThreadProcessId(expected, out _);
+            var gui = new Native.GuiThreadInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<Native.GuiThreadInfo>() };
+            var hasThreadInfo = Native.GetGUIThreadInfo(thread, ref gui);
+            // SendMessage is not a shell user gesture and cannot take foreground from another application.
+            var denied = main.ActiveHookTest?.State == HookTestState.TargetUnavailable && foreground != 0 && foreground != expected &&
+                foreground != Native.GetWindow(expected, 4) && focus != expected && !Native.IsChild(expected, focus) &&
+                hasThreadInfo && gui.Active == expected && (gui.Focus == expected || Native.IsChild(expected, gui.Focus));
+            foregroundDenied |= denied;
+            Check((main.ActiveHookTest?.State == HookTestState.TargetOpened || denied) &&
                 session.SelectedWorkspace == panel.WorkspaceId && session.ActivePanel(session.Current) == panel,
-                "The integration test's notification did not activate its own window.");
+                $"Notification activation state {main.ActiveHookTest?.State}, foreground {foreground:X} ({Native.ClassName(foreground)}), " +
+                $"keyboard focus {focus:X}, expected {expected:X}, owner {Native.GetWindow(expected, 4):X}, " +
+                $"target thread info {hasThreadInfo}, active {gui.Active:X}, focus {gui.Focus:X}, " +
+                $"workspace matched {session.SelectedWorkspace == panel.WorkspaceId}, panel matched {session.ActivePanel(session.Current) == panel}.");
         }
     }
 

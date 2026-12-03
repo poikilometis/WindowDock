@@ -73,6 +73,7 @@ internal sealed class CommandEditor : EditorWindow
         var reuseProcess = Input(command.ReuseProcess ?? "");
         var reuseTitle = Input(command.ReuseTitle ?? "");
         var resumeArguments = Input(command.ResumeArguments ?? "");
+        var taskIssue = Input(command.TaskIssueUrl ?? "");
         var environment = Input(string.Join(Environment.NewLine, command.Environment.Select(e => e.Key + "=" + e.Value)), true);
         var integrations = new List<Choice<string>> { new("", L10n.Get("ProjectDialogs.DoNotConfigure")), new("auto", L10n.Get("ProjectDialogs.DetectAgentAutomatically")) };
         integrations.AddRange(HookProvider.All.Select(p => new Choice<string>(p.Id, p.Name)));
@@ -93,6 +94,7 @@ internal sealed class CommandEditor : EditorWindow
         Field(L10n.Get("Workflow.ReuseProcess"), reuseProcess);
         Field(L10n.Get("Workflow.ReuseTitle"), reuseTitle);
         Field(L10n.Get("Workflow.ResumeArguments"), resumeArguments);
+        Field(L10n.Get("TaskFlow.IssueOptional"), taskIssue);
         ComboBox? resumeSession = null;
         if (sessions is { Count: > 0 })
         {
@@ -113,6 +115,10 @@ internal sealed class CommandEditor : EditorWindow
             command.ReuseProcess = reuseProcess.Text?.Trim() ?? "";
             command.ReuseTitle = reuseTitle.Text?.Trim() ?? "";
             command.ResumeArguments = resumeArguments.Text ?? "";
+            var link = taskIssue.Text?.Trim() ?? "";
+            if (link.Length > 0 && TaskServices.ParseTaskLink(link) is null)
+                throw new InvalidOperationException(L10n.Get("TaskFlow.InvalidIssue"));
+            command.TaskIssueUrl = link.Length > 0 ? link : null;
             if (resumeSession is not null) command.ResumeSessionKey = Value<string>(resumeSession);
             List<EnvironmentEntry> parsed = []; HashSet<string> keys = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             foreach (var line in (environment.Text ?? "").Split('\n').Select(s => s.TrimEnd('\r')).Where(s => !string.IsNullOrWhiteSpace(s)))

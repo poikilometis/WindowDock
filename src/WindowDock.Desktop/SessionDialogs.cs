@@ -20,7 +20,8 @@ internal sealed class PanelPicker : EditorWindow
 
 internal sealed class PendingGroupsWindow : EditorWindow
 {
-    public PendingGroupsWindow(MainWindow host) : base(L10n.Get("RecoveryReport.Title"), 790, 560, L10n.Get("BasicDialogs.Close"))
+    public PendingGroupsWindow(MainWindow host, string? selectedId = null)
+        : base(L10n.Get("RecoveryReport.Title"), 790, 560, L10n.Get("BasicDialogs.Close"))
     {
         var session = host.Session;
         Note(L10n.Get("SessionDialogs.GroupsAreRetainedForUpToDays"));
@@ -49,6 +50,8 @@ internal sealed class PendingGroupsWindow : EditorWindow
         var bind = DockControls.Button(L10n.Get("Recovery.ChooseOpenWindow"), "focus");
         var shortcut = DockControls.Button(L10n.Get("RecoveryReport.EditShortcut"), "settings");
         var forget = DockControls.Button(L10n.Get("SessionDialogs.Forget"), "close");
+        var chooseConversation = DockControls.Button(L10n.Get("RecoveryReport.ChooseConversation"), "search");
+        var freshConversation = DockControls.Button(L10n.Get("RecoveryReport.StartNewConversation"), "add");
         var history = DockControls.Button(L10n.Get("Recovery.TerminalHistory"), "search", () => _ = host.UserActionAsync(async () =>
         {
             if (list.SelectedItem is RecoveryReport { Saved: var saved }) await host.ViewTerminalHistoryAsync(saved.Id, saved.Title, this);
@@ -75,6 +78,17 @@ internal sealed class PendingGroupsWindow : EditorWindow
             session.ForgetPending(saved);
             Update();
         };
+        async Task StartConversationAsync(bool fresh)
+        {
+            if (list.SelectedItem is not RecoveryReport { Saved: var saved }) return;
+            var dialog = new ConversationRecoveryWindow(fresh ? [] : session.RecoveryConversations(saved), fresh);
+            if (!await host.ShowEditorAsync(dialog, this)) return;
+            try { session.StartRecoveryConversation(saved, dialog.SessionKey); Report(""); }
+            catch (Exception exception) { Report(exception.Message); Store.Log(exception.ToString()); }
+            Update();
+        }
+        chooseConversation.Click += (_, _) => _ = host.UserActionAsync(() => StartConversationAsync(fresh: false));
+        freshConversation.Click += (_, _) => _ = host.UserActionAsync(() => StartConversationAsync(fresh: true));
         void UpdateActions()
         {
             var row = list.SelectedItem as RecoveryReport;
@@ -87,7 +101,12 @@ internal sealed class PendingGroupsWindow : EditorWindow
             forget.IsEnabled = active;
             shortcut.IsEnabled = active && OperatingSystem.IsWindows() && !session.HasProjectCommand(saved!);
             history.IsEnabled = OperatingSystem.IsWindows() && row is not null && File.Exists(TerminalAccess.HistoryPath(row.Saved.Id));
-            pendingActions.IsVisible = saved is not null || history.IsEnabled;
+            var conversation = row is { Restored: false, Starting: false } && session.HasProjectCommand(row.Saved) &&
+                (row.Conversation || session.RecoveryConversations(row.Saved).Count > 0);
+            freshConversation.IsVisible = conversation;
+            chooseConversation.IsVisible = conversation && row is not null && session.RecoveryConversations(row.Saved).Count > 0;
+            chooseConversation.IsEnabled = freshConversation.IsEnabled = !busy;
+            pendingActions.IsVisible = saved is not null || history.IsEnabled || conversation;
             retry.IsVisible = bind.IsVisible = shortcut.IsVisible = forget.IsVisible = saved is not null;
             history.IsVisible = history.IsEnabled;
             details.Text = row is null ? "" : string.Join(Environment.NewLine, new[] { row.Launcher, row.Error }
@@ -96,7 +115,7 @@ internal sealed class PendingGroupsWindow : EditorWindow
         }
         void Update()
         {
-            var id = (list.SelectedItem as RecoveryReport)?.Saved.Id;
+            var id = (list.SelectedItem as RecoveryReport)?.Saved.Id ?? selectedId;
             var reports = session.RecoveryReportRows();
             if (!(list.ItemsSource as IEnumerable<RecoveryReport> ?? []).SequenceEqual(reports))
             {
@@ -143,9 +162,27 @@ internal sealed class PendingGroupsWindow : EditorWindow
         Body.Children.Add(list);
         Body.Children.Add(empty);
         Body.Children.Add(details);
-        foreach (var action in new[] { retry, bind, shortcut, forget, history }) pendingActions.Children.Add(action);
+        foreach (var action in new[] { chooseConversation, freshConversation, retry, bind, shortcut, forget, history }) pendingActions.Children.Add(action);
         Body.Children.Add(pendingActions);
         Update();
+    }
+}
+
+internal sealed class ConversationRecoveryWindow : EditorWindow
+{
+    internal string? SessionKey { get; private set; }
+
+    internal ConversationRecoveryWindow(IReadOnlyList<SavedAgentSession> sessions, bool fresh)
+        : base(L10n.Get(fresh ? "RecoveryReport.StartNewConversation" : "RecoveryReport.ChooseConversation"), 615, 300,
+            L10n.Get(fresh ? "RecoveryReport.StartNewConversation" : "RecoveryReport.Retry"))
+    {
+        Note(L10n.Get(fresh ? "RecoveryReport.StartNewHelp" : "RecoveryReport.ChooseConversationHelp"));
+        if (fresh) return;
+        var choices = Choices(sessions.Select(session => new Choice<SavedAgentSession>(session,
+            $"{HookProvider.Find(session.Provider)?.Name} · {session.Id}")), _ => true);
+        Field(L10n.Get("RecoveryReport.SavedConversation"), choices);
+        Commit = () => SessionKey = (choices.SelectedItem as Choice<SavedAgentSession>)?.Value.Key ??
+            throw new InvalidOperationException(L10n.Get("Recovery.NoUniqueAgentSession"));
     }
 }
 
