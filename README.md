@@ -69,6 +69,14 @@ scoop install poikilometis/windowdock
 
 [Scoop](https://scoop.sh) adds a Start menu shortcut and the `WindowDock` command, and keeps the `data` folder across updates. Update with `scoop update windowdock`.
 
+### Uninstall the portable ZIP
+
+Run `.\Uninstall-WindowDock.ps1` from the extracted folder in Windows PowerShell 5.1 or PowerShell 7. The script closes that copy of WindowDock, returns docked windows to the desktop, and removes the packaged files. It keeps the adjacent `data` folder so you can use it again.
+
+For a clean reinstall, run `.\Uninstall-WindowDock.ps1 -RemoveData` to erase that saved workspace. Add `-WhatIf` to preview either operation. The script uses the ZIP's file list, so upgrades may leave older files that came from another archive.
+
+To undo project hook setup, use **… → Agent integrations → Remove setup** for each project before uninstalling. A profile selected with `--data-dir` or `WINDOWDOCK_DATA_DIR` is managed separately. For Scoop installations, use `scoop uninstall windowdock`.
+
 ### Requirements
 
 - Windows x64 with a graphical desktop. The current build is exercised on Windows 11; compatibility with individual third-party apps varies.
