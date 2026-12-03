@@ -34,6 +34,31 @@ internal static class DesktopInteractionTests
         }
         finally { Native.SetWindowPos(host, 0, initial.Left, initial.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE); }
         DesktopSelfTest.Pass("Twenty native host moves keep every visible pane in place synchronously, without waiting for an Avalonia frame.");
+        var transient = visible[0].Record;
+        const uint hostMove = Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE;
+        try
+        {
+            // A pane can briefly hide itself while the host is being moved. Native motion
+            // must not cache a move for that window until it has actually been applied.
+            Native.ShowWindow(transient.Hwnd, 0); // SW_HIDE
+            Native.SetWindowPos(host, 0, initial.Left + 17, initial.Top + 11, 0, 0, hostMove);
+            Native.ShowWindow(transient.Hwnd, 4); // SW_SHOWNOACTIVATE
+            main.TestRefresh();
+            var expected = positions[visible[0].Id]; expected.Offset(17, 11);
+            DesktopSelfTest.Check(Native.GetWindowRect(transient.Hwnd, out var actual) && actual.Rectangle == expected,
+                "A pane that was hidden during the host move stayed at its previous screen position.");
+
+            var edge = new System.Drawing.Rectangle(expected.X, expected.Y, 0, expected.Height);
+            session.Backend.Synchronize(new(host, true), [new(transient, expected, edge, expected, 0)]);
+            DesktopSelfTest.Check(!Native.IsWindowVisible(transient.Hwnd), "A zero-area viewport intersection left the pane visible.");
+        }
+        finally
+        {
+            Native.SetWindowPos(host, 0, initial.Left, initial.Top, 0, 0, hostMove);
+            main.TestRefresh();
+        }
+        DesktopSelfTest.Check(visible.All(panel => Native.IsWindowVisible(panel.Record.Hwnd)), "Restoring the layout did not reveal its native panes.");
+        DesktopSelfTest.Pass("A pane that reappears during host motion uses its current slot, and a pane at a zero-area viewport edge stays hidden.");
         main.OpenAppMenuForTest(); await Task.Delay(70);
         DesktopSelfTest.Check(visible.All(p => Native.IsWindowVisible(p.Record.Hwnd)), "Opening the app menu hides native content.");
         main.ActiveMenu!.Close(); await Task.Delay(70);
@@ -101,6 +126,40 @@ internal static class DesktopInteractionTests
         var minimized = session.Backend.Enumerate().First(c => c.Handle == candidate.Handle);
         DesktopSelfTest.Check(minimized.IsMinimized && session.Collect([minimized]) == 0 && Native.IsIconic(candidate.Handle), "Bulk collection restores a minimized application.");
         Native.ShowWindow(candidate.Handle, 9); await Task.Delay(60);
+        var enabled = Native.IsWindowEnabled(candidate.Handle);
+        WindowRecord? attachedWhileModal = null;
+        try
+        {
+            using (session.Backend.Suspend())
+            {
+                attachedWhileModal = session.Backend.Attach(candidate, session.SelectedWorkspace);
+                DesktopSelfTest.Check(!Native.IsWindowEnabled(candidate.Handle), "A pane added while modal remained interactive.");
+            }
+            DesktopSelfTest.Check(Native.IsWindowEnabled(candidate.Handle) == enabled, "The pane added while modal did not recover its prior input state.");
+        }
+        finally
+        {
+            if (attachedWhileModal is not null)
+                DesktopSelfTest.Check(session.Backend.Release(attachedWhileModal, out _), "Restoring the temporary modal fixture failed.");
+        }
+        DesktopSelfTest.Check(attachedWhileModal is not null && session.Backend.IsAlive(attachedWhileModal),
+            "An intentionally released native window cannot be restored by Undo.");
+        var lostOwner = session.Backend.Attach(candidate, session.SelectedWorkspace);
+        try
+        {
+            Native.SetLong(candidate.Handle, Native.GWLP_HWNDPARENT, lostOwner.Owner);
+            Native.GetWindowRect(candidate.Handle, out var rect);
+            var bounds = rect.Rectangle;
+            session.Backend.Synchronize(new(host, true), [new(lostOwner, bounds, bounds, bounds, 0)]);
+            DesktopSelfTest.Check(!session.Backend.IsAlive(lostOwner) && Native.IsWindow(candidate.Handle),
+                "An HWND that changed owner still looks docked and cannot become a pending window.");
+        }
+        finally
+        {
+            DesktopSelfTest.Check(session.Backend.Release(lostOwner, out _), "Restoring the owner-change fixture failed.");
+            main.TestRefresh();
+        }
+        DesktopSelfTest.Pass("New panes respect modal input suspension, and a live pane that loses its native owner can become pending without losing its HWND.");
         var helper = CreateHelper(0x80, "STATIC", "WindowDock test hidden helper", 0x80000000, 0, 0, 10, 10, 0, 0, 0, 0);
         try
         {

@@ -1,6 +1,6 @@
 namespace WindowDock;
 
-internal sealed record AgentActivity(string Key, RuntimePanel? Panel, AgentSignal Signal, DateTime LastSeen, DateTime StateSince)
+internal sealed record AgentActivity(string Key, RuntimePanel? Panel, AgentSignal Signal, DateTime LastSeen, DateTime StateSince, string? InboxId = null)
 {
     internal bool NeedsAttention => Signal.Status is "waiting" or "error";
 }
@@ -62,40 +62,49 @@ internal sealed partial class WorkspaceSession
 
     private RuntimePanel? Resolve(AgentSignal signal)
     {
-        if (signal.Handle != 0) return Panels.FirstOrDefault(panel => panel.Record.Handle == signal.Handle);
+        if (signal.Handle != 0) return Panels.FirstOrDefault(panel => panel.Record.Handle == signal.Handle && Backend.IsAlive(panel.Record));
+        if (!string.IsNullOrEmpty(signal.AgentId))
+        {
+            var launched = Panels.Where(panel => panel.AgentId == signal.AgentId && Backend.IsAlive(panel.Record)).Take(2).ToArray();
+            if (launched.Length != 0) return launched.Length == 1 ? launched[0] : null;
+        }
         if (!string.IsNullOrEmpty(signal.SessionKey))
         {
-            var bound = Panels.Where(panel => panel.HookSessions.Contains(signal.SessionKey)).ToArray();
+            var bound = Panels.Where(panel => panel.HookSessions.Contains(signal.SessionKey) && Backend.IsAlive(panel.Record)).Take(2).ToArray();
             if (bound.Length > 0) return bound.Length == 1 ? bound[0] : null;
         }
-        if (!string.IsNullOrEmpty(signal.AgentId)) return Panels.FirstOrDefault(panel => panel.AgentId == signal.AgentId);
-        if (signal.ConsoleHandle != 0 && Panels.FirstOrDefault(panel => panel.Record.Handle == signal.ConsoleHandle) is { } console)
+        if (signal.ConsoleHandle != 0 && Panels.FirstOrDefault(panel => panel.Record.Handle == signal.ConsoleHandle && Backend.IsAlive(panel.Record)) is { } console)
             return console;
-        var matches = Panels.Where(panel => signal.ProcessChain?.Any(process => process.Id == panel.Record.ProcessId &&
-            process.StartTicks != 0 && process.StartTicks == panel.Record.ProcessStartTicks) == true).ToArray();
-        return matches.Length == 1 ? matches[0] : null;
+        if (signal.ProcessChain is not { Count: > 0 }) return null;
+        var matches = Panels.Where(panel => signal.ProcessChain.Any(process => process is not null && process.Id == panel.Record.ProcessId &&
+            process.StartTicks != 0 && process.StartTicks == panel.Record.ProcessStartTicks) && Backend.IsAlive(panel.Record)).Take(2).ToArray();
+        return matches.Length == 1 && HasUniqueAgentProcessWindow(matches[0]) ? matches[0] : null;
     }
+
+    private bool HasUniqueAgentProcessWindow(RuntimePanel panel) =>
+        Panels.Count(item => item.Record.ProcessId == panel.Record.ProcessId && item.Record.ProcessStartTicks == panel.Record.ProcessStartTicks) == 1 &&
+        !DesktopWindows(cached: true).Any(candidate => candidate.Handle != panel.Record.Hwnd && candidate.ProcessId == panel.Record.ProcessId &&
+            (candidate.ProcessStartTicks == 0 || candidate.ProcessStartTicks == panel.Record.ProcessStartTicks));
 
     private void ApplySignal(RuntimePanel panel, AgentSignal signal, bool notify = true)
     {
         if (!IsStale(signal, panel.AgentSignalUtcTicks))
         {
             if (!string.IsNullOrWhiteSpace(signal.Directory)) panel.Record.ProjectDirectory = signal.Directory;
-            panel.AgentSignalUtcTicks = Math.Max(panel.AgentSignalUtcTicks, signal.EventUtcTicks);
-            panel.AgentStatus = signal.Status == "clear" ? "" : signal.Status;
-            panel.AgentMessage = signal.Message ?? "";
-            panel.Attention = signal.Status is "waiting" or "done" or "error";
+            if (!signal.SessionViewed)
+            {
+                panel.AgentSignalUtcTicks = Math.Max(panel.AgentSignalUtcTicks, signal.EventUtcTicks);
+                panel.AgentStatus = signal.Status == "clear" ? "" : signal.Status;
+                panel.AgentMessage = signal.Message ?? "";
+                panel.Attention = signal.Status is "waiting" or "done" or "error";
+            }
         }
 
         StoreAgentSession(panel, signal);
 
         if (!string.IsNullOrEmpty(signal.SessionKey))
         {
-            if (!panel.HookSessions.Contains(signal.SessionKey))
-            {
-                panel.HookSessions.Add(signal.SessionKey);
-                RequestSave();
-            }
+            if (panel.RememberHookKey(signal.SessionKey)) RequestSave();
             RecordActivity(signal.SessionKey, HookSessions, signal, panel, notify);
         }
         else
@@ -108,6 +117,15 @@ internal sealed partial class WorkspaceSession
         RuntimePanel? panel, bool notify = true)
     {
         var previous = index.GetValueOrDefault(key);
+        if (signal.SessionViewed && previous is not null && previous.Signal.Status != "clear")
+        {
+            if (panel is not null && previous.PanelId != panel.Id)
+            {
+                index[key] = previous with { PanelId = panel.Id };
+                AgentActivityChanged?.Invoke();
+            }
+            return;
+        }
         var changed = previous?.Signal.Status != signal.Status;
         var now = DateTime.UtcNow;
         var since = changed ? now : previous?.StateSince ?? now;
@@ -116,18 +134,37 @@ internal sealed partial class WorkspaceSession
             foreach (var expired in index.OrderBy(pair => pair.Value.LastSeen).Take(index.Count - 2048).Select(pair => pair.Key).ToArray())
                 index.Remove(expired);
 
-        AgentActivityChanged?.Invoke();
         if (notify && changed && signal.Status is "waiting" or "error" or "done")
-            AgentStatusTransition?.Invoke(new(key, panel, signal, now, since));
+        {
+            var activityKey = ReferenceEquals(index, directSignals) ? "panel:" + key : key;
+            var project = panel?.ProjectId is { } id ? Config.Projects.FirstOrDefault(item => item.Id == id) : null;
+            if (inbox.Record(activityKey, signal, panel, project, now) is { } inboxId)
+                AgentStatusTransition?.Invoke(new(activityKey, panel, signal, now, since, inboxId));
+        }
+        AgentActivityChanged?.Invoke();
     }
 
     public void BindHook(string sessionKey, RuntimePanel panel)
     {
         using var update = BeginUpdate();
         if (!Panels.Contains(panel) || !HookSessions.TryGetValue(sessionKey, out var session)) return;
-        foreach (var item in Panels) item.HookSessions.Remove(sessionKey);
+        UnlinkOtherHookBindings(sessionKey, panel);
         ApplySignal(panel, session.Signal, notify: false);
         RequestSave();
+    }
+
+    private void UnlinkOtherHookBindings(string key, RuntimePanel target)
+    {
+        foreach (var panel in Panels.Where(panel => panel != target))
+        {
+            panel.HookSessions.RemoveAll(item => item == key);
+            panel.TerminalTargets.RemoveAll(item => item.Key == key);
+        }
+        foreach (var saved in Pending)
+        {
+            saved.HookSessions?.RemoveAll(item => item == key);
+            saved.TerminalTargets?.RemoveAll(item => item?.Key == key);
+        }
     }
 
     private void ApplyEarlySignals(RuntimePanel panel)

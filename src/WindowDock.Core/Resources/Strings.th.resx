@@ -1638,4 +1638,770 @@
   <data name="Workflow.NoWaitingAgents" xml:space="preserve">
     <value>ไม่มีเซสชันที่ต้องตรวจสอบ</value>
   </data>
+  <data name="Git.AllWorktrees" xml:space="preserve"><value>เวิร์กทรีทั้งหมด</value></data>
+  <data name="Git.FilterWorktree" xml:space="preserve"><value>กรองตามเวิร์กทรี Git</value></data>
+  <data name="Git.ChooseWorktree" xml:space="preserve"><value>เลือกเวิร์กทรี Git</value></data>
+  <data name="Git.ListWorktrees" xml:space="preserve"><value>แสดงรายการเวิร์กทรี</value></data>
+  <data name="Git.Loading" xml:space="preserve"><value>กำลังโหลดเวิร์กทรี…</value></data>
+  <data name="Git.NoWorktrees" xml:space="preserve"><value>ไม่พบเวิร์กทรี Git ในโฟลเดอร์นี้</value></data>
+  <data name="Git.SelectWorktree" xml:space="preserve"><value>เลือกเวิร์กทรีหนึ่งรายการ</value></data>
+  <data name="Git.ShortcutOwnSettings" xml:space="preserve"><value>ตั้งค่าอาร์กิวเมนต์และตัวแปรสภาพแวดล้อมในทางลัด Windows หรือโปรแกรมเป้าหมาย</value></data>
+  <data name="ExternalLayout.Arrange" xml:space="preserve"><value>จัดหน้าต่างที่ลิงก์ไว้บนจอภาพ</value></data>
+  <data name="ExternalLayout.Summary" xml:space="preserve"><value>จัดหน้าต่างที่ลิงก์ไว้แล้ว {0} จาก {1} หน้าต่าง</value></data>
+  <data name="ExternalLayout.Placed" xml:space="preserve"><value>จัดแล้ว</value></data>
+  <data name="ExternalLayout.Gone" xml:space="preserve"><value>หน้าต่างถูกปิดหรือยกเลิกการลิงก์</value></data>
+  <data name="ExternalLayout.Unresponsive" xml:space="preserve"><value>แอปพลิเคชันไม่ตอบสนอง</value></data>
+  <data name="ExternalLayout.OtherDesktop" xml:space="preserve"><value>หน้าต่างอยู่บนเดสก์ท็อปเสมือนอื่น</value></data>
+  <data name="ExternalLayout.FullScreen" xml:space="preserve"><value>หน้าต่างอยู่ในโหมดเต็มหน้าจอ</value></data>
+  <data name="ExternalLayout.WindowsRefused" xml:space="preserve"><value>Windows ไม่อนุญาตให้ย้ายหน้าต่าง</value></data>
+  <data name="ExternalLayout.OutsideTile" xml:space="preserve"><value>หน้าต่างไม่พอดีกับพื้นที่ที่กำหนด</value></data>
+  <data name="AgentInbox.Inbox" xml:space="preserve">
+    <value>กล่องข้อความ</value>
+  </data>
+  <data name="AgentInbox.History" xml:space="preserve">
+    <value>ประวัติ</value>
+  </data>
+  <data name="AgentInbox.Live" xml:space="preserve">
+    <value>สถานะปัจจุบัน</value>
+  </data>
+  <data name="AgentInbox.NoUnread" xml:space="preserve">
+    <value>ไม่มีเหตุการณ์ที่ยังไม่ได้อ่าน</value>
+  </data>
+  <data name="AgentInbox.OtherSessions" xml:space="preserve">
+    <value>เซสชันอื่น</value>
+  </data>
+  <data name="AgentInbox.RequestedInput" xml:space="preserve">
+    <value>ขอให้ผู้ใช้ตอบ</value>
+  </data>
+  <data name="AgentInbox.Elapsed" xml:space="preserve">
+    <value>{0} ที่แล้ว</value>
+  </data>
+  <data name="AgentInbox.MarkRead" xml:space="preserve">
+    <value>ทำเครื่องหมายว่าอ่านแล้ว</value>
+  </data>
+  <data name="AgentInbox.MarkUnread" xml:space="preserve">
+    <value>ทำเครื่องหมายว่ายังไม่ได้อ่าน</value>
+  </data>
+  <data name="AgentInbox.Snooze" xml:space="preserve">
+    <value>เลื่อน 15 นาที</value>
+  </data>
+  <data name="AgentInbox.Resume" xml:space="preserve">
+    <value>ยกเลิกการเลื่อน</value>
+  </data>
+  <data name="AgentInbox.SnoozedUntil" xml:space="preserve">
+    <value>เลื่อนถึง {0}</value>
+  </data>
+  <data name="AgentInbox.UnreadCount" xml:space="preserve">
+    <value>กล่องข้อความของเอเจนต์ · ยังไม่ได้อ่าน {0}</value>
+  </data>
+  <data name="Snapshots.Menu" xml:space="preserve">
+    <value>สแนปช็อตและเทมเพลต</value>
+  </data>
+  <data name="Snapshots.Save" xml:space="preserve">
+    <value>บันทึกสแนปช็อตพร้อมชื่อ…</value>
+  </data>
+  <data name="Snapshots.Saved" xml:space="preserve">
+    <value>บันทึกสแนปช็อต “{0}” แล้ว</value>
+  </data>
+  <data name="Snapshots.Open" xml:space="preserve">
+    <value>สแนปช็อตพื้นที่ทำงาน…</value>
+  </data>
+  <data name="Snapshots.Empty" xml:space="preserve">
+    <value>บันทึกสแนปช็อตเพื่อเปรียบเทียบหรือคืนค่าพื้นที่ทำงานนี้ในภายหลัง</value>
+  </data>
+  <data name="Snapshots.Preview" xml:space="preserve">
+    <value>ดูการเปลี่ยนแปลง</value>
+  </data>
+  <data name="Snapshots.Restore" xml:space="preserve">
+    <value>คืนค่าสแนปช็อต</value>
+  </data>
+  <data name="Snapshots.RestoreScope" xml:space="preserve">
+    <value>สิ่งที่จะคืนค่า</value>
+  </data>
+  <data name="Snapshots.AllTabs" xml:space="preserve">
+    <value>แท็บและกฎทั้งหมด</value>
+  </data>
+  <data name="Snapshots.Current" xml:space="preserve">
+    <value>เค้าโครงปัจจุบัน</value>
+  </data>
+  <data name="Snapshots.Snapshot" xml:space="preserve">
+    <value>เค้าโครงที่บันทึก</value>
+  </data>
+  <data name="Snapshots.NoWindows" xml:space="preserve">
+    <value>ไม่มีหน้าต่าง</value>
+  </data>
+  <data name="Snapshots.RestoreHelp" xml:space="preserve">
+    <value>หน้าต่างที่พร้อมใช้งานจะเชื่อมต่ออีกครั้ง หน้าต่างส่วนเกินจะกลับไปยังเดสก์ท็อป ส่วนหน้าต่างที่ไม่พบจะอยู่ในรายการรอดำเนินการ</value>
+  </data>
+  <data name="Snapshots.Restored" xml:space="preserve">
+    <value>คืนค่าสแนปช็อต “{0}” แล้ว</value>
+  </data>
+  <data name="Snapshots.RestoredWithUnreleased" xml:space="preserve">
+    <value>คืนค่าสแนปช็อต “{0}” แล้ว หน้าต่างที่แยกออกไม่ได้อยู่ในแท็บแยก</value>
+  </data>
+  <data name="Snapshots.UnreleasedTab" xml:space="preserve">
+    <value>หน้าต่างจากเค้าโครงก่อนหน้า</value>
+  </data>
+  <data name="Snapshots.TabWindowCounts" xml:space="preserve">
+    <value>แท็บ {0} · หน้าต่าง {1}</value>
+  </data>
+  <data name="Snapshots.Change.Added" xml:space="preserve">
+    <value>เพิ่ม</value>
+  </data>
+  <data name="Snapshots.Change.Removed" xml:space="preserve">
+    <value>นำออก</value>
+  </data>
+  <data name="Snapshots.Change.Modified" xml:space="preserve">
+    <value>เปลี่ยนแปลง</value>
+  </data>
+  <data name="Snapshots.Change.Same" xml:space="preserve">
+    <value>ไม่เปลี่ยนแปลง</value>
+  </data>
+  <data name="Snapshots.InvalidSnapshot" xml:space="preserve">
+    <value>สแนปช็อตพื้นที่ทำงานนี้ไม่ถูกต้อง</value>
+  </data>
+  <data name="Snapshots.TemplateFile" xml:space="preserve">
+    <value>เทมเพลต WindowDock</value>
+  </data>
+  <data name="Snapshots.ExportTemplate" xml:space="preserve">
+    <value>ส่งออกเทมเพลต…</value>
+  </data>
+  <data name="Snapshots.ImportTemplate" xml:space="preserve">
+    <value>นำเข้าเทมเพลต…</value>
+  </data>
+  <data name="Snapshots.Exported" xml:space="preserve">
+    <value>ส่งออกเทมเพลตพื้นที่ทำงานแล้ว</value>
+  </data>
+  <data name="Snapshots.LocalFileRequired" xml:space="preserve">
+    <value>เลือกไฟล์ในเครื่อง</value>
+  </data>
+  <data name="Snapshots.Import" xml:space="preserve">
+    <value>เพิ่มแท็บ</value>
+  </data>
+  <data name="Snapshots.ImportHelp" xml:space="preserve">
+    <value>เพิ่มแท็บและกฎในพื้นที่ทำงานปัจจุบัน ตรวจสอบรายการก่อนนำเข้า</value>
+  </data>
+  <data name="Snapshots.MappingHelp" xml:space="preserve">
+    <value>ระบุพาธและจอแสดงผลด้านล่าง ระบบจะข้ามกฎที่ยังไม่ได้ระบุพาธ</value>
+  </data>
+  <data name="Snapshots.EnableRules" xml:space="preserve">
+    <value>เปิดใช้กฎจับหน้าต่างที่นำเข้า</value>
+  </data>
+  <data name="Snapshots.MainWindow" xml:space="preserve">
+    <value>เก็บไว้ในหน้าต่างหลัก</value>
+  </data>
+  <data name="Snapshots.Binding.Directory" xml:space="preserve">
+    <value>โฟลเดอร์โครงการ</value>
+  </data>
+  <data name="Snapshots.Binding.Executable" xml:space="preserve">
+    <value>ไฟล์ปฏิบัติการ</value>
+  </data>
+  <data name="Snapshots.Binding.Image" xml:space="preserve">
+    <value>ภาพพื้นหลัง</value>
+  </data>
+  <data name="Snapshots.Binding.Display" xml:space="preserve">
+    <value>จอแสดงผล</value>
+  </data>
+  <data name="Snapshots.Exclusion" xml:space="preserve">
+    <value>ข้อยกเว้น</value>
+  </data>
+  <data name="Snapshots.CaptureRule" xml:space="preserve">
+    <value>กฎจับหน้าต่าง</value>
+  </data>
+  <data name="Snapshots.InvalidTemplate" xml:space="preserve">
+    <value>ไฟล์นี้ไม่ใช่เทมเพลต WindowDock ที่รองรับ</value>
+  </data>
+  <data name="Snapshots.Imported" xml:space="preserve">
+    <value>นำเข้าแท็บ {0} รายการและกฎ {1} รายการ ข้ามกฎ {2} รายการ</value>
+  </data>
+  <data name="ExternalLayout.DisplayUnavailable" xml:space="preserve"><value>จอภาพที่เลือกไม่พร้อมใช้งานแล้ว</value></data>
+  <data name="RecoveryReport.Title" xml:space="preserve">
+    <value>กู้คืนหน้าต่าง</value>
+  </data>
+  <data name="RecoveryReport.Empty" xml:space="preserve">
+    <value>ไม่มีหน้าต่างที่รอหรือผลการกู้คืน</value>
+  </data>
+  <data name="RecoveryReport.RestoreAll" xml:space="preserve">
+    <value>กู้คืนทั้งหมด</value>
+  </data>
+  <data name="RecoveryReport.Retry" xml:space="preserve">
+    <value>ลองหน้าต่างนี้อีกครั้ง</value>
+  </data>
+  <data name="RecoveryReport.EditShortcut" xml:space="preserve">
+    <value>ตรวจสอบทางลัด…</value>
+  </data>
+  <data name="RecoveryReport.Unchecked" xml:space="preserve">
+    <value>ยังไม่ได้ตรวจสอบ</value>
+  </data>
+  <data name="RecoveryReport.Unavailable" xml:space="preserve">
+    <value>ไม่สามารถจัดการหน้าต่างได้</value>
+  </data>
+  <data name="RecoveryReport.TabFull" xml:space="preserve">
+    <value>แท็บที่บันทึกไม่มีที่ว่าง</value>
+  </data>
+  <data name="RecoveryReport.NoMatch" xml:space="preserve">
+    <value>ไม่พบหน้าต่างที่เปิดอยู่ตรงกัน</value>
+  </data>
+  <data name="RecoveryReport.Ambiguous" xml:space="preserve">
+    <value>ต้องยืนยันหน้าต่างที่อาจตรงกัน</value>
+  </data>
+  <data name="RecoveryReport.SeveralMatches" xml:space="preserve">
+    <value>พบ {0} หน้าต่างที่อาจตรงกัน เลือกหน้าต่างที่ถูกต้อง</value>
+  </data>
+  <data name="RecoveryReport.AttachFailed" xml:space="preserve">
+    <value>พบหน้าต่างแต่ไม่สามารถเชื่อมได้</value>
+  </data>
+  <data name="RecoveryReport.ShortcutUnavailable" xml:space="preserve">
+    <value>ไม่พบไฟล์ทางลัดหรือเข้าถึงไม่ได้</value>
+  </data>
+  <data name="RecoveryReport.ShortcutManual" xml:space="preserve">
+    <value>ปิดการเปิดทางลัดนี้อัตโนมัติ</value>
+  </data>
+  <data name="RecoveryReport.ShortcutStarting" xml:space="preserve">
+    <value>กำลังเปิดทางลัดและรอหน้าต่าง…</value>
+  </data>
+  <data name="RecoveryReport.ShortcutTimedOut" xml:space="preserve">
+    <value>เปิดทางลัดแล้วแต่หน้าต่างไม่ปรากฏ</value>
+  </data>
+  <data name="RecoveryReport.ShortcutFailed" xml:space="preserve">
+    <value>ไม่สามารถเปิดทางลัดได้</value>
+  </data>
+  <data name="RecoveryReport.ShortcutBusy" xml:space="preserve">
+    <value>ตรวจสอบการเปิดทางลัดครั้งก่อน</value>
+  </data>
+  <data name="RecoveryReport.ProjectManual" xml:space="preserve">
+    <value>ปิดการเปิดโครงการนี้อัตโนมัติ</value>
+  </data>
+  <data name="RecoveryReport.ProjectStarting" xml:space="preserve">
+    <value>เริ่มคำสั่งโครงการแล้ว กำลังรอหน้าต่าง…</value>
+  </data>
+  <data name="RecoveryReport.ProjectTimedOut" xml:space="preserve">
+    <value>เริ่มคำสั่งแล้วแต่หน้าต่างไม่ปรากฏ</value>
+  </data>
+  <data name="RecoveryReport.ProjectFailed" xml:space="preserve">
+    <value>กู้คืนหน้าต่างโครงการไม่ได้</value>
+  </data>
+  <data name="RecoveryReport.TerminalStarting" xml:space="preserve">
+    <value>กำลังรอ Windows Terminal…</value>
+  </data>
+  <data name="RecoveryReport.TerminalTimedOut" xml:space="preserve">
+    <value>เปิด Windows Terminal แล้วแต่ไม่พบหน้าต่างที่ตรงกัน</value>
+  </data>
+  <data name="RecoveryReport.TerminalFailed" xml:space="preserve">
+    <value>เปิด Windows Terminal ไม่ได้</value>
+  </data>
+  <data name="RecoveryReport.LiveAttached" xml:space="preserve">
+    <value>เชื่อมกลับไปยังหน้าต่างที่เปิดอยู่แล้ว</value>
+  </data>
+  <data name="RecoveryReport.ShortcutAttached" xml:space="preserve">
+    <value>กู้คืนจากทางลัดที่บันทึก</value>
+  </data>
+  <data name="RecoveryReport.ProjectAttached" xml:space="preserve">
+    <value>กู้คืนด้วยคำสั่งโครงการ</value>
+  </data>
+  <data name="RecoveryReport.ManualAttached" xml:space="preserve">
+    <value>กู้คืนโดยเลือกหน้าต่างที่เปิดอยู่</value>
+  </data>
+  <data name="HookTest.Title" xml:space="preserve">
+    <value>ทดสอบการผสานรวม</value>
+  </data>
+  <data name="HookTest.DetectWindow" xml:space="preserve">
+    <value>ตรวจหาจากเหตุการณ์</value>
+  </data>
+  <data name="HookTest.NoConfiguredHook" xml:space="preserve">
+    <value>ตั้งค่า {0} ให้โครงการนี้ก่อน ฮุกต้องชี้มาที่ WindowDock ชุดนี้</value>
+  </data>
+  <data name="HookTest.TerminalHelp" xml:space="preserve">
+    <value>เรียกใช้คำสั่งที่คัดลอกใน PowerShell ของเทอร์มินัลเป้าหมายเพื่อทดสอบฮุกที่ติดตั้ง หรือเลือกรอกิจกรรมแล้วส่งข้อความถึงเอเจนต์เพื่อดูว่าเอเจนต์เรียกฮุกเอง</value>
+  </data>
+  <data name="HookTest.CopyCommand" xml:space="preserve">
+    <value>คัดลอกคำสั่งและปิด</value>
+  </data>
+  <data name="HookTest.ObserveAgent" xml:space="preserve">
+    <value>รอเหตุการณ์จากเอเจนต์</value>
+  </data>
+  <data name="HookTest.ClipboardUnavailable" xml:space="preserve">
+    <value>ไม่สามารถเข้าถึงคลิปบอร์ด</value>
+  </data>
+  <data name="HookTest.Status" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="HookTest.Received" xml:space="preserve">
+    <value>WindowDock ได้รับเหตุการณ์ของฮุก</value>
+  </data>
+  <data name="HookTest.ReceivedWithPanel" xml:space="preserve">
+    <value>ได้รับเหตุการณ์ของฮุก หน้าต่างที่ตรงกัน: {0}</value>
+  </data>
+  <data name="HookTest.WaitingForCommand" xml:space="preserve">
+    <value>เรียกใช้คำสั่งที่คัดลอกในเทอร์มินัลเป้าหมาย</value>
+  </data>
+  <data name="HookTest.WaitingForAgent" xml:space="preserve">
+    <value>ส่งข้อความถึงเอเจนต์ในเทอร์มินัลเป้าหมาย</value>
+  </data>
+  <data name="HookTest.CommandStarted" xml:space="preserve">
+    <value>คำสั่งทดสอบถึง WindowDock แล้ว กำลังรอฮุก…</value>
+  </data>
+  <data name="HookTest.CallbackMissing" xml:space="preserve">
+    <value>เทอร์มินัลเชื่อมต่อแล้ว แต่การตอบกลับของฮุกไม่ถึง WindowDock</value>
+  </data>
+  <data name="HookTest.NoEvent" xml:space="preserve">
+    <value>ไม่ได้รับเหตุการณ์ทดสอบภายในสองนาที</value>
+  </data>
+  <data name="HookTest.ExecutionFailed" xml:space="preserve">
+    <value>ไม่สามารถเรียกใช้ฮุกที่ติดตั้งจากเทอร์มินัลนี้</value>
+  </data>
+  <data name="HookTest.NoPanel" xml:space="preserve">
+    <value>ไม่พบแผงที่เปิดอยู่ ผูกเอเจนต์ในเซสชันหรือเพิ่มหน้าต่างของเอเจนต์</value>
+  </data>
+  <data name="HookTest.WrongPanel" xml:space="preserve">
+    <value>เหตุการณ์ตรงกับหน้าต่างอื่น ตรวจสอบเทอร์มินัลเป้าหมายและทดสอบอีกครั้ง</value>
+  </data>
+  <data name="HookTest.NotificationsOff" xml:space="preserve">
+    <value>พบหน้าต่างที่ตรงกัน เปิดการแจ้งเตือนเอเจนต์เพื่อทดสอบการคลิก</value>
+  </data>
+  <data name="HookTest.NotificationRejected" xml:space="preserve">
+    <value>พบหน้าต่างที่ตรงกัน แต่ Windows ไม่ยอมรับการแจ้งเตือน</value>
+  </data>
+  <data name="HookTest.NotificationSent" xml:space="preserve">
+    <value>Windows รับการแจ้งเตือนทดสอบแล้ว คลิกเพื่อตรวจสอบปลายทาง</value>
+  </data>
+  <data name="HookTest.Notification" xml:space="preserve">
+    <value>ทดสอบการผสานรวมสำหรับ {0}</value>
+  </data>
+  <data name="HookTest.ClickDeferred" xml:space="preserve">
+    <value>คลิกการแจ้งเตือนแล้ว ปิดการตั้งค่าเพื่อตรวจสอบปลายทาง</value>
+  </data>
+  <data name="HookTest.TargetUnavailable" xml:space="preserve">
+    <value>หน้าต่างทดสอบไม่พร้อมใช้งานบนเดสก์ท็อปนี้อีกต่อไป</value>
+  </data>
+  <data name="HookTest.TargetOpened" xml:space="preserve">
+    <value>การคลิกการแจ้งเตือนเปิดหน้าต่างที่ตรงกันแล้ว</value>
+  </data>
+  <data name="HookTest.TerminalTargetUnavailable" xml:space="preserve">
+    <value>เปิดหน้าต่างแล้ว ตรวจสอบการผูกแท็บหรือบานหน้าต่างเทอร์มินัลที่บันทึกไว้</value>
+  </data>
+  <data name="HookTest.CannotConnect" xml:space="preserve">
+    <value>ไม่สามารถเชื่อมต่อ WindowDock เพื่อทดสอบ เริ่มการทดสอบใหม่แล้วเรียกใช้คำสั่งในเทอร์มินัลเป้าหมาย</value>
+  </data>
+  <data name="HookTest.ReadResult" xml:space="preserve">
+    <value>ดูผลใน WindowDock ที่การผสานรวมเอเจนต์ → ทดสอบการผสานรวม</value>
+  </data>
+  <data name="Snapshots.UndoPending" xml:space="preserve">
+    <value>เลิกทำ “{0}” แล้ว มีหน้าต่างรอเชื่อมต่ออีกครั้ง {1} หน้าต่าง</value>
+  </data>
+  <data name="ProfileReset.Title" xml:space="preserve">
+    <value>ล้างข้อมูลโปรไฟล์</value>
+  </data>
+  <data name="ProfileReset.Apply" xml:space="preserve">
+    <value>ล้างและเริ่มใหม่</value>
+  </data>
+  <data name="ProfileReset.ActiveProfile" xml:space="preserve">
+    <value>โปรไฟล์ที่ใช้งาน</value>
+  </data>
+  <data name="ProfileReset.Scope" xml:space="preserve">
+    <value>หน้าต่างที่ยึดไว้จะกลับไปที่เดสก์ท็อประหว่างเริ่ม WindowDock ใหม่ จัดการฮุกที่ติดตั้งไว้ได้ในการผสานรวมเอเจนต์ และตั้งค่าเทอร์มินัลได้ใน Windows Terminal</value>
+  </data>
+  <data name="ProfileReset.SelectAll" xml:space="preserve">
+    <value>เลือกทั้งหมด</value>
+  </data>
+  <data name="ProfileReset.SelectedCount" xml:space="preserve">
+    <value>เลือกแล้ว {0} จาก {1}</value>
+  </data>
+  <data name="ProfileReset.ChooseCategory" xml:space="preserve">
+    <value>เลือกอย่างน้อยหนึ่งหมวดหมู่</value>
+  </data>
+  <data name="ProfileReset.Group.Windows" xml:space="preserve">
+    <value>หน้าต่างและการเริ่มต้น</value>
+  </data>
+  <data name="ProfileReset.Group.Settings" xml:space="preserve">
+    <value>การตั้งค่าแอป</value>
+  </data>
+  <data name="ProfileReset.Group.History" xml:space="preserve">
+    <value>ประวัติและสแนปช็อต</value>
+  </data>
+  <data name="ProfileReset.FullReset" xml:space="preserve">
+    <value>การรีเซ็ตทั้งหมดจะลบแท็บที่สร้างไว้ด้วย</value>
+  </data>
+  <data name="ProfileReset.Restarted" xml:space="preserve">
+    <value>ล้างข้อมูลโปรไฟล์ที่เลือกแล้ว</value>
+  </data>
+  <data name="ProfileReset.ApplyFailed" xml:space="preserve">
+    <value>ล้างข้อมูลโปรไฟล์ที่เลือกไม่ได้ {0}</value>
+  </data>
+  <data name="ProfileReset.RestartFailed" xml:space="preserve">
+    <value>เริ่ม WindowDock ใหม่ไม่ได้ {0}</value>
+  </data>
+  <data name="ProfileReset.Busy" xml:space="preserve">
+    <value>รอให้ WindowDock ทำงานปัจจุบันเสร็จก่อน</value>
+  </data>
+  <data name="ProfileReset.Layout" xml:space="preserve">
+    <value>ตำแหน่งและการจัดวางหน้าต่าง</value>
+  </data>
+  <data name="ProfileReset.Layout.Detail" xml:space="preserve">
+    <value>รีเซ็ตตำแหน่ง WindowDock การผูกจอภาพ และการจัดวางแท็บ</value>
+  </data>
+  <data name="ProfileReset.Startup" xml:space="preserve">
+    <value>เปิดอัตโนมัติเมื่อเริ่มต้น</value>
+  </data>
+  <data name="ProfileReset.Startup.Detail" xml:space="preserve">
+    <value>ปิดการเปิดโปรเจ็กต์ ทางลัด และ Windows Terminal เมื่อเปิด WindowDock</value>
+  </data>
+  <data name="ProfileReset.PendingWindows" xml:space="preserve">
+    <value>หน้าต่างที่รอกู้คืน</value>
+  </data>
+  <data name="ProfileReset.PendingWindows.Detail" xml:space="preserve">
+    <value>ลืมหน้าต่างที่รอการกู้คืน</value>
+  </data>
+  <data name="ProfileReset.SavedWindows" xml:space="preserve">
+    <value>หน้าต่างที่บันทึกทั้งหมด</value>
+  </data>
+  <data name="ProfileReset.SavedWindows.Detail" xml:space="preserve">
+    <value>ลบการเชื่อมโยงที่บันทึกไว้ของหน้าต่างที่ยึดไว้และที่รอกู้คืนทั้งหมด</value>
+  </data>
+  <data name="ProfileReset.Projects" xml:space="preserve">
+    <value>โปรเจ็กต์และทางลัด</value>
+  </data>
+  <data name="ProfileReset.Projects.Detail" xml:space="preserve">
+    <value>ลบโปรไฟล์โปรเจ็กต์ คำสั่งเปิดแอป และการเชื่อมโยงทางลัดที่บันทึกไว้</value>
+  </data>
+  <data name="ProfileReset.Rules" xml:space="preserve">
+    <value>กฎการรวบรวมหน้าต่าง</value>
+  </data>
+  <data name="ProfileReset.Rules.Detail" xml:space="preserve">
+    <value>ลบกฎการรวบรวมอัตโนมัติและข้อยกเว้น</value>
+  </data>
+  <data name="ProfileReset.Appearance" xml:space="preserve">
+    <value>รูปลักษณ์</value>
+  </data>
+  <data name="ProfileReset.Appearance.Detail" xml:space="preserve">
+    <value>รีเซ็ตธีม สี สไตล์หน้าต่าง และพื้นหลังแท็บ</value>
+  </data>
+  <data name="ProfileReset.Preferences" xml:space="preserve">
+    <value>การทำงานของแอป</value>
+  </data>
+  <data name="ProfileReset.Preferences.Detail" xml:space="preserve">
+    <value>รีเซ็ตแป้นลัด การเลื่อนเมื่อวางเมาส์ โหมดพัก และการแจ้งเตือน</value>
+  </data>
+  <data name="ProfileReset.AgentData" xml:space="preserve">
+    <value>ข้อมูลเอเจนต์</value>
+  </data>
+  <data name="ProfileReset.AgentData.Detail" xml:space="preserve">
+    <value>ล้างกล่องข้อความ เซสชันที่บันทึกไว้ และการผูกเทอร์มินัล</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory" xml:space="preserve">
+    <value>ประวัติเทอร์มินัล</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory.Detail" xml:space="preserve">
+    <value>ลบผลลัพธ์ที่บันทึกไว้และปิดการบันทึกอัตโนมัติ</value>
+  </data>
+  <data name="ProfileReset.Snapshots" xml:space="preserve">
+    <value>สแนปช็อตพื้นที่ทำงาน</value>
+  </data>
+  <data name="ProfileReset.Snapshots.Detail" xml:space="preserve">
+    <value>ลบสแนปช็อตพื้นที่ทำงานที่ตั้งชื่อไว้</value>
+  </data>
+  <data name="ProfileReset.Diagnostics" xml:space="preserve">
+    <value>การวินิจฉัย</value>
+  </data>
+  <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
+    <value>ลบบันทึกการวินิจฉัยในเครื่อง</value>
+  </data>
+  <data name="ForegroundCapture.Title" xml:space="preserve">
+    <value>จับหน้าต่างที่ใช้งานอยู่</value>
+  </data>
+  <data name="ForegroundCapture.Dock" xml:space="preserve">
+    <value>ฝังใน WindowDock</value>
+  </data>
+  <data name="ForegroundCapture.Link" xml:space="preserve">
+    <value>เก็บเป็นหน้าต่างภายนอก</value>
+  </data>
+  <data name="ForegroundCapture.Mode" xml:space="preserve">
+    <value>โหมดการจับ</value>
+  </data>
+  <data name="ForegroundCapture.Add" xml:space="preserve">
+    <value>จับหน้าต่าง</value>
+  </data>
+  <data name="ForegroundCapture.Unavailable" xml:space="preserve">
+    <value>ไม่สามารถจับหน้าต่างที่ใช้งานอยู่ได้</value>
+  </data>
+  <data name="ForegroundCapture.Excluded" xml:space="preserve">
+    <value>กฎ “{0}” ปิดกั้นการจับหน้าต่าง</value>
+  </data>
+  <data name="ForegroundCapture.NoSpace" xml:space="preserve">
+    <value>แท็บพื้นที่ทำงานทั้งหมดเต็มแล้ว</value>
+  </data>
+  <data name="ForegroundCapture.Captured" xml:space="preserve">
+    <value>เพิ่ม {0} ไปยัง {1} แล้ว</value>
+  </data>
+  <data name="ForegroundCapture.FirstArea" xml:space="preserve">
+    <value>{0} · พื้นที่ว่างแรก</value>
+  </data>
+  <data name="ForegroundCapture.Slot" xml:space="preserve">
+    <value>{0} · ตำแหน่ง {1}</value>
+  </data>
+  <data name="DisplayProfiles.Laptop" xml:space="preserve">
+    <value>แล็ปท็อป</value>
+  </data>
+  <data name="DisplayProfiles.Dock" xml:space="preserve">
+    <value>แท่นเชื่อมต่อ</value>
+  </data>
+  <data name="DisplayProfiles.Title" xml:space="preserve">
+    <value>โปรไฟล์จอภาพ</value>
+  </data>
+  <data name="DisplayProfiles.Help" xml:space="preserve">
+    <value>WindowDock จะสลับโปรไฟล์เมื่อจอภาพที่เชื่อมต่อเปลี่ยนไป แต่ละโปรไฟล์จดจำผังแท็บและการกำหนดจอภาพ</value>
+  </data>
+  <data name="DisplayProfiles.Active" xml:space="preserve">
+    <value>ใช้งานอยู่ · {0} จอ</value>
+  </data>
+  <data name="DisplayProfiles.Inactive" xml:space="preserve">
+    <value>{0} จอ</value>
+  </data>
+  <data name="DisplayProfiles.EmptyName" xml:space="preserve">
+    <value>ป้อนชื่อสำหรับแต่ละโปรไฟล์</value>
+  </data>
+  <data name="AgentServices.Title" xml:space="preserve"><value>บริการเอเจนต์</value></data>
+  <data name="CloudAgents.Title" xml:space="preserve"><value>เอเจนต์บนคลาวด์</value></data>
+  <data name="AgentServices.CopilotRepositories" xml:space="preserve"><value>ที่เก็บ GitHub</value></data>
+  <data name="AgentServices.CloudHelp" xml:space="preserve"><value>ป้อนเจ้าของ/ที่เก็บหนึ่งรายการต่อบรรทัด ใช้ WINDOWDOCK_GITHUB_AGENT_TOKEN สำหรับ GitHub และ ANTHROPIC_API_KEY สำหรับ Claude</value></data>
+  <data name="AgentServices.WaitingOnly" xml:space="preserve"><value>เฉพาะที่รอหรือเกิดข้อผิดพลาด</value></data>
+  <data name="AgentServices.Refresh" xml:space="preserve"><value>รีเฟรช</value></data>
+  <data name="AgentServices.OpenSession" xml:space="preserve"><value>เปิดเซสชัน</value></data>
+  <data name="AgentServices.OpenPullRequest" xml:space="preserve"><value>เปิด Pull Request</value></data>
+  <data name="AgentServices.NoCloudAgents" xml:space="preserve"><value>ไม่มีเซสชันบนคลาวด์</value></data>
+  <data name="AgentServices.Loading" xml:space="preserve"><value>กำลังโหลด…</value></data>
+  <data name="AgentServices.MissingToken" xml:space="preserve"><value>{0} ต้องใช้ตัวแปรสภาพแวดล้อม {1}</value></data>
+  <data name="AgentServices.RequestFailed" xml:space="preserve"><value>ไม่สามารถโหลด {0} ได้ {1}</value></data>
+  <data name="AgentServices.Unavailable" xml:space="preserve"><value>ตรวจสอบบริการแล้วลองอีกครั้ง</value></data>
+  <data name="AgentServices.State.working" xml:space="preserve"><value>กำลังทำงาน</value></data>
+  <data name="AgentServices.State.waiting" xml:space="preserve"><value>รอข้อมูล</value></data>
+  <data name="AgentServices.State.done" xml:space="preserve"><value>เสร็จแล้ว</value></data>
+  <data name="AgentServices.State.error" xml:space="preserve"><value>ข้อผิดพลาด</value></data>
+  <data name="AgentServices.State.closed" xml:space="preserve"><value>ปิดแล้ว</value></data>
+  <data name="AgentServices.State.queued" xml:space="preserve"><value>อยู่ในคิว</value></data>
+  <data name="AgentServices.State.idle" xml:space="preserve"><value>ว่าง</value></data>
+  <data name="AgentServices.State.unknown" xml:space="preserve"><value>ไม่ทราบ</value></data>
+  <data name="AgentServices.Mcp" xml:space="preserve"><value>MCP ในเครื่อง</value></data>
+  <data name="AgentServices.McpHelp" xml:space="preserve"><value>ไคลเอนต์ MCP ที่ทำงานในชื่อผู้ใช้ Windows เดียวกันอ่านพื้นที่ทำงานและสถานะเอเจนต์ได้</value></data>
+  <data name="AgentServices.McpEnable" xml:space="preserve"><value>เปิด MCP แบบอ่านอย่างเดียว</value></data>
+  <data name="AgentServices.McpConfig" xml:space="preserve"><value>การตั้งค่า VS Code</value></data>
+  <data name="AgentServices.Copy" xml:space="preserve"><value>คัดลอก</value></data>
+  <data name="AgentServices.McpUnavailable" xml:space="preserve"><value>WindowDock ปิดอยู่หรือปิดใช้งาน MCP ในเครื่อง</value></data>
+  <data name="AgentServices.Summary" xml:space="preserve"><value>สรุปโปรเจกต์ด้วย Ollama</value></data>
+  <data name="AgentServices.SummaryScope" xml:space="preserve"><value>โปรเจกต์หรือแท็บ</value></data>
+  <data name="AgentServices.Model" xml:space="preserve"><value>โมเดล Ollama</value></data>
+  <data name="AgentServices.IncludeEvents" xml:space="preserve"><value>รวมเหตุการณ์ของเอเจนต์</value></data>
+  <data name="AgentServices.IncludeChanges" xml:space="preserve"><value>รวมไฟล์ที่เปลี่ยนใน Git</value></data>
+  <data name="AgentServices.Preview" xml:space="preserve"><value>ดูข้อมูลก่อนส่ง</value></data>
+  <data name="AgentServices.Generate" xml:space="preserve"><value>สร้างสรุป</value></data>
+  <data name="AgentServices.Context" xml:space="preserve"><value>บริบทที่เลือก</value></data>
+  <data name="AgentServices.Result" xml:space="preserve"><value>สรุป</value></data>
+  <data name="AgentServices.OllamaHelp" xml:space="preserve"><value>ส่งบริบทที่เลือกไปยัง Ollama ในเครื่องที่ 127.0.0.1:11434 เลือกโมเดลที่ติดตั้งแล้ว</value></data>
+  <data name="AgentServices.BadRepositories" xml:space="preserve"><value>ป้อนที่เก็บ GitHub ในรูปแบบเจ้าของ/ที่เก็บ</value></data>
+  <data name="Integrations.OpenCodeHelp" xml:space="preserve"><value>ติดตั้งปลั๊กอินเหตุการณ์ OpenCode v2 ถ้าใช้เซิร์ฟเวอร์ร่วมกันให้เชื่อมเซสชันกับเทอร์มินัลในหน้าเซสชัน</value></data>
+  <data name="Integrations.OpenCodePluginModified" xml:space="preserve"><value>ปลั๊กอิน OpenCode ถูกแก้ไขในเครื่อง โปรดเก็บสำเนาแล้วลบหรือกู้คืนก่อนลองใหม่</value></data>
+  <data name="Integrations.CopilotHookVersion" xml:space="preserve"><value>ไฟล์ฮุก Copilot ใช้เวอร์ชันการตั้งค่าที่ไม่รองรับ</value></data>
+  <data name="TaskFlow.AbsolutePath" xml:space="preserve">
+    <value>ป้อนพาธแบบเต็มของเวิร์กทรี</value>
+  </data>
+  <data name="TaskFlow.Added" xml:space="preserve">
+    <value>ไฟล์ใหม่</value>
+  </data>
+  <data name="TaskFlow.Approved" xml:space="preserve">
+    <value>อนุมัติแล้ว</value>
+  </data>
+  <data name="TaskFlow.BaseBranch" xml:space="preserve">
+    <value>แบรนช์ฐาน</value>
+  </data>
+  <data name="TaskFlow.BranchConflict" xml:space="preserve">
+    <value>เลือกแบรนช์ฐานที่มีอยู่และตั้งชื่อแบรนช์ใหม่ที่ยังไม่ได้ใช้</value>
+  </data>
+  <data name="TaskFlow.CannotStartTool" xml:space="preserve">
+    <value>เริ่มเครื่องมือไม่ได้</value>
+  </data>
+  <data name="TaskFlow.Changed" xml:space="preserve">
+    <value>ไฟล์ที่แก้ไข</value>
+  </data>
+  <data name="TaskFlow.Changes" xml:space="preserve">
+    <value>ใหม่ {0} · แก้ไข {1}</value>
+  </data>
+  <data name="TaskFlow.ChangesList" xml:space="preserve">
+    <value>ไฟล์ที่เปลี่ยนแปลง</value>
+  </data>
+  <data name="TaskFlow.ChangesRequested" xml:space="preserve">
+    <value>ขอให้แก้ไข</value>
+  </data>
+  <data name="TaskFlow.Checks" xml:space="preserve">
+    <value>การตรวจสอบ PR</value>
+  </data>
+  <data name="TaskFlow.CreateAndLaunch" xml:space="preserve">
+    <value>สร้างและเริ่ม</value>
+  </data>
+  <data name="TaskFlow.Creating" xml:space="preserve">
+    <value>กำลังสร้างเวิร์กทรี…</value>
+  </data>
+  <data name="TaskFlow.DifferentCommit" xml:space="preserve">
+    <value>ผลการตรวจสอบระยะไกลเป็นของคอมมิตอื่น</value>
+  </data>
+  <data name="TaskFlow.Failed" xml:space="preserve">
+    <value>ล้มเหลว</value>
+  </data>
+  <data name="TaskFlow.FileDiff" xml:space="preserve">
+    <value>ความต่างของไฟล์</value>
+  </data>
+  <data name="TaskFlow.FileMissing" xml:space="preserve">
+    <value>ไม่พบไฟล์แล้ว</value>
+  </data>
+  <data name="TaskFlow.FolderExists" xml:space="preserve">
+    <value>เลือกโฟลเดอร์ใหม่สำหรับเวิร์กทรี</value>
+  </data>
+  <data name="TaskFlow.GitError" xml:space="preserve">
+    <value>Git ทำงานไม่สำเร็จ {0}</value>
+  </data>
+  <data name="TaskFlow.GitHubCliMissing" xml:space="preserve">
+    <value>ติดตั้ง GitHub CLI และลงชื่อเข้าใช้เพื่อดึงข้อมูล</value>
+  </data>
+  <data name="TaskFlow.GitHubError" xml:space="preserve">
+    <value>อ่านข้อมูล GitHub ไม่สำเร็จ {0}</value>
+  </data>
+  <data name="TaskFlow.GitHubUnavailable" xml:space="preserve">
+    <value>แบรนช์ปัจจุบันไม่ได้เชื่อมกับที่เก็บ GitHub</value>
+  </data>
+  <data name="TaskFlow.GitMissing" xml:space="preserve">
+    <value>ต้องใช้ Git สำหรับงานเวิร์กทรี</value>
+  </data>
+  <data name="TaskFlow.InvalidIssue" xml:space="preserve">
+    <value>ป้อนลิงก์งานของ GitHub หรือ Linear</value>
+  </data>
+  <data name="TaskFlow.IssueNotFound" xml:space="preserve">
+    <value>ไม่พบงานนี้</value>
+  </data>
+  <data name="TaskFlow.IssueOptional" xml:space="preserve">
+    <value>ลิงก์งาน (ไม่บังคับ)</value>
+  </data>
+  <data name="TaskFlow.Label" xml:space="preserve">
+    <value>ชื่องาน</value>
+  </data>
+  <data name="TaskFlow.Launched" xml:space="preserve">
+    <value>เริ่ม “{0}” แล้ว</value>
+  </data>
+  <data name="TaskFlow.Launcher" xml:space="preserve">
+    <value>คำสั่งเปิดที่บันทึกไว้</value>
+  </data>
+  <data name="TaskFlow.LaunchFailed" xml:space="preserve">
+    <value>สร้างเวิร์กทรีที่ {0} แล้ว แต่เริ่มคำสั่งไม่ได้ {1}</value>
+  </data>
+  <data name="TaskFlow.LinearFailure" xml:space="preserve">
+    <value>Linear ส่งคืน HTTP {0}</value>
+  </data>
+  <data name="TaskFlow.LinearToken" xml:space="preserve">
+    <value>คีย์ Linear สำหรับการค้นหาครั้งนี้</value>
+  </data>
+  <data name="TaskFlow.LinearTokenRequired" xml:space="preserve">
+    <value>ป้อนคีย์ Linear API แบบอ่านอย่างเดียว</value>
+  </data>
+  <data name="TaskFlow.Loading" xml:space="preserve">
+    <value>กำลังโหลด…</value>
+  </data>
+  <data name="TaskFlow.LoadIssue" xml:space="preserve">
+    <value>โหลดงาน</value>
+  </data>
+  <data name="TaskFlow.NewAgent" xml:space="preserve">
+    <value>เอเจนต์ใหม่สำหรับงาน</value>
+  </data>
+  <data name="TaskFlow.NewBranch" xml:space="preserve">
+    <value>แบรนช์ใหม่</value>
+  </data>
+  <data name="TaskFlow.NoLaunchers" xml:space="preserve">
+    <value>บันทึกคำสั่งเปิดในจัดการโปรเจ็กต์ก่อน</value>
+  </data>
+  <data name="TaskFlow.OpenCheck" xml:space="preserve">
+    <value>เปิดการตรวจสอบ</value>
+  </data>
+  <data name="TaskFlow.OpenDiffInEditor" xml:space="preserve">
+    <value>เปิดการเปรียบเทียบในตัวแก้ไข</value>
+  </data>
+  <data name="TaskFlow.OpenIssue" xml:space="preserve">
+    <value>เปิดงาน</value>
+  </data>
+  <data name="TaskFlow.OpenPullRequest" xml:space="preserve">
+    <value>เปิด PR</value>
+  </data>
+  <data name="TaskFlow.Passed" xml:space="preserve">
+    <value>ผ่านหรือข้าม</value>
+  </data>
+  <data name="TaskFlow.Pending" xml:space="preserve">
+    <value>รอดำเนินการ</value>
+  </data>
+  <data name="TaskFlow.PullRequest" xml:space="preserve">
+    <value>PR #{0} · {1} · ตรวจสอบไม่ผ่าน {2} รายการ</value>
+  </data>
+  <data name="TaskFlow.PullRequestMismatch" xml:space="preserve">
+    <value>Pull request ไม่ตรงกับแบรนช์ของเวิร์กทรี</value>
+  </data>
+  <data name="TaskFlow.ReadBranches" xml:space="preserve">
+    <value>โหลดแบรนช์</value>
+  </data>
+  <data name="TaskFlow.ReadChecks" xml:space="preserve">
+    <value>โหลดการตรวจสอบ PR</value>
+  </data>
+  <data name="TaskFlow.Repository" xml:space="preserve">
+    <value>โฟลเดอร์ที่เก็บโค้ด</value>
+  </data>
+  <data name="TaskFlow.Review" xml:space="preserve">
+    <value>การเปลี่ยนแปลงในเวิร์กทรี</value>
+  </data>
+  <data name="TaskFlow.ReviewChanges" xml:space="preserve">
+    <value>ดูการเปลี่ยนแปลงในเวิร์กทรี</value>
+  </data>
+  <data name="TaskFlow.ReviewRequired" xml:space="preserve">
+    <value>ต้องตรวจทาน</value>
+  </data>
+  <data name="TaskFlow.Shared" xml:space="preserve">
+    <value>หลายหน้าต่างใช้เวิร์กทรีนี้ร่วมกัน การเปลี่ยนแปลงจึงเป็นส่วนรวม</value>
+  </data>
+  <data name="TaskFlow.ToolTimeout" xml:space="preserve">
+    <value>เครื่องมือหมดเวลาทำงาน</value>
+  </data>
+  <data name="TaskFlow.WorktreeFolder" xml:space="preserve">
+    <value>โฟลเดอร์เวิร์กทรี</value>
+  </data>
+  <data name="TaskFlow.WorktreeHelp" xml:space="preserve">
+    <value>WindowDock บันทึกโปรเจ็กต์สำหรับงานนี้และเรียกคำสั่งที่เลือกในเวิร์กทรีใหม่</value>
+  </data>
+  <data name="Recovery.ResumeLauncherRequired" xml:space="preserve"><value>เลือกคำสั่งเปิดเอเจนต์ที่รองรับ หรือตั้งค่าอาร์กิวเมนต์สำหรับเปิดต่อที่มี {0} ในโปรเจกต์</value></data>
+  <data name="RecoveryReport.ResumeWaiting" xml:space="preserve"><value>กำลังรอให้เอเจนต์ยืนยันการสนทนาที่บันทึกไว้</value></data>
+  <data name="RecoveryReport.ResumeConfirmed" xml:space="preserve"><value>ยืนยันการสนทนาที่บันทึกไว้แล้ว</value></data>
+  <data name="RecoveryReport.ResumeMismatch" xml:space="preserve"><value>เอเจนต์เปิดการสนทนาอื่น</value></data>
+  <data name="RecoveryReport.ResumeUnconfirmed" xml:space="preserve"><value>เอเจนต์ยังไม่ยืนยันการสนทนาที่บันทึกไว้</value></data>
+  <data name="RecoveryReport.ResumeSelectionNeeded" xml:space="preserve"><value>เลือกการสนทนาที่จะดำเนินการต่อ</value></data>
+  <data name="RecoveryReport.ChooseConversation" xml:space="preserve"><value>เลือกการสนทนาที่บันทึกไว้</value></data>
+  <data name="RecoveryReport.StartNewConversation" xml:space="preserve"><value>เริ่มการสนทนาใหม่</value></data>
+  <data name="RecoveryReport.StartNewHelp" xml:space="preserve"><value>เริ่มการสนทนาใหม่ด้วยคำสั่งเปิดของโปรเจกต์ เทอร์มินัลที่กำลังทำงานจะยังเปิดอยู่</value></data>
+  <data name="RecoveryReport.ChooseConversationHelp" xml:space="preserve"><value>เลือกการสนทนาที่จะเปิดด้วยคำสั่งของโปรเจกต์ ฮุกของเอเจนต์จะยืนยันหลังเปิด</value></data>
+  <data name="RecoveryReport.SavedConversation" xml:space="preserve"><value>การสนทนาที่บันทึกไว้</value></data>
+  <data name="AgentInbox.TargetMissing" xml:space="preserve"><value>ไม่พบหน้าต่างของเอเจนต์ เหตุการณ์นี้ยังคงไม่ได้อ่าน</value></data>
+  <data name="AgentInbox.TargetNeedsSetup" xml:space="preserve"><value>เปิดหน้าต่างเทอร์มินัลแล้ว เลือกแท็บและบานหน้าต่างของเอเจนต์นี้</value></data>
+  <data name="AgentInbox.TargetUnavailable" xml:space="preserve"><value>เปิดใช้งานหน้าต่างเป้าหมายไม่ได้ เหตุการณ์นี้ยังคงไม่ได้อ่าน</value></data>
+  <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>ส่งคำขอให้ OpenCode Desktop เปิดเซสชันนี้แล้ว เหตุการณ์นี้ยังคงไม่ได้อ่าน</value></data>
+  <data name="AgentInbox.Rebind" xml:space="preserve"><value>ผูกใหม่</value></data>
+  <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>กู้คืนหน้าต่าง</value></data>
+  <data name="TaskFlow.CancelledCheck" xml:space="preserve">
+    <value>ยกเลิกแล้วหรือหมดอายุ</value>
+  </data>
+  <data name="TaskFlow.LinkedPath" xml:space="preserve">
+    <value>เส้นทางนี้ผ่านโฟลเดอร์ที่เชื่อมโยง โปรดเปิดไฟล์จากสำเนางานต้นฉบับ</value>
+  </data>
+  <data name="TaskFlow.NoPullRequest" xml:space="preserve">
+    <value>ไม่พบ Pull Request ที่ตรงกับสาขานี้</value>
+  </data>
+  <data name="TaskFlow.OutputTooLarge" xml:space="preserve">
+    <value>ผลลัพธ์มีขนาดใหญ่เกินกว่าที่ WindowDock จะแสดงได้</value>
+  </data>
+  <data name="TaskFlow.PreviewTruncated" xml:space="preserve">
+    <value>ตัวอย่างถูกตัดให้สั้นลง เปิดการเปรียบเทียบฉบับเต็มในตัวแก้ไข</value>
+  </data>
+  <data name="TaskFlow.WorktreeInGitMetadata" xml:space="preserve">
+    <value>เลือกโฟลเดอร์ที่อยู่นอกไดเรกทอรีข้อมูลเมตาของ Git</value>
+  </data>
 </root>

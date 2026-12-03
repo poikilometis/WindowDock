@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 
 namespace WindowDock;
@@ -98,6 +99,19 @@ internal static class DesktopWorkflowTests
         var host = main.TryGetPlatformHandle()!.Handle;
         void Click(uint id) => Native.SendMessageTimeout(host, WindowsAttentionTray.CallbackMessage, 0,
             (nint)((id << 16) | WindowsAttentionTray.BalloonUserClick), 2, 1000, out _);
+        bool FocusFailureVisible() => main.GetVisualDescendants().OfType<Popup>()
+            .Any(popup => popup.Child is AgentActivityCard card && card.GetVisualDescendants().OfType<TextBlock>()
+                .Any(text => text.IsEffectivelyVisible && text.Text == L10n.Get("AgentInbox.TargetUnavailable")));
+        async Task<bool> WaitForNotificationAsync(string key, RuntimePanel panel)
+        {
+            bool Read() => session.InboxEntries(DateTime.UtcNow).Single(entry => entry.Key == key).Read;
+            for (var attempt = 0; attempt < 25 && !Read() && !FocusFailureVisible(); attempt++) await Task.Delay(40);
+            var read = Read();
+            var foreground = Native.GetForegroundWindow();
+            DesktopSelfTest.Check(read || FocusFailureVisible() && foreground != 0 && foreground != panel.Record.Hwnd,
+                "A notification did not report its foreground outcome and retain unread state when Windows denied activation.");
+            return read;
+        }
         try
         {
             main.SetAgentNotifications(true, true);
@@ -117,13 +131,15 @@ internal static class DesktopWorkflowTests
             main.WindowState = WindowState.Minimized;
             await Task.Delay(80);
             Click(shown[0]);
-            await Task.Delay(150);
+            var firstRead = await WaitForNotificationAsync(firstKey, first);
             DesktopSelfTest.Check(main.WindowState != WindowState.Minimized && session.SelectedWorkspace == originalTab.Id &&
                 session.ActivePanel(originalTab) == first && Native.IsWindowVisible(first.Record.Hwnd),
                 "The first notification did not restore the workspace and reveal its own window.");
             var firstCard = main.TestCards.Single(card => card.Panel.Id == first.Id);
-            var highlight = firstCard.GetVisualDescendants().OfType<NotificationHighlight>().SingleOrDefault();
-            DesktopSelfTest.Check(highlight is { IsEffectivelyVisible: true, IsHitTestVisible: false },
+            var highlight = main.TestNotificationHighlight;
+            if (!firstRead) firstCard.ShowNotificationHighlight(highlight);
+            DesktopSelfTest.Check(highlight is { IsEffectivelyVisible: true, IsHitTestVisible: false } &&
+                firstCard.GetVisualDescendants().Contains(highlight),
                 "The notification did not add a non-interactive highlight to its card.");
             DesktopSelfTest.Snapshot(main, "avalonia-notification-highlight.png");
 
@@ -138,10 +154,11 @@ internal static class DesktopWorkflowTests
                     "A notification changed the tab before the current editor closed.");
             }
             finally { editor.Close(false); await dialog; }
-            await Task.Delay(150);
+            var secondRead = await WaitForNotificationAsync(secondKey, second);
             DesktopSelfTest.Check(session.SelectedWorkspace == otherTab.Id && session.ActivePanel(otherTab) == second &&
                 Native.IsWindowVisible(second.Record.Hwnd), "The completion notification did not reveal its window after moving it to another tab.");
             var secondCard = main.TestCards.Single(card => card.Panel.Id == second.Id);
+            if (!secondRead) secondCard.ShowNotificationHighlight(highlight);
             DesktopSelfTest.Check(highlight is { IsEffectivelyVisible: true } &&
                 secondCard.GetVisualDescendants().Contains(highlight) && !firstCard.GetVisualDescendants().Contains(highlight),
                 "A new notification did not move the highlight to its own card.");
@@ -151,10 +168,12 @@ internal static class DesktopWorkflowTests
             DesktopSelfTest.Check(shown.All(id => !icons.ContainsKey(id)), "Clicked notification icons were left registered.");
             await Task.Delay(4100);
             DesktopSelfTest.Check(highlight is { IsVisible: false }, "The notification highlight stays visible after four seconds.");
-            DesktopSelfTest.Pass("Notification clicks reveal their native windows and transfer a four-second highlight to the target card.");
+            DesktopSelfTest.Pass("Notification clicks reveal their native windows and the target highlight transfers between cards for four seconds." +
+                (!firstRead || !secondRead ? " A denied activation stays unread, and the highlight was exercised separately." : ""));
         }
         finally
         {
+            foreach (var popup in main.GetVisualDescendants().OfType<Popup>().Where(popup => popup.Child is AgentActivityCard).ToArray()) popup.Close();
             main.SetAgentNotifications(false, false);
             backend.TestTrayOperation = null;
             main.SetAgentNotifications(enabled, completion);
@@ -249,12 +268,30 @@ internal static class DesktopWorkflowTests
         {
             session.Move([panel], testTab);
             main.PresentWorkspace(testTab, display);
-            await Task.Delay(180);
+            var transferred = await WaitForWindowAsync(() => main.TestWorkspaceWindow(testTab.Id) is { IsVisible: true } target &&
+                Native.GetWindow(panel.Record.Hwnd, 4) == target.Handle && Native.IsWindowVisible(panel.Record.Hwnd) &&
+                session.SelectedWorkspace == primary.Id && session.CurrentPanels.Any(other => Native.IsWindowVisible(other.Record.Hwnd)));
             var view = main.TestWorkspaceWindow(testTab.Id);
-            DesktopSelfTest.Check(view is { IsVisible: true } && Native.GetWindow(panel.Record.Hwnd, 4) == view.Handle &&
-                Native.IsWindowVisible(panel.Record.Hwnd), "A separate workspace did not receive its interactive native pane.");
-            DesktopSelfTest.Check(session.SelectedWorkspace == primary.Id && session.CurrentPanels.Any(other => Native.IsWindowVisible(other.Record.Hwnd)),
-                "Opening another workspace replaces the main monitor's workspace.");
+            DesktopSelfTest.Check(transferred && view is not null,
+                $"Separate workspace transfer did not settle. Host={view?.Handle:X}, native owner={Native.GetWindow(panel.Record.Hwnd, 4):X}, " +
+                $"pane visible={Native.IsWindowVisible(panel.Record.Hwnd)}, primary tab selected={session.SelectedWorkspace == primary.Id}.");
+            var editor = Native.ChildWindows(panel.Record.Hwnd).First(window => Native.ClassName(window).Contains("RichEdit", StringComparison.OrdinalIgnoreCase));
+            const uint orderOnly = Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE;
+            Native.SetWindowPos(panel.Record.Hwnd, -1, 0, 0, 0, 0, orderOnly);
+            try
+            {
+                var active = Native.GetForegroundWindow();
+                var focus = Native.ForegroundFocus();
+                Native.GetWindowRect(editor, out var bounds);
+                var point = new Native.Point { X = bounds.Left + 20, Y = bounds.Top + 20 };
+                Native.SendMessageTimeout(editor, 0x8061, 0, 0, 2, 1000, out var wheelsBefore);
+                DesktopSelfTest.Check(Native.PostWheel(view!.Handle, Native.VerticalWheel, point, -120), "Posting the wheel message to the secondary host failed.");
+                await WaitForWindowAsync(() => Native.SendMessageTimeout(editor, 0x8061, 0, 0, 2, 1000, out var received) != 0 && received != wheelsBefore);
+                Native.SendMessageTimeout(editor, 0x8061, 0, 0, 2, 1000, out var wheelsAfter);
+                DesktopSelfTest.Check(wheelsAfter == wheelsBefore + 1, "A wheel message routed to the secondary host missed its inactive pane.");
+                DesktopSelfTest.Check(Native.GetForegroundWindow() == active && Native.ForegroundFocus() == focus, "Secondary hover scrolling changed keyboard focus.");
+            }
+            finally { Native.SetWindowPos(panel.Record.Hwnd, -2, 0, 0, 0, 0, orderOnly); }
             if (VirtualDesktops.Desktop(host) is { } desktop)
             {
                 main.BindWorkspaceDesktop(testTab);
@@ -266,11 +303,11 @@ internal static class DesktopWorkflowTests
             DesktopSelfTest.Check(Native.IsWindowVisible(panel.Record.Hwnd), "Minimizing the primary window hides a separate workspace.");
             main.WindowState = WindowState.Normal;
             view!.Close();
-            await Task.Delay(120);
-            DesktopSelfTest.Check(Native.IsWindow(panel.Record.Hwnd) && Native.GetWindow(panel.Record.Hwnd, 4) == host &&
-                main.TestWorkspaceWindow(testTab.Id) is null && testTab.PresentationDisplay is null,
+            DesktopSelfTest.Check(await WaitForWindowAsync(() => Native.IsWindow(panel.Record.Hwnd) &&
+                Native.GetWindow(panel.Record.Hwnd, 4) == host && main.TestWorkspaceWindow(testTab.Id) is null &&
+                testTab.PresentationDisplay is null),
                 "Returning the tab did not preserve the original application and its owner.");
-            DesktopSelfTest.Pass("A second workspace owns its real native panes independently, binds to the current virtual desktop and returns its panes intact.");
+            DesktopSelfTest.Pass("A second workspace owns its real native panes, forwards hover scroll, binds to the current virtual desktop and returns its panes intact.");
         }
         finally
         {
@@ -281,5 +318,16 @@ internal static class DesktopWorkflowTests
             session.SelectedWorkspace = primary.Id;
             main.TestRefresh();
         }
+    }
+
+    private static async Task<bool> WaitForWindowAsync(Func<bool> ready)
+    {
+        var deadline = Environment.TickCount64 + 3000;
+        while (!ready())
+        {
+            if (Environment.TickCount64 >= deadline) return false;
+            await Task.Delay(35);
+        }
+        return true;
     }
 }

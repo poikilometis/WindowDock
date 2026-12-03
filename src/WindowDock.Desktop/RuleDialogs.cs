@@ -13,7 +13,7 @@ internal sealed class RulesWindow : EditorWindow
         Result = GroupPersistence.Clone(host.Session.Config.Rules);
         var enabled = Check(L10n.Get("RuleDialogs.AutomaticallyCaptureMatchingNewWindows"), host.Session.Config.AutomaticRules); Body.Children.Add(enabled);
         Note(L10n.Get("RuleDialogs.ExclusionsTakePriorityPreviewShowsTheResult"));
-        var list = new ListBox { Height = 280, ItemTemplate = Rows.Template<WindowRule>(rule => Rows.Line((rule.Exclude ? L10n.Get("RuleDialogs.Exclude") : "") + rule.Name + (rule.Enabled ? "" : L10n.Get("RuleDialogs.Disabled")), (rule.ProcessPattern.Length == 0 ? L10n.Get("RuleDialogs.AnyApplication") : rule.ProcessPattern) + " · " + rule.TitlePattern)) };
+        var list = new ListBox { Height = 280, ItemTemplate = Rows.Template<WindowRule>(rule => Rows.Line((rule.Exclude ? L10n.Get("RuleDialogs.Exclude") : "") + rule.Name + (rule.Enabled ? "" : L10n.Get("RuleDialogs.Disabled")), string.Join(" · ", new[] { rule.ProcessPattern.Length == 0 ? L10n.Get("RuleDialogs.AnyApplication") : rule.ProcessPattern, rule.TitlePattern, rule.Exclude ? "" : CaptureMode.Label(rule.Link) }.Where(value => !string.IsNullOrEmpty(value))))) };
         void Update() { list.ItemsSource = Result.ToArray(); list.SelectedItem = Result.FirstOrDefault(); }
         async Task Edit(bool create)
         {
@@ -47,16 +47,21 @@ internal sealed class RuleEditor : EditorWindow
         Field(L10n.Get("EditorWindow.Name"), name); Field(L10n.Get("RuleDialogs.Application"), process); Field(L10n.Get("RuleDialogs.WindowTitle"), title); Field(L10n.Get("Models.Tab"), target);
         Field(L10n.Get("WindowSearch.Executable"), executable);
         Field(L10n.Get("EditorWindow.ProjectFolder"), directory);
+        var mode = Choices(CaptureMode.Options(), value => value == rule.Link);
+        Field(L10n.Get("ForegroundCapture.Mode"), mode);
         Body.Children.Add(enabled); Body.Children.Add(exclude); Body.Children.Add(terminal); Body.Children.Add(overflow);
         Note(L10n.Get("RuleDialogs.PatternsMatchesAnyTextMatchesOneCharacter"));
-        exclude.IsCheckedChanged += (_, _) => { target.IsEnabled = exclude.IsChecked != true; overflow.IsEnabled = exclude.IsChecked != true; };
+        void UpdateMode() => target.IsEnabled = overflow.IsEnabled = mode.IsEnabled = exclude.IsChecked != true;
+        exclude.IsCheckedChanged += (_, _) => UpdateMode();
+        UpdateMode();
         Commit = () =>
         {
             rule.Name = Required(name, L10n.Get("EditorWindow.Name")); rule.ProcessPattern = process.Text ?? ""; rule.TitlePattern = title.Text ?? "";
             rule.ExecutablePattern = executable.Text ?? "";
             rule.DirectoryPattern = directory.Text ?? "";
             rule.WorkspaceId = Value<WorkspaceConfig>(target).Id; rule.Enabled = enabled.IsChecked == true; rule.Exclude = exclude.IsChecked == true;
-            rule.TerminalOnly = terminal.IsChecked == true; rule.Overflow = overflow.IsChecked == true; rule.Validate();
+            rule.TerminalOnly = terminal.IsChecked == true; rule.Overflow = overflow.IsChecked == true;
+            rule.Link = Value<bool>(mode); rule.Validate();
         };
     }
 }
@@ -71,7 +76,8 @@ internal sealed class RulePreview : EditorWindow
             var decision = RuleEngine.Evaluate(rules, candidate);
             var result = decision.Excluded ? L10n.Get("RuleDialogs.Excluded") : decision.Rule is null ? L10n.Get("RuleDialogs.NoMatchingRule") : L10n.Format("RuleDialogs.Tab", (workspaces.FirstOrDefault(w => w.Id == decision.Rule.WorkspaceId)?.Name ?? L10n.Get("RuleDialogs.NotFound")));
             return new Choice<WindowCandidate>(candidate, string.Join(" · ",
-                new[] { result, decision.Rule?.Name, candidate.Display }.Where(text => !string.IsNullOrWhiteSpace(text))));
+                new[] { result, decision.Rule?.Name, decision.Rule is { Exclude: false } rule ? CaptureMode.Label(rule.Link) : "", candidate.Display }
+                    .Where(text => !string.IsNullOrWhiteSpace(text))));
         }).ToArray();
         Body.Children.Add(new ListBox { ItemsSource = rows, Height = 300 });
     }

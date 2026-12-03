@@ -10,6 +10,7 @@ internal static class PortableUpdate
     private const string JobPrefix = ".windowdock-update-";
     private const string Archive = "release.zip";
     private const string LockName = ".windowdock-update.lock";
+    private static readonly string[] ProfileFiles = ["settings.json", "groups.json", "settings.json.bak", "groups.json.bak", "update-notes.json"];
     private static string NotesPath(string profile) => Path.Combine(profile, "update-notes.json");
     private static string FailurePath(string profile) => Path.Combine(profile, "update-failed.txt");
     private sealed record Job(int ProcessId, long StartedAt, string Executable, string Profile, string? Language,
@@ -32,7 +33,10 @@ internal static class PortableUpdate
             Directory.CreateDirectory(worker);
             File.Copy(exe, Path.Combine(worker, "WindowDock.exe"));
             foreach (var path in Directory.EnumerateFiles(root, "*.dll").Concat(Directory.EnumerateFiles(root, "WindowDock.*.json")))
+            {
+                RequirePlainPath(path);
                 File.Copy(path, Path.Combine(worker, Path.GetFileName(path)));
+            }
             var runtime = Path.Combine(root, ".runtime");
             if (Directory.Exists(runtime)) CopyDirectory(runtime, Path.Combine(worker, ".runtime"));
             var request = new Job(owner.Id, owner.StartTime.ToUniversalTime().Ticks, Path.GetFileName(exe),
@@ -60,18 +64,25 @@ internal static class PortableUpdate
         RequirePlainPath(root);
         RequirePlainPath(jobFolder);
         RequirePlainPath(worker);
-        var request = JsonSerializer.Deserialize<Job>(File.ReadAllText(Path.Combine(jobFolder, "job.json")))
+        var request = JsonSerializer.Deserialize<Job>(ReadPlainText(Path.Combine(jobFolder, "job.json"), 512 * 1024))
             ?? throw new InvalidDataException("Invalid WindowDock update job.");
-        if (request.Executable != Path.GetFileName(request.Executable) ||
+        if (request.Executable is not { Length: > 0 } || !ReleaseUpdates.ValidWindowsName(request.Executable) ||
             !request.Executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+            request.Profile is not { Length: > 0 } || !Path.IsPathFullyQualified(request.Profile) ||
+            request.Digest is null || !ReleaseUpdates.IsDigest(request.Digest) ||
+            request.Notes is null || request.Notes.Notes is not { Length: <= 32000 } ||
             !ReleaseUpdates.TryVersion(request.Notes.Version, out _)) return 2;
 
         var executable = Path.Combine(root, request.Executable);
-        using var installLock = new FileStream(Path.Combine(root, LockName), FileMode.OpenOrCreate,
+        var lockPath = Path.Combine(root, LockName);
+        RequirePlainIfPresent(lockPath);
+        using var installLock = new FileStream(lockPath, FileMode.OpenOrCreate,
             FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
         Process? replacement = null;
         var applied = new List<Change>();
         var exitConfirmed = false;
+        var profileSaved = false;
+        var notesWritten = false;
         var profileBackup = Path.Combine(jobFolder, "saved-profile");
         try
         {
@@ -80,47 +91,91 @@ internal static class PortableUpdate
 
             var payload = Path.Combine(jobFolder, "incoming");
             Directory.CreateDirectory(payload);
-            ReleaseUpdates.ExtractVerified(Path.Combine(jobFolder, Archive), payload, request.Digest);
+            var archive = Path.Combine(jobFolder, Archive);
+            RequirePlainPath(archive);
+            ReleaseUpdates.ExtractVerified(archive, payload, request.Digest);
             var newExe = Path.Combine(payload, "WindowDock.exe");
             if (!File.Exists(newExe) || !File.Exists(Path.Combine(payload, "WindowDock.dll")) ||
                 FileVersionInfo.GetVersionInfo(newExe).ProductVersion?.Split('+')[0] != request.Notes.Version)
                 throw new InvalidDataException("The update archive does not contain the requested WindowDock build.");
 
             Directory.CreateDirectory(profileBackup);
-            foreach (var name in new[] { "settings.json", "groups.json", "settings.json.bak", "groups.json.bak" })
+            foreach (var name in ProfileFiles)
             {
                 var path = Path.Combine(request.Profile, name);
+                RequirePlainIfPresent(path);
                 if (File.Exists(path)) File.Copy(path, Path.Combine(profileBackup, name));
             }
+            profileSaved = true;
 
             Deploy(root, payload, Path.Combine(jobFolder, "saved-program"), request.Executable, applied);
             Store.WriteBytes(NotesPath(request.Profile), JsonSerializer.SerializeToUtf8Bytes(request.Notes), null);
+            notesWritten = true;
 
             replacement = StartOriginal();
-            WaitForWindow(replacement);
-            File.WriteAllText(Path.Combine(jobFolder, "complete"), "");
+            WaitForWindow(replacement, request.Profile);
+            CompleteJob();
             return 0;
         }
         catch (Exception exception)
         {
-            try { File.WriteAllText(FailurePath(request.Profile), exception.Message); } catch (IOException) { }
-            if (!exitConfirmed) return 1;
+            RecordFailure(exception.Message);
+            if (!exitConfirmed) { CompleteJob(); return 1; }
             if (replacement is not null && !replacement.HasExited &&
                 (!replacement.CloseMainWindow() || !replacement.WaitForExit(15000))) return 1;
+
+            var rollbackErrors = new List<string>();
             foreach (var change in applied.AsEnumerable().Reverse())
             {
-                if (change.Backup is not null) Replace(change.Backup, change.Target);
-                else File.Delete(change.Target);
+                TryRestore(change.Target, change.Backup);
             }
-            if (Directory.Exists(profileBackup))
-                foreach (var saved in Directory.EnumerateFiles(profileBackup))
-                    Replace(saved, Path.Combine(request.Profile, Path.GetFileName(saved)));
-            File.Delete(NotesPath(request.Profile));
+            if (profileSaved && (notesWritten || replacement is not null))
+                foreach (var name in ProfileFiles)
+                {
+                    var saved = Path.Combine(profileBackup, name);
+                    TryRestore(Path.Combine(request.Profile, name), File.Exists(saved) ? saved : null);
+                }
+            if (rollbackErrors.Count > 0)
+            {
+                RecordFailure(exception.Message + Environment.NewLine + string.Join(Environment.NewLine, rollbackErrors));
+                return 1;
+            }
             using var restarted = StartOriginal();
-            File.WriteAllText(Path.Combine(jobFolder, "complete"), "");
+            CompleteJob();
             return 1;
+
+            void TryRestore(string target, string? backup)
+            {
+                try
+                {
+                    RequirePlainIfPresent(target);
+                    if (backup is null) File.Delete(target);
+                    else { RequirePlainPath(backup); Replace(backup, target); }
+                }
+                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+                {
+                    rollbackErrors.Add(failure.Message);
+                }
+            }
         }
         finally { replacement?.Dispose(); }
+
+        void RecordFailure(string message)
+        {
+            try
+            {
+                var path = FailurePath(request.Profile);
+                RequirePlainIfPresent(path);
+                Store.WriteBytes(path, System.Text.Encoding.UTF8.GetBytes(message[..Math.Min(message.Length, 25000)]));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+
+        void CompleteJob()
+        {
+            try { using var marker = new FileStream(Path.Combine(jobFolder, "complete"), FileMode.CreateNew); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
 
         Process StartOriginal()
         {
@@ -147,7 +202,7 @@ internal static class PortableUpdate
         }
     }
 
-    private static void WaitForWindow(Process process)
+    private static void WaitForWindow(Process process, string profile)
     {
         var timeout = Stopwatch.StartNew();
         do
@@ -158,6 +213,7 @@ internal static class PortableUpdate
             {
                 var probe = LaunchInfo(process.StartInfo.FileName, process.StartInfo.WorkingDirectory, "--agent-status", "probe",
                     "--hwnd", process.MainWindowHandle.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture));
+                probe.Environment[AgentBridge.ProfileVariable] = profile;
                 using var child = Process.Start(probe);
                 if (child is not null && child.WaitForExit(4000) && child.ExitCode == 0) return;
             }
@@ -175,7 +231,7 @@ internal static class PortableUpdate
             var relative = Path.GetRelativePath(payload, file);
             var target = Path.Combine(root, relative == "WindowDock.exe" ? executable : relative);
             for (var path = target; !path.Equals(root, StringComparison.OrdinalIgnoreCase); path = Path.GetDirectoryName(path)!)
-                if (File.Exists(path) || Directory.Exists(path)) RequirePlainPath(path);
+                RequirePlainIfPresent(path);
             var saved = File.Exists(target) ? Path.Combine(backup, relative) : null;
             if (saved is not null)
             {
@@ -222,6 +278,22 @@ internal static class PortableUpdate
             throw new IOException("The portable update path contains a link.");
     }
 
+    private static void RequirePlainIfPresent(string path)
+    {
+        try { RequirePlainPath(path); }
+        catch (FileNotFoundException) { }
+        catch (DirectoryNotFoundException) { }
+    }
+
+    private static string ReadPlainText(string path, int maximumBytes)
+    {
+        RequirePlainPath(path);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length > maximumBytes) throw new InvalidDataException("Invalid WindowDock update metadata size.");
+        using var text = new StreamReader(stream);
+        return text.ReadToEnd();
+    }
+
     private static ProcessStartInfo LaunchInfo(string executable, string workingDirectory, params string[] arguments)
     {
         var info = new ProcessStartInfo(executable) { WorkingDirectory = workingDirectory, UseShellExecute = false };
@@ -233,7 +305,7 @@ internal static class PortableUpdate
     {
         var path = NotesPath(Store.DirectoryPath);
         if (!File.Exists(path)) return null;
-        var notes = JsonSerializer.Deserialize<UpdateNotes>(File.ReadAllText(path));
+        var notes = JsonSerializer.Deserialize<UpdateNotes>(ReadPlainText(path, 256 * 1024));
         File.Delete(path);
         return notes?.Version == RuntimePaths.ProductVersion ? notes : null;
     }
@@ -256,7 +328,7 @@ internal static class PortableUpdate
     {
         var path = FailurePath(Store.DirectoryPath);
         if (!File.Exists(path)) return false;
-        Store.Log("Portable update: " + File.ReadAllText(path));
+        Store.Log("Portable update: " + ReadPlainText(path, 128 * 1024));
         File.Delete(path);
         return true;
     }

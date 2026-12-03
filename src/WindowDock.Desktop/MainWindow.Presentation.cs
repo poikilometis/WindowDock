@@ -11,6 +11,7 @@ internal sealed partial class MainWindow
     private readonly Dictionary<string, WorkspaceWindow> workspaceWindows = [];
     private Border? presentationNotice;
     private bool reconcilingPresentations;
+    private bool presentationClosePending;
 
     private string ScreenKey(Screen screen) => !string.IsNullOrWhiteSpace(screen.DisplayName) &&
         Screens.All.Count(display => display.DisplayName == screen.DisplayName) == 1 ? screen.DisplayName : DisplayId(screen);
@@ -31,10 +32,18 @@ internal sealed partial class MainWindow
             var targets = Session.Config.Workspaces.Where(tab => !string.IsNullOrEmpty(tab.PresentationDisplay) || !string.IsNullOrEmpty(tab.VirtualDesktop))
                 .Select(tab => (Tab: tab, Screen: ScreenFor(tab))).Where(target => target.Screen is not null)
                 .ToDictionary(target => target.Tab.Id);
+            presentationClosePending = false;
             foreach (var (id, view) in workspaceWindows.ToArray())
-                if (!targets.TryGetValue(id, out var target) || !ReferenceEquals(view.Workspace, target.Tab)) view.Close();
+            {
+                if (targets.TryGetValue(id, out var target) && ReferenceEquals(view.Workspace, target.Tab)) continue;
+                view.Close();
+                // Closing can be cancelled while a native pane is unresponsive. Try
+                // again after another poll even if the display topology has settled.
+                presentationClosePending |= workspaceWindows.ContainsKey(id);
+            }
             foreach (var (id, target) in targets)
             {
+                var newlyOpened = false;
                 if (!workspaceWindows.TryGetValue(id, out var view))
                 {
                     view = new WorkspaceWindow(this, target.Tab);
@@ -63,16 +72,21 @@ internal sealed partial class MainWindow
                     };
                     view.LayoutUpdated += (_, _) => QueueSync();
                     view.Show();
+                    newlyOpened = true;
                 }
+                if (!ReferenceEquals(view.Workspace, target.Tab)) continue;
                 view.MoveTo(target.Screen!);
                 if (view.DesktopBinding != target.Tab.VirtualDesktop)
                 {
-                    view.DesktopBinding = target.Tab.VirtualDesktop;
-                    if (Guid.TryParse(view.DesktopBinding, out var desktop) && VirtualDesktops.Desktop(view.Handle) != desktop &&
+                    if (Guid.TryParse(target.Tab.VirtualDesktop, out var desktop) && VirtualDesktops.Desktop(view.Handle) != desktop &&
                         !VirtualDesktops.Move(view.Handle, desktop))
                         SetStatus(L10n.Get("Presentation.DesktopUnavailable"));
+                    else view.DesktopBinding = target.Tab.VirtualDesktop;
                 }
                 view.Refresh();
+                // The main host can synchronize before the second Avalonia root has
+                // measured its slots. Commit that first layout while opening the view.
+                if (newlyOpened) view.UpdateLayout();
             }
         }
         finally { reconcilingPresentations = false; }

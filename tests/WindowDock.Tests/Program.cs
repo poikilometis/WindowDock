@@ -16,7 +16,14 @@ internal static partial class Program
         Directory.CreateDirectory(root); Store.DirectoryPath = Path.Combine(root, "data");
         try
         {
-            Versioning(); Localizations(); Layouts(); Persistence(); AppearanceAndUpdates(); SessionActions(); RestoreAndRules(); Signals(); Workflows(); SnapshotOrdering(); Hooks(); await TransportAsync();
+            Versioning(); Localizations(); Layouts(); Persistence(); AppearanceAndUpdates(); SessionActions(); RestoreAndRules(); Signals(); AgentInboxPersistence(); Workflows(); SnapshotOrdering(); Hooks(); await TransportAsync();
+            await GitAndExternalLayoutAsync();
+            WorkspaceSnapshotFeatures();
+            ProfileResetStateFeatures();
+            ProfileResetPersistence();
+            await AgentResumeAndOutboxAsync();
+            ForegroundCaptureAndDisplayProfiles();
+            AgentServiceAdapters();
             report.Add($"ALL CORE CHECKS PASSED ({checks} assertions)"); return 0;
         }
         catch (Exception exception) { report.Add("FAIL " + exception); return 1; }
@@ -156,6 +163,8 @@ internal static partial class Program
         Check(bindingUpdates == 1, "Manual binding does not refresh its panel after the batch commits.");
         var parsed = HookPayload.Parse(HookProvider.Find("claude"), "Notification", "{\"hook_event_name\":\"Notification\",\"notification_type\":\"permission_prompt\",\"session_id\":\"test\",\"prompt\":\"SECRET_PAYLOAD\"}", null, [], 0, 101);
         Check(parsed?.Status == "waiting" && !Encoding.UTF8.GetString(AgentBridge.Encode(parsed)).Contains("SECRET_PAYLOAD"), "Hook status parsing leaks private payload.");
+        Check(HookPayload.Parse(HookProvider.Find("claude"), "SessionStart", "{\"hook_event_name\":\"Stop\",\"session_id\":\"sample\"}",
+            null, [], 0, 101) is null, "A callback accepted a different event than its configured hook.");
         var writes = Store.SuccessfulWrites; var structure = 0; var updates = 0;
         session.StructureChanged += () => structure++; session.PanelChanged += _ => updates++;
         for (var index = 0; index < 400; index++) session.ReceiveAgentSignal(new() { AgentId = "token", Status = index % 2 == 0 ? "working" : "done", EventUtcTicks = 200 + index });
@@ -174,6 +183,11 @@ internal static partial class Program
         config.ThemeId = "frost"; var final = writer.Capture(config, state); writer.WriteNow(final);
         Thread.Sleep(80); Check(Store.Read<AppConfig>(path)!.ThemeId == "frost", "A queued background write overwrites Close/Save.");
         Check(Store.Read<GroupState>(groups) is not null && Store.Read<GroupState>(groups + ".bak") is not null, "Atomic group backup was not retained.");
+        File.WriteAllText(path, "{");
+        Check(SessionSnapshotWriter.LoadConfig(path).ThemeId == "light", "A damaged settings file lost the last valid configuration.");
+        writer.WriteNow(writer.Capture(config, state));
+        Check(Store.Read<AppConfig>(path)!.ThemeId == "frost" && Store.Read<AppConfig>(path + ".bak")!.ThemeId == "light",
+            "Repairing settings replaced their valid backup with damaged data.");
         using var session = Session(new FakeBackend()); var requested = 0; session.SaveRequested += () => requested++;
         var before = Store.SuccessfulWrites; session.Collect([Candidate(981), Candidate(982)]);
         Check(requested == 1 && Store.SuccessfulWrites == before, "A capture batch does not coalesce its autosave request.");
@@ -187,6 +201,21 @@ internal static partial class Program
         {
             var project = Path.Combine(root, "hooks-" + provider.Id); Directory.CreateDirectory(project);
             var path = HookInstaller.ManagedPath(project, provider.RelativePath); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (provider.OpenCodePlugin)
+            {
+                HookInstaller.Install(project, [provider], RuntimePaths.Executable);
+                var plugin = File.ReadAllText(path);
+                HookInstaller.Install(project, [provider], RuntimePaths.Executable);
+                Check(plugin == File.ReadAllText(path) && HookConfigEditor.OwnedCount(plugin, provider) == 1,
+                    "OpenCode plugin installation was not idempotent.");
+                HookInstaller.Uninstall(project, [provider], RuntimePaths.Executable);
+                Check(!File.Exists(path), "Removing OpenCode setup left the generated plugin.");
+                File.WriteAllText(path, "// Owned by the user");
+                try { HookInstaller.Install(project, [provider], RuntimePaths.Executable); Check(false, "Setup overwrote a user OpenCode plugin."); }
+                catch (IOException) { }
+                Check(File.ReadAllText(path) == "// Owned by the user", "An unmanaged plugin was changed.");
+                continue;
+            }
             var before = new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes("{\r\n  // keep this comment\r\n  \"userSetting\": 9223372036854775807\r\n}\r\n")).ToArray();
             File.WriteAllBytes(path, before);
             HookInstaller.Install(project, [provider], RuntimePaths.Executable); var installed = File.ReadAllBytes(path);
@@ -196,24 +225,42 @@ internal static partial class Program
             HookInstaller.Uninstall(project, [provider], RuntimePaths.Executable);
             Check(before.SequenceEqual(File.ReadAllBytes(path)), "Hook removal lost BOM / CRLF / user config for " + provider.Id);
         }
-        report.Add("PASS all three hook providers: install, idempotence, private backup and exact user-config restoration.");
+        report.Add("PASS command hooks and OpenCode v2 plugin installation, ownership, idempotence and removal.");
     }
     private static async Task TransportAsync()
     {
         AgentSignal? received = null;
-        await using (var server = new AgentSignalServer(signal => { received = signal; return Task.FromResult(true); }))
+        await using (var server = new AgentSignalServer((signal, _) => { received = signal; return Task.FromResult(true); }))
         {
+            var profile = Store.DirectoryPath;
+            var endpoint = AgentBridge.PipeName;
+            try
+            {
+                Store.DirectoryPath = Path.Combine(root, "isolated-transport-profile");
+                using var timeout = new CancellationTokenSource(150);
+                var other = await AgentBridge.SendSignalAsync(new() { AgentId = "isolated", Status = "waiting" }, timeout.Token);
+                Check(other == 3 && AgentBridge.PipeName != endpoint && received is null, "Another data profile reached the open pipe.");
+            }
+            finally { Store.DirectoryPath = profile; }
+            var invalid = await AgentBridge.SendSignalAsync(new()
+            {
+                Status = "working", AgentId = "sample", EventUtcTicks = DateTime.UtcNow.AddMinutes(10).Ticks
+            });
+            Check(invalid == 2 && received is null && !AgentBridge.ValidSignal(new()
+            {
+                Status = "waiting", AgentId = "sample", ProcessChain = [null!]
+            }, DateTime.UtcNow), "An invalid hook timestamp or process entry reached the receiver.");
             var result = await AgentBridge.SendSignalAsync(new() { AgentId = "transport", Status = "done", Message = "Привет" });
             Check(result == 0 && received?.Message == "Привет", "Local cross-process-compatible UTF-8 signal transport failed.");
         }
         var count = 0;
-        await using (var concurrent = new AgentSignalServer(_ => { Interlocked.Increment(ref count); return Task.FromResult(true); }))
+        await using (var concurrent = new AgentSignalServer((_, _) => { Interlocked.Increment(ref count); return Task.FromResult(true); }))
         {
             var answers = await Task.WhenAll(Enumerable.Range(0, 32).Select(index => AgentBridge.SendSignalAsync(new() { AgentId = "parallel-" + index, Status = "working" })));
             Check(answers.All(answer => answer == 0), "Parallel agent notifications timed out or were rejected.");
         }
         Check(count == 32, "Parallel agent notifications were dropped or processed more than once.");
-        report.Add("PASS bounded local named-pipe transport and UTF-8 status delivery.");
+        report.Add("PASS bounded same-user named-pipe transport, profile isolation, input validation and UTF-8 statuses.");
     }
 
     private sealed class FakeBackend : IWindowBackend
@@ -236,6 +283,12 @@ internal static partial class Program
             windows.Add(record); return record;
         }
         public bool Release(WindowRecord record, out string? error) { windows.Remove(record); error = null; return true; }
+        public WindowRecord Link(WindowCandidate candidate, string workspace)
+        {
+            var record = Attach(candidate, workspace);
+            record.Linked = true;
+            return record;
+        }
         public bool IsAlive(WindowRecord record) => true;
         public string Title(WindowRecord record) => record.Title;
         public void Activate(WindowRecord record) { }

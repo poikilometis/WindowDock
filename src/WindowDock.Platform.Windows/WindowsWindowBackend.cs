@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace WindowDock;
@@ -9,6 +10,8 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
 {
     private readonly List<WindowRecord> windows = [];
     private readonly Dictionary<long,WindowRecord> attached = [];
+    private static readonly object LostOwnership = new();
+    private readonly ConditionalWeakTable<WindowRecord, object> invalidated = new();
     private readonly HashSet<long> visibleHandles = [];
     private readonly Dictionary<long, Rectangle> clips = [];
     private IReadOnlyList<WindowPlacement> placements = [];
@@ -27,6 +30,7 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
     private WindowSubclass? subclass;
     private readonly List<int> hotkeys = [];
     private bool disposed, initialized;
+    private bool layoutSettled;
     private long regionAuditAfter, discoveryExpires;
     private IReadOnlyList<WindowCandidate> discovery = [];
     private readonly Dictionary<long,string> titles = [];
@@ -63,7 +67,7 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
         events = (_, evt, window, objectId, childId, _, _) =>
         {
             if (window == 0 || disposed) return;
-            if (evt != 0x000B && !windows.Any(record => record.Hwnd == window)) return;
+            if (evt != 0x000B && !attached.ContainsKey(window.ToInt64())) return;
             if (evt == 0x800C && objectId == 0 && childId == 0) { titles.Remove(window.ToInt64()); Changed?.Invoke(new("title", window)); return; }
             if (evt == 0x000B) Changed?.Invoke(new("move-end", window));
             else if (evt == 0x8001 && objectId == 0 && childId == 0) Changed?.Invoke(new("destroy", window));
@@ -101,7 +105,23 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
     {
         // An attached HWND must still belong to our host and the original process/class.
         // Process-start validation stays on attach/recovery and detached undo records.
-        if (record.Linked || !attached.TryGetValue(record.Handle, out var tracked) || !ReferenceEquals(record, tracked)) return NativeIdentity.Matches(record);
+        return record.Linked || !Tracks(record) ? !invalidated.TryGetValue(record, out _) && NativeIdentity.Matches(record) : IsLiveOwned(record);
+    }
+    private bool IsLiveOwned(WindowRecord record)
+    {
+        if (invalidated.TryGetValue(record, out _)) return false;
+        if (IsOwned(record)) return true;
+        Invalidate(record);
+        return false;
+    }
+    private bool Tracks(WindowRecord record) => attached.TryGetValue(record.Handle, out var tracked) && ReferenceEquals(record, tracked);
+    private void Invalidate(WindowRecord record)
+    {
+        invalidated.AddOrUpdate(record, LostOwnership);
+        layoutSettled = false;
+    }
+    private bool IsOwned(WindowRecord record)
+    {
         Native.GetWindowThreadProcessId(record.Hwnd, out var pid);
         return pid == record.ProcessId && Native.GetWindow(record.Hwnd, 4) == OwnerOf(record);
     }
@@ -118,7 +138,9 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
     public void Maintain()
     {
         if (!initialized || disposed || windows.Count == 0) return;
-        ReconcileInput(); Synchronize(host, placements);
+        ReconcileInput();
+        FollowHostTranslation();
+        Synchronize(host, placements);
     }
     public void Activate(WindowRecord record)
     {
@@ -132,7 +154,10 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
         if (!Native.IsWindowVisible(record.Hwnd) ||
             !Native.IsWindowEnabled(record.Hwnd) || Native.IsHungAppWindow(record.Hwnd)) return;
         Native.SetForegroundWindow(record.Hwnd);
-        if (Native.GetForegroundWindow() == record.Hwnd && Native.ForegroundFocus() == 0)
+        var foreground = Native.GetForegroundWindow();
+        var focused = Native.ForegroundFocus();
+        if ((foreground == record.Hwnd || foreground == OwnerOf(record)) && focused != record.Hwnd &&
+            (focused == 0 || !Native.IsChild(record.Hwnd, focused)))
             Native.FocusExternal(record.Hwnd);
     }
 
@@ -164,6 +189,11 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
             Native.SetWindowPos(record.Hwnd, 0, 0, 0, 0, 0, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_FRAMECHANGED | Native.SWP_NOSIZE | Native.SWP_NOMOVE);
             // Never show an undocked-size window over the new shell while awaiting its first layout.
             Hide(record);
+            if (suspension > 0)
+            {
+                enabledBeforeModal[record.Handle] = record.Enabled == true;
+                if (!Native.IsHungAppWindow(record.Hwnd) && Native.IsWindowEnabled(record.Hwnd)) Native.SetEnabled(record.Hwnd, false);
+            }
             return record;
         }
         catch (Exception exception)
@@ -214,6 +244,7 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
     }
     private void Forget(WindowRecord record)
     {
+        layoutSettled = false;
         windows.Remove(record); attached.Remove(record.Handle); clips.Remove(record.Handle); fitted.Remove(record.Handle); titles.Remove(record.Handle); visibleHandles.Remove(record.Handle); enabledBeforeModal.Remove(record.Handle); discoveryExpires = 0;
         paneOwners.Remove(record.Handle);
     }
@@ -229,6 +260,7 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
     {
         if (record.Linked) return true;
         if (!IsAlive(record) || Native.IsHungAppWindow(record.Hwnd) || !Restore(record)) return false;
+        layoutSettled = false;
         visibleHandles.Remove(record.Handle);
         fitted.Remove(record.Handle);
         clips.Remove(record.Handle);
@@ -242,83 +274,99 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
     public void Synchronize(HostWindowState state, IReadOnlyList<WindowPlacement> next)
     {
         if (!initialized || disposed) return;
-        FollowHostTranslation(); host = state; placements = next; RememberHostOrigin();
-        var started = Stopwatch.GetTimestamp();
         var audit = Environment.TickCount64 >= regionAuditAfter;
+        // Layout notifications also arrive for changes to chrome and other Avalonia controls.
+        // Periodic maintenance still checks whether applications moved or showed themselves.
+        if (!audit && layoutSettled && host == state && placements.SequenceEqual(next)) return;
+        host = state; placements = next; RememberHostOrigin();
+        var started = Stopwatch.GetTimestamp();
         if (audit) regionAuditAfter = Environment.TickCount64 + 850;
-        List<WindowPlacement> visible = new(next.Count);
+        List<(WindowPlacement Placement, bool WasVisible)> visible = new(next.Count);
+        List<WindowPlacement> moves = new(next.Count);
         var wanted = new HashSet<long>();
+        var settled = true;
         foreach (var placement in next)
         {
             if (placement.Owner == 0 ? !state.Visible : !workspaceHosts.Contains(placement.Owner)) continue;
             var record = placement.Record;
-            if (record.Linked || placement.Clip.IsEmpty || !attached.TryGetValue(record.Handle, out var tracked) || !ReferenceEquals(record, tracked)) continue;
-            if (!IsAlive(record)) { Forget(record); continue; }
+            if (record.Linked || placement.Clip.Width <= 0 || placement.Clip.Height <= 0 || !Tracks(record)) continue;
+            if (!IsLiveOwned(record)) continue;
+            if (audit && Native.ClassName(record.Hwnd) != record.ClassName) { Invalidate(record); continue; }
             wanted.Add(record.Handle);
-            if (Native.IsHungAppWindow(record.Hwnd)) continue;
-            if (!ChangeOwner(record, placement.Owner == 0 ? host.Handle : placement.Owner)) continue;
+            if (Native.IsHungAppWindow(record.Hwnd) || !ChangeOwner(record, placement.Owner == 0 ? host.Handle : placement.Owner))
+            { settled = false; continue; }
             ApplyDockedOpacity(record, placement.Opacity);
-            if (audit && Native.ClassName(record.Hwnd) != record.ClassName) { Forget(record); continue; }
-            if (audit && (clips.TryGetValue(record.Handle, out var clip) && !Native.HasRegionBox(record.Hwnd, clip) ||
-                fitted.TryGetValue(record.Handle, out var fit) && Native.GetWindowRect(record.Hwnd, out var actual) && actual.Rectangle != fit.Bounds))
-            { clips.Remove(record.Handle); fitted.Remove(record.Handle); }
-            visible.Add(placement);
+            var wasVisible = Native.IsWindowVisible(record.Hwnd);
+            var isFitted = fitted.TryGetValue(record.Handle, out var previous);
+            if (isFitted && (audit || !wasVisible))
+            {
+                if (!Native.GetWindowRect(record.Hwnd, out var actual) || actual.Rectangle != previous.Bounds)
+                { fitted.Remove(record.Handle); isFitted = false; }
+                if (clips.TryGetValue(record.Handle, out var region) && !Native.HasRegionBox(record.Hwnd, region))
+                    clips.Remove(record.Handle);
+            }
+            if (!isFitted || previous.Bounds != placement.Bounds) moves.Add(placement);
+            visible.Add((placement, wasVisible));
         }
-        foreach (var handle in visibleHandles.ToArray()) if (!wanted.Contains(handle) && attached.TryGetValue(handle, out var record)) Hide(record);
         // Reconcile apps which show themselves while their tab is inactive; ordinary frames
         // touch only the current group, regardless of how many other tabs exist.
-        if (audit) foreach (var record in windows.ToArray())
+        if (audit)
         {
-            if (!IsAlive(record)) { Forget(record); continue; }
-            if (!record.Linked && !wanted.Contains(record.Handle)) Hide(record);
+            foreach (var record in windows.ToArray())
+            {
+                if (wanted.Contains(record.Handle)) continue;
+                if (!IsAlive(record))
+                {
+                    // The original HWND can survive an ownership change. Restore it
+                    // before dropping its recovery record and allowing rediscovery.
+                    if (!record.Linked && NativeIdentity.Matches(record) && (Native.IsHungAppWindow(record.Hwnd) || !Restore(record)))
+                        continue;
+                    Forget(record);
+                    continue;
+                }
+                if (!record.Linked && !Hide(record)) { wanted.Add(record.Handle); settled = false; }
+            }
         }
+        else foreach (var handle in visibleHandles)
+            if (!wanted.Contains(handle) && attached.TryGetValue(handle, out var record) && IsLiveOwned(record) && !Hide(record))
+            { wanted.Add(record.Handle); settled = false; }
         visibleHandles.Clear(); visibleHandles.UnionWith(wanted);
         // Commit the whole group's bounds together. Do not ask each application to erase
         // and paint intermediate layouts while its neighbours still have their old size.
-        var moves = visible.Where(p => !fitted.TryGetValue(p.Record.Handle, out var previous) || previous.Bounds != p.Bounds || !Native.IsWindowVisible(p.Record.Hwnd)).ToArray();
         var moveStart = Stopwatch.GetTimestamp();
-        if (moves.Length > 0)
-        {
-            const uint flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | 0x2000 | 0x0400 | 0x0008; // SWP_DEFERERASE | SWP_NOSENDCHANGING | SWP_NOREDRAW
-            var batch = Native.BeginWindowBatch(moves.Length);
-            foreach (var placement in moves)
-            {
-                if (batch == 0) break;
-                batch = Native.MoveInBatch(batch, placement.Record.Hwnd, 0, placement.Bounds.X, placement.Bounds.Y, placement.Bounds.Width, placement.Bounds.Height, flags);
-            }
-            if (batch == 0 || !Native.EndWindowBatch(batch))
-                foreach (var placement in moves) Native.SetWindowPos(placement.Record.Hwnd, 0, placement.Bounds.X, placement.Bounds.Y, placement.Bounds.Width, placement.Bounds.Height, flags);
-        }
+        const uint flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_DEFERERASE | Native.SWP_NOSENDCHANGING | Native.SWP_NOREDRAW;
+        var failed = PositionWindows(moves, flags);
         MaximumMoveMilliseconds = Math.Max(MaximumMoveMilliseconds, Stopwatch.GetElapsedTime(moveStart).TotalMilliseconds);
         var clipStart = Stopwatch.GetTimestamp();
-        foreach (var placement in visible) Fit(placement);
+        foreach (var (placement, wasVisible) in visible)
+        {
+            if (failed?.Contains(placement.Record.Handle) != true && Fit(placement, wasVisible)) continue;
+            fitted.Remove(placement.Record.Handle);
+            settled = false;
+        }
+        layoutSettled = settled;
         MaximumClipMilliseconds = Math.Max(MaximumClipMilliseconds, Stopwatch.GetElapsedTime(clipStart).TotalMilliseconds);
         MaximumSynchronizationMilliseconds = Math.Max(MaximumSynchronizationMilliseconds, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
-    private static void Hide(WindowRecord record)
-    {
-        if (!Native.IsHungAppWindow(record.Hwnd) && Native.IsWindowVisible(record.Hwnd)) Native.SetWindowPos(record.Hwnd, 0, 0, 0, 0, 0,
+    private static bool Hide(WindowRecord record) => !Native.IsWindowVisible(record.Hwnd) ||
+        !Native.IsHungAppWindow(record.Hwnd) && Native.SetWindowPos(record.Hwnd, 0, 0, 0, 0, 0,
             Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOSIZE | Native.SWP_NOMOVE | Native.SWP_HIDEWINDOW);
-    }
-    private void Fit(WindowPlacement placement)
+    private bool Fit(WindowPlacement placement, bool visible)
     {
         var record = placement.Record;
-        var visible = Native.IsWindowVisible(record.Hwnd);
         var known = fitted.TryGetValue(record.Handle, out var previousFit);
         var resized = !known || previousFit.Bounds.Size != placement.Bounds.Size;
-        if (known && previousFit == placement && visible) return;
-        var local = placement.Clip; local.Offset(-placement.Bounds.X, -placement.Bounds.Y);
-        var regionChanged = !clips.TryGetValue(record.Handle, out var previous) || previous != local || resized || !visible || !known || previousFit.Radius != placement.Radius;
+        var hasRegion = clips.ContainsKey(record.Handle);
+        if (known && previousFit == placement && visible && hasRegion) return true;
+        var local = Local(placement.Clip, placement.Bounds);
+        var card = Local(placement.Card, placement.Bounds);
+        var regionChanged = !hasRegion || resized || previousFit.Radius != placement.Radius ||
+            Local(previousFit.Clip, previousFit.Bounds) != local ||
+            placement.Radius > 0 && Local(previousFit.Card, previousFit.Bounds) != card;
         if (regionChanged)
         {
-            var region = Native.CreateRectRgn(local.Left, local.Top, local.Right, local.Bottom);
-            if (placement.Radius > 0)
-            {
-                var card = placement.Card; card.Offset(-placement.Bounds.X, -placement.Bounds.Y);
-                var rounded = Native.CreateRoundRectRgn(card.Left, card.Top, card.Right + 1, card.Bottom + 1, placement.Radius * 2, placement.Radius * 2);
-                Native.CombineRgn(region, region, rounded, 1); Native.DeleteObject(rounded);
-            }
-            if (Native.SetWindowRgn(record.Hwnd, region, false) != 0) clips[record.Handle] = local; else Native.DeleteObject(region);
+            if (!ApplyRegion(record.Hwnd, local, card, placement.Radius, out var region)) return false;
+            clips[record.Handle] = region;
         }
         if (!visible)
         {
@@ -328,13 +376,38 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
             var insertAfter = aboveHost != 0 && (Native.GetLong(aboveHost, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) == 0 ? aboveHost : 0;
             var flags = Native.SWP_SHOWWINDOW | Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE;
             if (aboveHost == record.Hwnd) flags |= Native.SWP_NOZORDER;
-            Native.SetWindowPos(record.Hwnd, insertAfter, 0, 0, 0, 0, flags);
+            if (!Native.SetWindowPos(record.Hwnd, insertAfter, 0, 0, 0, 0, flags)) return false;
         }
         fitted[record.Handle] = placement;
         // Include the native frame and scrollbars in the repaint after a no-redraw resize.
         // Let the application's own message loop paint without synchronously erasing the background.
         if (!visible || resized || regionChanged)
             Native.RedrawWindow(record.Hwnd, 0, 0, Native.RDW_INVALIDATE | Native.RDW_ALLCHILDREN | Native.RDW_FRAME);
+        return true;
+    }
+    private static Rectangle Local(Rectangle rectangle, Rectangle bounds) => Offset(rectangle, -bounds.X, -bounds.Y);
+
+    private static bool ApplyRegion(nint window, Rectangle clip, Rectangle card, int radius, out Rectangle bounds)
+    {
+        bounds = default;
+        var region = Native.CreateRectRgn(clip.Left, clip.Top, clip.Right, clip.Bottom);
+        if (region == 0) return false;
+        try
+        {
+            if (radius > 0)
+            {
+                var rounded = Native.CreateRoundRectRgn(card.Left, card.Top, card.Right + 1, card.Bottom + 1, radius * 2, radius * 2);
+                if (rounded == 0) return false;
+                var combined = Native.CombineRgn(region, region, rounded, 1);
+                Native.DeleteObject(rounded);
+                if (combined == 0) return false;
+            }
+            if (Native.GetRgnBox(region, out var box) == 0 || Native.SetWindowRgn(window, region, false) == 0) return false;
+            bounds = box.Rectangle;
+            region = 0; // Windows owns the assigned GDI region.
+            return true;
+        }
+        finally { if (region != 0) Native.DeleteObject(region); }
     }
     private void ReconcileInput()
     {
@@ -398,9 +471,16 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
     [DllImport("comctl32.dll", SetLastError = true)] private static extern bool SetWindowSubclass(nint window, WindowSubclass callback, nuint id, nuint data);
     [DllImport("comctl32.dll")] private static extern bool RemoveWindowSubclass(nint window, WindowSubclass callback, nuint id);
     [DllImport("comctl32.dll")] private static extern nint DefSubclassProc(nint window, uint message, nuint wParam, nint lParam);
-    public Func<AgentSignal, bool>? SignalHandler { get; set; }
     private nint Dispatch(nint window, uint message, nuint wParam, nint lParam, nuint id, nuint data)
     {
+        // Windows can route wheel input to whichever workspace host has focus. Restrict
+        // the fallback to owned panes so a host never receives its own scroll message again.
+        if (message is Native.VerticalWheel or Native.HorizontalWheel && hover is not null)
+        {
+            var packed = unchecked((long)lParam); var keys = unchecked((long)wParam);
+            var point = new Native.Point { X = unchecked((short)packed), Y = unchecked((short)(packed >> 16)) };
+            if (hover.TryForward(message, point, unchecked((short)(keys >> 16)), (int)(keys & 0xFFFF), true)) return 0;
+        }
         if (window != host.Handle)
         {
             var response = DefSubclassProc(window, message, wParam, lParam);
@@ -410,29 +490,13 @@ internal sealed partial class WindowsWindowBackend : IWindowBackend
         if (attentionTray?.HandleMessage(message, lParam) == true) return 0;
         if (message == shellMessage && ((uint)wParam == 1 || (uint)wParam == 2)) discoveryExpires = 0;
         if (message == shellMessage && (uint)wParam == 0x8006) { Changed?.Invoke(new("attention", lParam)); return 0; }
-        if (message == 0x004A && lParam != 0)
+        if (message == 0x0312)
         {
-            try
-            {
-                var packet = Marshal.PtrToStructure<Native.CopyData>(lParam);
-                if (packet.Tag == AgentBridge.Signature && packet.Size is >= 2 and <= AgentBridge.MaximumBytes && packet.Data != 0)
-                {
-                    byte[] bytes = new byte[packet.Size]; Marshal.Copy(packet.Data, bytes, 0, bytes.Length);
-                    var signal = AgentBridge.Decode(bytes);
-                    return signal is not null && SignalHandler?.Invoke(signal) == true ? 1 : 0;
-                }
-            }
-            catch { return 0; }
+            var command = (int)wParam;
+            var foreground = command == DockShortcuts.CaptureForeground ? Native.GetForegroundWindow().ToInt64() : 0;
+            Changed?.Invoke(new("hotkey", foreground, command));
+            return 0;
         }
-        // Fallback for wheel messages routed to the active host by Windows itself.
-        // External-only routing avoids reposting a host scroll event back into this subclass.
-        if ((message == 0x020A || message == 0x020E) && hover is not null)
-        {
-            var packed = unchecked((long)lParam); var keys = unchecked((long)wParam);
-            var point = new Native.Point { X = unchecked((short)packed), Y = unchecked((short)(packed >> 16)) };
-            if (hover.TryForward(message, point, unchecked((short)(keys >> 16)), (int)(keys & 0xFFFF), true)) return 0;
-        }
-        if (message == 0x0312) { Changed?.Invoke(new("hotkey", 0, (int)wParam)); return 0; }
         var result = DefSubclassProc(window, message, wParam, lParam);
         if (message == 0x0047 && !disposed) FollowHostTranslation();
         return result;

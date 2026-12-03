@@ -1,5 +1,21 @@
 # Performance notes
 
+## 0.3.0 workspace and native audit
+
+The built-in Windows workload used eight disposable windows with .NET 10.0.15. The baseline is one run at `a096a63`. The audited results are medians across three runs on the same machine.
+
+| Workload | Baseline | Audited |
+| --- | ---: | ---: |
+| Time to process handlers for 24 consecutive tab selections | 2,097 ms | 16 ms |
+| Native geometry settling after resize, mean of 20 cycles | 102 ms | 96 ms |
+| Native geometry settling after resize, p95 | 152 ms | 126 ms |
+| Capture eight windows | 439 ms | 423 ms |
+| Longest native synchronization during the resize run | 137 ms | 90 ms |
+
+Tab selection now lets consecutive events share the next native layout pass. The tab-selection row measures the batched handlers and excludes the final paint. The resize rows wait for the fixture HWNDs to reach their final geometry. Results vary with display setup, target applications, and machine load.
+
+## Earlier measurements
+
 The private 3.3 development build (before public 0.1.0 versioning) compared the same built-in scenario on one Windows machine, using .NET 10.0.15 and eight disposable fixture applications. User windows and data were excluded. These are measurements from that run, not a performance guarantee for other hardware or target applications.
 
 | Scenario | 3.2 baseline | Optimized |

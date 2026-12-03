@@ -11,6 +11,7 @@ internal class EditorWindow : Window
 {
     protected StackPanel Body { get; } = new() { Spacing = 12 };
     protected TextBlock Error { get; } = new() { IsVisible = false, Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap };
+    protected Button AcceptButton { get; }
     public bool Accepted { get; private set; }
     public Action? Commit { get; set; }
     private EditorWindow? presentationHost;
@@ -73,12 +74,12 @@ internal class EditorWindow : Window
         var footer = new Grid { ColumnDefinitions = new("*,Auto"), Margin = new(0, 16, 0, 0) }; footer.Children.Add(Error);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var cancel = DockControls.Button(L10n.Get("EditorWindow.Cancel"), "", () => FinishPage(false)); cancel.IsCancel = true; cancel.Classes.Add("secondary"); cancel.MinWidth = 94; cancel.Height = 30;
-        var save = DockControls.Button(accept ?? L10n.Get("BackgroundWindow.Save"), "", () =>
+        AcceptButton = DockControls.Button(accept ?? L10n.Get("BackgroundWindow.Save"), "", () =>
         {
             try { Commit?.Invoke(); FinishPage(true); }
             catch (Exception exception) { Error.Text = exception.Message; Error.IsVisible = true; }
-        }, true); save.IsDefault = true; save.MinWidth = 112; save.Height = 30;
-        buttons.Children.Add(cancel); buttons.Children.Add(save); Grid.SetColumn(buttons, 1); footer.Children.Add(buttons); Grid.SetRow(footer, 2); root.Children.Add(footer); Content = root;
+        }, true); AcceptButton.IsDefault = true; AcceptButton.MinWidth = 112; AcceptButton.Height = 30;
+        buttons.Children.Add(cancel); buttons.Children.Add(AcceptButton); Grid.SetColumn(buttons, 1); footer.Children.Add(buttons); Grid.SetRow(footer, 2); root.Children.Add(footer); Content = root;
         AddHandler(KeyDownEvent, (_, args) => { if (args.Key == Avalonia.Input.Key.Escape) { currentPage.FinishPage(false); args.Handled = true; } }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Closed += (_, _) =>
         {

@@ -23,7 +23,8 @@ internal static class DesktopLocalizationTests
                     new IntegrationWindow(main), new SettingsWindow(main.Session.Config, main.Session.Current), new HelpWindow(), new WindowPicker([], 10),
                     new CaptureOptionsWindow(main.Session, []), new CaptureReportWindow([]), new PendingGroupsWindow(main), new PendingWindowPicker(main.Session),
                     new ProjectOpenWindow(ProjectProfile.Create(main.Session.Current.Id), []), new ShortcutsWindow(main.Session.Config, new HashSet<int>()),
-                    new TerminalTargetWindow("fixture", ["Development", "Review"], null), new TerminalHistoryWindow("Development", "Output")
+                    new TerminalTargetWindow("fixture", ["Development", "Review"], null), new TerminalHistoryWindow("Development", "Output"),
+                    new ProfileResetWindow(Store.DirectoryPath)
                 ];
                 if (OperatingSystem.IsWindows())
                 {

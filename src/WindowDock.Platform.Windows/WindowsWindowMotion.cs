@@ -23,11 +23,11 @@ internal sealed partial class WindowsWindowBackend
         // move loop. No render-frame, timer or background dispatcher round-trip.
         if (owner == 0) owner = host.Handle;
         if (translating || owner == 0 || Native.IsIconic(owner) || !Native.GetWindowRect(owner, out var rect)) return;
-        var known = hostGeometry.TryGetValue(owner, out var previous);
+        var known = hostGeometry.TryGetValue(owner, out var previousHost);
         hostGeometry[owner] = rect.Rectangle;
         if (!known) return;
-        var resizing = previous.Size != rect.Rectangle.Size;
-        var dx = rect.Left - previous.X; var dy = rect.Top - previous.Y;
+        var resizing = previousHost.Size != rect.Rectangle.Size;
+        var dx = rect.Left - previousHost.X; var dy = rect.Top - previousHost.Y;
         // Maximize/restore changes origin and size together. Moving the previous-size
         // panes first creates an unnecessary intermediate frame and another cross-process
         // positioning batch. The committed layout applies their final rectangles once.
@@ -37,32 +37,54 @@ internal sealed partial class WindowsWindowBackend
         try
         {
             bool ThisHost(nint target) => (target == 0 ? host.Handle : target) == owner;
-            placements = placements.Select(p => ThisHost(p.Owner)
-                ? p with { Bounds = Offset(p.Bounds, dx, dy), Clip = Offset(p.Clip, dx, dy), Card = Offset(p.Card, dx, dy) } : p).ToArray();
+            var translated = new WindowPlacement[placements.Count];
+            List<WindowPlacement> moves = new(placements.Count);
+            for (var index = 0; index < placements.Count; index++)
+            {
+                var previous = placements[index];
+                translated[index] = previous;
+                if (!ThisHost(previous.Owner)) continue;
+                var current = translated[index] = previous with
+                { Bounds = Offset(previous.Bounds, dx, dy), Clip = Offset(previous.Clip, dx, dy), Card = Offset(previous.Card, dx, dy) };
+                var record = previous.Record;
+                if (!fitted.TryGetValue(record.Handle, out var applied) || applied != previous ||
+                    !CanPosition(record) || !Native.IsWindowVisible(record.Hwnd) || Native.IsIconic(record.Hwnd))
+                { layoutSettled = false; continue; }
+                moves.Add(current);
+            }
+            placements = translated;
+            var failed = PositionWindows(moves, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOSIZE);
+            foreach (var current in moves)
+                if (failed?.Contains(current.Record.Handle) != true) fitted[current.Record.Handle] = current;
+            if (failed is not null) layoutSettled = false;
             hoverAreas = hoverAreas.Select(a => ThisHost(a.Owner) ? a with { Bounds = Offset(a.Bounds, dx, dy) } : a).ToArray();
             PublishHoverTargets();
-            var visible = placements.Where(p => ThisHost(p.Owner) && Native.IsWindowVisible(p.Record.Hwnd) &&
-                !Native.IsIconic(p.Record.Hwnd) && !Native.IsHungAppWindow(p.Record.Hwnd)).ToArray();
-            var batch = Native.BeginWindowBatch(visible.Length);
-            foreach (var placement in visible)
-            {
-                var handle = placement.Record.Hwnd;
-                Native.GetWindowThreadProcessId(handle, out var pid); if (pid != placement.Record.ProcessId) continue;
-                const uint flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOSIZE;
-                if (batch != 0) batch = Native.MoveInBatch(batch, handle, 0, placement.Bounds.X, placement.Bounds.Y, 0, 0, flags);
-                else Native.SetWindowPos(handle, 0, placement.Bounds.X, placement.Bounds.Y, 0, 0, flags);
-            }
-            if (batch == 0 || !Native.EndWindowBatch(batch))
-                foreach (var placement in visible)
-                    if (IsAlive(placement.Record)) Native.SetWindowPos(placement.Record.Hwnd, 0, placement.Bounds.X, placement.Bounds.Y, 0, 0, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOSIZE);
         }
-        finally
+        finally { translating = false; }
+    }
+
+    private bool CanPosition(WindowRecord record) => !record.Linked && Tracks(record) && IsLiveOwned(record) && !Native.IsHungAppWindow(record.Hwnd);
+
+    private HashSet<long>? PositionWindows(IReadOnlyList<WindowPlacement> moves, uint flags)
+    {
+        if (moves.Count == 0) return null;
+        var batch = moves.Count > 1 ? Native.BeginWindowBatch(moves.Count) : 0;
+        foreach (var placement in moves)
         {
-            foreach (var placement in placements)
-                if ((placement.Owner == 0 ? host.Handle : placement.Owner) == owner && fitted.ContainsKey(placement.Record.Handle))
-                    fitted[placement.Record.Handle] = placement;
-            translating = false;
+            if (batch == 0) break;
+            var bounds = placement.Bounds;
+            batch = Native.MoveInBatch(batch, placement.Record.Hwnd, 0, bounds.X, bounds.Y, bounds.Width, bounds.Height, flags);
         }
+        if (batch != 0 && Native.EndWindowBatch(batch)) return null;
+        HashSet<long>? failed = null;
+        foreach (var placement in moves)
+        {
+            var record = placement.Record;
+            var bounds = placement.Bounds;
+            if (CanPosition(record) && Native.SetWindowPos(record.Hwnd, 0, bounds.X, bounds.Y, bounds.Width, bounds.Height, flags)) continue;
+            (failed ??= []).Add(record.Handle);
+        }
+        return failed;
     }
     public void RaiseOverlay(nint handle, bool clickThrough = false)
     {
@@ -75,6 +97,7 @@ internal sealed partial class WindowsWindowBackend
 
 internal static partial class Native
 {
+    internal const uint SWP_NOREDRAW = 0x0008, SWP_NOSENDCHANGING = 0x0400, SWP_DEFERERASE = 0x2000;
     [DllImport("user32.dll", EntryPoint = "BeginDeferWindowPos", SetLastError = true)] internal static extern nint BeginWindowBatch(int count);
     [DllImport("user32.dll", EntryPoint = "DeferWindowPos", SetLastError = true)] internal static extern nint MoveInBatch(nint batch, nint window, nint after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll", EntryPoint = "EndDeferWindowPos", SetLastError = true)] internal static extern bool EndWindowBatch(nint batch);

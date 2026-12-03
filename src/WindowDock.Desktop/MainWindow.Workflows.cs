@@ -14,8 +14,9 @@ internal sealed partial class MainWindow
     private readonly Border stackBar = new() { IsVisible = false };
     private readonly TextBlock stackLabel = new() { TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 320 };
     private bool attentionUpdateQueued;
+    private DateTime nextInboxRefresh = DateTime.MaxValue;
     private RuntimePanel? pendingActivation;
-    private (RuntimePanel? Panel, string SessionKey)? deferredAgentNotification;
+    private (RuntimePanel? Panel, string SessionKey, string? InboxId)? deferredAgentNotification;
     private string? lastAgentKey;
     private WindowState lastVisibleState = WindowState.Normal;
     private HashSet<int> unavailableShortcuts = [];
@@ -175,6 +176,7 @@ internal sealed partial class MainWindow
     private async Task CreateRuleAsync(RuntimePanel panel, bool exclude)
     {
         var rule = WindowRule.Create(panel.WorkspaceId);
+        rule.Link = panel.Record.Linked;
         rule.Name = panel.Caption;
         rule.ProcessPattern = panel.Record.ProcessName;
         rule.TitlePattern = panel.Title;
@@ -210,11 +212,14 @@ internal sealed partial class MainWindow
     private void UpdateAttentionCount()
     {
         agentActivityCard?.Refresh();
+        var now = DateTime.UtcNow;
+        nextInboxRefresh = Session.NextInboxRefresh(now);
+        var unread = Session.InboxEntries(now).Count(entry => entry.IsUnread(now));
         var waiting = Session.AgentActivities().Where(activity => activity.NeedsAttention).ToArray();
-        attentionCount.Text = waiting.Length.ToString();
-        attentionCount.IsVisible = waiting.Length > 0;
+        attentionCount.Text = unread.ToString();
+        attentionCount.IsVisible = unread > 0;
         attentionCount.Foreground = DockTheme.Accent;
-        var label = waiting.Length == 0 ? L10n.Get("Workflow.AgentActivity") : L10n.Format("Workflow.AgentActivityCount", waiting.Length);
+        var label = unread == 0 ? L10n.Get("Workflow.AgentActivity") : L10n.Format("AgentInbox.UnreadCount", unread);
         ToolTip.SetTip(attention, label);
         AutomationProperties.SetName(attention, label);
         var counts = waiting.Where(activity => activity.Panel is not null).GroupBy(activity => activity.Panel!.WorkspaceId)
@@ -241,21 +246,26 @@ internal sealed partial class MainWindow
             : L10n.Get("Workflow.AgentCompleted");
         var panel = activity.Panel;
         var sessionKey = activity.Signal.SessionKey ?? "";
-        windows.NotifyAgent(message, () => Dispatcher.UIThread.Post(() => OpenAgentNotification(panel, sessionKey)));
+        windows.NotifyAgent(message, () => Dispatcher.UIThread.Post(() => OpenAgentNotification(panel, sessionKey, activity.InboxId)));
     }
 
-    private void OpenAgentNotification(RuntimePanel? panel, string sessionKey)
+    private void OpenAgentNotification(RuntimePanel? panel, string sessionKey, string? inboxId)
     {
         if (closing || !Session.Config.AgentNotifications) return;
         ActiveMenu?.Close();
         CloseAgentActivity();
         if (dialogDepth > 0)
         {
-            deferredAgentNotification = (panel, sessionKey);
+            deferredAgentNotification = (panel, sessionKey, inboxId);
             return;
         }
         _ = UserActionAsync(async () =>
         {
+            if (inboxId is not null && Session.InboxEntries(DateTime.UtcNow).FirstOrDefault(entry => entry.Id == inboxId) is { } entry)
+            {
+                await OpenInboxEntryAsync(entry);
+                return;
+            }
             if (sessionKey.Length > 0 && Session.HookSessions.TryGetValue(sessionKey, out var session))
                 panel = Session.Panels.FirstOrDefault(item => item.Id == session.PanelId && item.HookSessions.Contains(sessionKey));
 
@@ -267,8 +277,8 @@ internal sealed partial class MainWindow
                 return;
             }
 
-            lastAgentKey = sessionKey.Length > 0 ? sessionKey : "panel:" + panel.Id;
-            await ActivateAgentAsync(panel, sessionKey, fromNotification: true);
+            if (await ActivateAgentAsync(panel, sessionKey, fromNotification: true) == AgentActivation.Exact)
+                lastAgentKey = sessionKey.Length > 0 ? sessionKey : "panel:" + panel.Id;
         });
     }
 

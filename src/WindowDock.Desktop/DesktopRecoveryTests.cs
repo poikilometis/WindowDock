@@ -39,8 +39,8 @@ internal static class DesktopRecoveryTests
             "The bell did not show a native popup without opening an editor window.");
         var card = (AgentActivityCard)popup!.Child!;
         var list = card.GetVisualDescendants().OfType<ListBox>().Single();
-        var activity = list.Items.OfType<AgentActivity>().Single(item => item.Key == key);
-        DesktopSelfTest.Check(activity.Panel == panel && Native.IsWindowVisible(panel.Record.Hwnd) && Native.IsWindowEnabled(panel.Record.Hwnd),
+        var activity = list.Items.OfType<AgentActivityCard.InboxRow>().Single(item => item.Entry.Key == key);
+        DesktopSelfTest.Check(session.InboxPanel(activity.Entry) == panel && Native.IsWindowVisible(panel.Record.Hwnd) && Native.IsWindowEnabled(panel.Record.Hwnd),
             "The popup hid the embedded terminal or missed the agent event.");
         var handle = TopLevel.GetTopLevel(card)!.TryGetPlatformHandle()!.Handle;
         Native.GetWindowRect(handle, out var bounds);
@@ -50,15 +50,34 @@ internal static class DesktopRecoveryTests
         DesktopSelfTest.Snapshot(card, "avalonia-agent-activity.png");
         list.SelectedItem = activity;
         list.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
-        await Task.Delay(100);
-        DesktopSelfTest.Check(FindPopup() is null && session.ActivePanel(session.Current) == panel,
-            "Opening an agent from the card did not dismiss it and focus its panel.");
+        bool IsRead() => session.InboxEntries(DateTime.UtcNow).Single(entry => entry.Id == activity.Entry.Id).Read;
+        bool ShowsFocusFailure() => FindPopup()?.Child is AgentActivityCard failed && failed.GetVisualDescendants().OfType<TextBlock>()
+            .Any(text => text.IsEffectivelyVisible && text.Text == L10n.Get("AgentInbox.TargetUnavailable"));
+        for (var attempt = 0; attempt < 25 && !IsRead() && !ShowsFocusFailure(); attempt++) await Task.Delay(40);
+        var opened = FindPopup() is null && IsRead();
+        var foreground = Native.GetForegroundWindow();
+        var denied = foreground != 0 && foreground != panel.Record.Hwnd &&
+            !IsRead() && ShowsFocusFailure();
+        DesktopSelfTest.Check(session.ActivePanel(session.Current) == panel && (opened || denied),
+            "Opening an inbox event did not target its panel and report the observed native focus outcome.");
+        if (denied)
+        {
+            ClickBell();
+            session.MarkInboxRead(activity.Entry.Id);
+        }
         ClickBell();
         await Task.Delay(65);
+        var reopened = (AgentActivityCard)FindPopup()!.Child!;
+        var history = reopened.GetVisualDescendants().OfType<Button>().Single(button =>
+            Avalonia.Automation.AutomationProperties.GetName(button) == L10n.Get("AgentInbox.History"));
+        history.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, history));
+        DesktopSelfTest.Check(reopened.GetVisualDescendants().OfType<ListBox>().Single().Items.OfType<AgentActivityCard.InboxRow>()
+            .Any(row => row.Entry.Id == activity.Entry.Id && row.Entry.Read), "A read entry disappeared from inbox history.");
         ClickBell();
         DesktopSelfTest.Check(FindPopup() is null, "Clicking the bell twice left the popup open.");
         session.ReceiveAgentSignal(new() { SessionKey = key, Handle = panel.Record.Handle, Status = "clear" });
-        DesktopSelfTest.Pass("The bell shows a compact right-aligned activity popup over native windows and opens the selected panel.");
+        DesktopSelfTest.Pass("The bell shows an inbox over native windows and retains read events in history." + (denied ?
+            " A denied foreground change leaves the event unread and explains the failed navigation." : " Opening an event focuses its panel before reading it."));
     }
 
     private static async Task LaunchShortcutAsync(MainWindow main)

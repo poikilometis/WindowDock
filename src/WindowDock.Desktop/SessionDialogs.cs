@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace WindowDock;
 
@@ -19,7 +20,8 @@ internal sealed class PanelPicker : EditorWindow
 
 internal sealed class PendingGroupsWindow : EditorWindow
 {
-    public PendingGroupsWindow(MainWindow host) : base(L10n.Get("SessionDialogs.PendingWindows"), 760, 530, L10n.Get("BasicDialogs.Close"))
+    public PendingGroupsWindow(MainWindow host, string? selectedId = null)
+        : base(L10n.Get("RecoveryReport.Title"), 790, 560, L10n.Get("BasicDialogs.Close"))
     {
         var session = host.Session;
         Note(L10n.Get("SessionDialogs.GroupsAreRetainedForUpToDays"));
@@ -29,28 +31,36 @@ internal sealed class PendingGroupsWindow : EditorWindow
         void Report(string message) { feedback.Text = message; feedback.IsVisible = message.Length > 0; }
         var list = new ListBox
         {
-            Height = 240,
-            ItemTemplate = Rows.Template<SavedPanel>(saved =>
+            Height = 230,
+            ItemTemplate = Rows.Template<RecoveryReport>(row =>
             {
+                var saved = row.Saved;
                 var name = string.IsNullOrWhiteSpace(saved.Alias) ? saved.Title : saved.Alias;
                 var tab = session.Config.Workspaces.FirstOrDefault(workspace => workspace.Id == saved.WorkspaceId)?.Name;
-                var shortcutName = Path.GetFileName(session.ShortcutFor(saved)?.Path);
-                return Rows.Line(name, string.Join(" · ", new[] { saved.ProcessName, tab, shortcutName }
+                return Rows.Line(name, string.Join(" · ", new[] { row.Status, tab, saved.ProcessName }
                     .Where(value => !string.IsNullOrWhiteSpace(value))));
             })
         };
+        var empty = DockControls.Note(L10n.Get("RecoveryReport.Empty"));
+        var details = DockControls.Note("");
+        var pendingActions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         var restoring = false;
-        var restore = DockControls.Button(L10n.Get("SessionDialogs.Restore"), "collect", primary: true);
+        var restore = DockControls.Button(L10n.Get("RecoveryReport.RestoreAll"), "collect", primary: true);
+        var retry = DockControls.Button(L10n.Get("RecoveryReport.Retry"), "collect");
         var bind = DockControls.Button(L10n.Get("Recovery.ChooseOpenWindow"), "focus");
-        var shortcut = DockControls.Button(L10n.Get("Recovery.Shortcut"), "settings");
+        var shortcut = DockControls.Button(L10n.Get("RecoveryReport.EditShortcut"), "settings");
         var forget = DockControls.Button(L10n.Get("SessionDialogs.Forget"), "close");
+        var chooseConversation = DockControls.Button(L10n.Get("RecoveryReport.ChooseConversation"), "search");
+        var freshConversation = DockControls.Button(L10n.Get("RecoveryReport.StartNewConversation"), "add");
         var history = DockControls.Button(L10n.Get("Recovery.TerminalHistory"), "search", () => _ = host.UserActionAsync(async () =>
         {
-            if (list.SelectedItem is SavedPanel saved) await host.ViewTerminalHistoryAsync(saved.Id, saved.Title, this);
+            if (list.SelectedItem is RecoveryReport { Saved: var saved }) await host.ViewTerminalHistoryAsync(saved.Id, saved.Title, this);
         }));
+        SavedPanel? SelectedPending() => list.SelectedItem is RecoveryReport { Restored: false, Saved: var saved } &&
+            session.Pending.Contains(saved) ? saved : null;
         bind.Click += (_, _) => _ = host.UserActionAsync(async () =>
         {
-            if (list.SelectedItem is not SavedPanel saved) return;
+            if (SelectedPending() is not { } saved) return;
             var picker = new PendingWindowPicker(session);
             if (!await host.ShowEditorAsync(picker, this) || picker.Selected is not { } selected) return;
             if (selected.Panel is { } panel) { if (!session.BindPending(saved, panel)) { Report(session.Status); return; } }
@@ -59,47 +69,120 @@ internal sealed class PendingGroupsWindow : EditorWindow
         });
         shortcut.Click += (_, _) => _ = host.UserActionAsync(async () =>
         {
-            if (!OperatingSystem.IsWindows() || list.SelectedItem is not SavedPanel saved) return;
+            if (!OperatingSystem.IsWindows() || SelectedPending() is not { } saved) return;
             if (await host.ShowEditorAsync(new RecoveryShortcutWindow(session, saved), this)) { Report(""); Update(); }
         });
         forget.Click += (_, _) =>
         {
-            if (list.SelectedItem is not SavedPanel saved) return;
-            session.Pending.Remove(saved);
-            session.Save();
+            if (SelectedPending() is not { } saved) return;
+            session.ForgetPending(saved);
             Update();
         };
+        async Task StartConversationAsync(bool fresh)
+        {
+            if (list.SelectedItem is not RecoveryReport { Saved: var saved }) return;
+            var dialog = new ConversationRecoveryWindow(fresh ? [] : session.RecoveryConversations(saved), fresh);
+            if (!await host.ShowEditorAsync(dialog, this)) return;
+            try { session.StartRecoveryConversation(saved, dialog.SessionKey); Report(""); }
+            catch (Exception exception) { Report(exception.Message); Store.Log(exception.ToString()); }
+            Update();
+        }
+        chooseConversation.Click += (_, _) => _ = host.UserActionAsync(() => StartConversationAsync(fresh: false));
+        freshConversation.Click += (_, _) => _ = host.UserActionAsync(() => StartConversationAsync(fresh: true));
         void UpdateActions()
         {
-            var selected = list.SelectedItem as SavedPanel;
-            restore.IsEnabled = !restoring && session.Backend.Available && session.Pending.Count > 0;
-            bind.IsEnabled = !restoring && session.Backend.Available && selected is not null;
-            forget.IsEnabled = !restoring && selected is not null;
-            shortcut.IsEnabled = !restoring && OperatingSystem.IsWindows() && selected is not null && !session.HasProjectCommand(selected);
-            history.IsEnabled = OperatingSystem.IsWindows() && selected is not null && File.Exists(TerminalAccess.HistoryPath(selected.Id));
+            var row = list.SelectedItem as RecoveryReport;
+            var saved = SelectedPending();
+            var busy = restoring || host.RestoringWork;
+            var active = saved is not null && !busy && !session.IsRecovering(saved);
+            restore.IsEnabled = !busy && session.Backend.Available && session.Pending.Count > 0;
+            retry.IsEnabled = active && OperatingSystem.IsWindows() && session.Backend.Available && row?.State != RecoveryState.TabFull;
+            bind.IsEnabled = active && session.Backend.Available;
+            forget.IsEnabled = active;
+            shortcut.IsEnabled = active && OperatingSystem.IsWindows() && !session.HasProjectCommand(saved!);
+            history.IsEnabled = OperatingSystem.IsWindows() && row is not null && File.Exists(TerminalAccess.HistoryPath(row.Saved.Id));
+            var conversation = row is { Restored: false, Starting: false } && session.HasProjectCommand(row.Saved) &&
+                (row.Conversation || session.RecoveryConversations(row.Saved).Count > 0);
+            freshConversation.IsVisible = conversation;
+            chooseConversation.IsVisible = conversation && row is not null && session.RecoveryConversations(row.Saved).Count > 0;
+            chooseConversation.IsEnabled = freshConversation.IsEnabled = !busy;
+            pendingActions.IsVisible = saved is not null || history.IsEnabled || conversation;
+            retry.IsVisible = bind.IsVisible = shortcut.IsVisible = forget.IsVisible = saved is not null;
+            history.IsVisible = history.IsEnabled;
+            details.Text = row is null ? "" : string.Join(Environment.NewLine, new[] { row.Launcher, row.Error }
+                .Where(text => !string.IsNullOrWhiteSpace(text)));
+            details.IsVisible = !string.IsNullOrEmpty(details.Text);
         }
         void Update()
         {
-            var selected = list.SelectedItem as SavedPanel;
-            list.ItemsSource = session.Pending.ToArray();
-            list.SelectedItem = selected is not null && session.Pending.Contains(selected) ? selected : session.Pending.FirstOrDefault();
+            var id = (list.SelectedItem as RecoveryReport)?.Saved.Id ?? selectedId;
+            var reports = session.RecoveryReportRows();
+            if (!(list.ItemsSource as IEnumerable<RecoveryReport> ?? []).SequenceEqual(reports))
+            {
+                list.ItemsSource = reports;
+                list.SelectedItem = reports.FirstOrDefault(recovery => recovery.Saved.Id == id) ?? reports.FirstOrDefault();
+            }
+            list.IsVisible = reports.Count > 0;
+            empty.IsVisible = !list.IsVisible;
             UpdateActions();
         }
-        restore.Click += async (_, _) =>
+        async Task RestoreAsync(SavedPanel? saved = null)
         {
             restoring = true;
             UpdateActions();
-            try { await host.RestoreWorkAsync(startup: false, Report); }
+            try { await host.RestoreWorkAsync(startup: false, Report, saved); }
             catch (Exception exception) { Report(exception.Message); Store.Log(exception.ToString()); }
             finally { restoring = false; Update(); }
-        };
+        }
+        restore.Click += async (_, _) => await RestoreAsync();
+        retry.Click += async (_, _) => { if (SelectedPending() is { } saved) await RestoreAsync(saved); };
+        var isOpen = false;
+        var queued = false;
+        void QueueUpdate()
+        {
+            if (queued) return;
+            queued = true;
+            Dispatcher.UIThread.Post(() => { queued = false; if (isOpen) Update(); }, DispatcherPriority.Background);
+        }
         list.SelectionChanged += (_, _) => UpdateActions();
-        Opened += (_, _) => { session.StructureChanged += Update; Update(); };
-        Closed += (_, _) => session.StructureChanged -= Update;
-        Body.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { restore, bind, shortcut, forget, history } });
-        Body.Children.Add(feedback);
+        Opened += (_, _) =>
+        {
+            isOpen = true;
+            session.StructureChanged += QueueUpdate;
+            session.RecoveryChanged += QueueUpdate;
+            Update();
+        };
+        Closed += (_, _) =>
+        {
+            isOpen = false;
+            session.StructureChanged -= QueueUpdate;
+            session.RecoveryChanged -= QueueUpdate;
+        };
+        Body.Children.Add(new StackPanel { Spacing = 5, Children = { restore, feedback } });
         Body.Children.Add(list);
+        Body.Children.Add(empty);
+        Body.Children.Add(details);
+        foreach (var action in new[] { chooseConversation, freshConversation, retry, bind, shortcut, forget, history }) pendingActions.Children.Add(action);
+        Body.Children.Add(pendingActions);
         Update();
+    }
+}
+
+internal sealed class ConversationRecoveryWindow : EditorWindow
+{
+    internal string? SessionKey { get; private set; }
+
+    internal ConversationRecoveryWindow(IReadOnlyList<SavedAgentSession> sessions, bool fresh)
+        : base(L10n.Get(fresh ? "RecoveryReport.StartNewConversation" : "RecoveryReport.ChooseConversation"), 615, 300,
+            L10n.Get(fresh ? "RecoveryReport.StartNewConversation" : "RecoveryReport.Retry"))
+    {
+        Note(L10n.Get(fresh ? "RecoveryReport.StartNewHelp" : "RecoveryReport.ChooseConversationHelp"));
+        if (fresh) return;
+        var choices = Choices(sessions.Select(session => new Choice<SavedAgentSession>(session,
+            $"{HookProvider.Find(session.Provider)?.Name} · {session.Id}")), _ => true);
+        Field(L10n.Get("RecoveryReport.SavedConversation"), choices);
+        Commit = () => SessionKey = (choices.SelectedItem as Choice<SavedAgentSession>)?.Value.Key ??
+            throw new InvalidOperationException(L10n.Get("Recovery.NoUniqueAgentSession"));
     }
 }
 
@@ -205,6 +288,7 @@ internal sealed class IntegrationWindow : EditorWindow
         actions.Children.Add(DockControls.Button(L10n.Get("SessionDialogs.SetUp"), "check", () => Execute(true), true));
         actions.Children.Add(DockControls.Button(L10n.Get("SessionDialogs.RemoveSetup"), "close", () => Execute(false)));
         actions.Children.Add(DockControls.Button(L10n.Get("SessionDialogs.Preview"), "search", Preview));
+        actions.Children.Add(DockControls.Button(L10n.Get("HookTest.Title"), "check", () => _ = TestAsync(panel)));
         actions.Children.Add(DockControls.Button(L10n.Get("SessionDialogs.Sessions"), "more", () => _ = host.UserActionAsync(async () => { await host.ShowEditorAsync(new HookSessionsWindow(host), this); })));
         AutomationProperties.SetLiveSetting(setupStatus, AutomationLiveSetting.Polite);
         Body.Children.Add(new StackPanel { Spacing = 4, Children = { actions, setupStatus } });
@@ -219,6 +303,28 @@ internal sealed class IntegrationWindow : EditorWindow
         Commit = () => { host.Session.Config.LastHookProject = folder.Text?.Trim() ?? ""; host.Session.Save(); };
     }
     private HookProvider[] Selected() => providers.Where(p => p.Value.IsChecked == true).Select(p => p.Key).ToArray();
+    private async Task TestAsync(RuntimePanel? panel)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            var selected = Selected();
+            if (selected.Length == 0) throw new InvalidOperationException(L10n.Get("AgentIntegrations.SelectAtLeastOneAgent"));
+            var root = HookInstaller.NormalizeProject(folder.Text ?? "");
+            var dialog = new HookTestWindow(host, root, selected, panel);
+            if (await host.ShowEditorAsync(dialog, this) && dialog.Started)
+            {
+                host.Session.Config.LastHookProject = root;
+                host.Session.Save();
+                FinishPage(true);
+            }
+        }
+        catch (Exception exception)
+        {
+            Error.Text = exception.Message;
+            Error.IsVisible = true;
+        }
+    }
     private void Execute(bool install)
     {
         Error.IsVisible = false;

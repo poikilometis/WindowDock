@@ -11,7 +11,7 @@
 
   https://github.com/user-attachments/assets/f9a60bc5-be52-4aaa-8a09-5c505acf3cfb
 
-  <p>Collect the windows you already have open into named tabs and readable grids.<br>With optional hooks, see which Codex, Claude Code, or Gemini CLI session is waiting for you.</p>
+  <p>Collect your open windows into named tabs and readable layouts.<br>Connect your coding agents to see which session needs input and jump straight to it.</p>
 
   <a href="https://github.com/poikilometis/WindowDock/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20x64%20%C2%B7%20portable%20ZIP-0064DC?style=for-the-badge&labelColor=24252A" width="469" height="40" alt="Download WindowDock for Windows x64 (portable ZIP)"></a>
 
@@ -24,41 +24,26 @@
   [![Languages](https://img.shields.io/badge/languages-11-578778)](#languages)
   [![MIT](https://img.shields.io/badge/license-MIT-728e83)](LICENSE)
 
-  [Quick start](#quick-start) · [Documentation](#documentation) · [Report a bug](https://github.com/poikilometis/WindowDock/issues/new/choose) · [Follow releases](#follow-windowdock)
+  [Quick start](#quick-start) · [Features](#workflows) · [Changes in 0.3.0](docs/CHANGELOG.md) · [Report a bug](https://github.com/poikilometis/WindowDock/issues/new/choose)
 </div>
 
 ---
 
 WindowDock groups **existing application windows** into a single workspace. Keep several agent sessions visible, enlarge the one you are working with, and move or minimize the group together. Each application continues to run in its own process.
 
-**Native window docking currently supports Windows x64.** The shared core and Avalonia interface are portable; Linux and macOS window backends are [planned](docs/ROADMAP.md).
-
-## Why WindowDock?
-
-- **Collect windows in one action.** Capture rules route matching windows. The rest fill the current tab and its overflow tabs. Right-click **Collect windows** to filter by name, include minimized windows, or inspect the last result.
-- **Keep text readable.** Choose a grid, a main window with smaller panels, or a stack with an optional pinned panel. Split individual areas to build and save a custom layout.
-- **Focus without losing context.** Double-click a panel header to enlarge it inside its tab. Return to the grid with one click.
-- **Organize freely.** Drag one panel onto another to swap their positions. Moving across tabs fills the first empty position. Rename, search, select several panels, and undo supported actions.
-- **Restore groups and projects.** Reconnect running windows. Opt in to reopening projects, resuming saved agent conversations, and opening the Windows Terminal layout when WindowDock starts.
-- **Find and capture similar windows.** Search both docked panels and desktop windows with `Ctrl+Alt+K`. Use the executable path or a project folder reported by hooks to narrow capture rules. Exclusions take priority.
-- **Open project workspaces.** Preview which windows will reconnect and optionally start missing commands. Link an existing panel to a saved command from its menu.
-- **See what needs attention.** The bell shows waiting and failed agent sessions across all tabs. Open the exact panel from the list or enable Windows notifications in **View**.
-- **Use multiple displays.** Open tabs in separate windows and bind them to Windows virtual desktops. Each tab remembers its last active panel.
-- **Keep difficult windows handy.** Link a fullscreen or incompatible app in its original window and open it from a panel or search result.
-- **Stay compact.** A 30-DIP command row and 22-DIP panel headers leave room for your applications. Hover scrolling routes the wheel without deliberately changing keyboard focus, where the target app supports it.
+**Published builds support native window docking on Windows x64.** Linux and macOS window backends are on the roadmap. [Platform roadmap](docs/ROADMAP.md)
 
 ## Quick start
 
-1. Download the Windows x64 portable ZIP from [Releases](https://github.com/poikilometis/WindowDock/releases/latest).
+1. Download the Windows x64 portable ZIP. [Latest release](https://github.com/poikilometis/WindowDock/releases/latest)
 2. Extract **the whole archive** into a folder you can write to, then run `WindowDock.exe`. Keep its runtime, language folders, and other files together.
-3. Choose **Add windows** to pick applications, or **Collect windows** to distribute visible desktop windows across tabs.
-4. Double-click a panel header to zoom it. Drag the header to change its position or move it to another tab.
-5. Open **…** for layouts, appearance, capture rules, projects, integrations, and group restoration.
+3. Use **Add windows** to pick applications, or **Collect windows** to group visible windows in one action.
+4. Open **…** for layout, appearance, recovery, projects, and agent settings.
 
 > [!NOTE]
-> **First launch.** `WindowDock.exe` is not code-signed yet, so Microsoft Defender SmartScreen may show “Windows protected your PC”. Choose **More info**, then **Run anyway**. To check the archive before you extract it, compare the output of `Get-FileHash` with the `.sha256` file published beside it.
+> The portable ZIP contains an unsigned executable. Before extracting it, compare the output of `Get-FileHash` with the release's `.sha256` file. If Microsoft Defender SmartScreen displays “Windows protected your PC”, choose **More info** to review the prompt and **Run anyway** to proceed.
 
-Closing WindowDock returns the docked windows to the desktop. It does not end their sessions. Back up the `data` folder before upgrading, close WindowDock, then replace the program files without overwriting your data.
+Close WindowDock to return the docked windows to the desktop while their sessions keep running. For a manual upgrade, back up `data/`, close WindowDock, and replace the program files while keeping `data/` in place.
 
 ### Install with Scoop
 
@@ -67,21 +52,13 @@ scoop bucket add poikilometis https://github.com/poikilometis/scoop-bucket
 scoop install poikilometis/windowdock
 ```
 
-[Scoop](https://scoop.sh) adds a Start menu shortcut and the `WindowDock` command, and keeps the `data` folder across updates. Update with `scoop update windowdock`.
-
-### Uninstall the portable ZIP
-
-Run `.\Uninstall-WindowDock.ps1` from the extracted folder in Windows PowerShell 5.1 or PowerShell 7. The script closes that copy of WindowDock, returns docked windows to the desktop, and removes the packaged files. It keeps the adjacent `data` folder so you can use it again.
-
-For a clean reinstall, run `.\Uninstall-WindowDock.ps1 -RemoveData` to erase that saved workspace. Add `-WhatIf` to preview either operation. The script uses the ZIP's file list, so upgrades may leave older files that came from another archive.
-
-To undo project hook setup, use **… → Agent integrations → Remove setup** for each project before uninstalling. A profile selected with `--data-dir` or `WINDOWDOCK_DATA_DIR` is managed separately. For Scoop installations, use `scoop uninstall windowdock`.
+Scoop adds a Start menu shortcut and the `WindowDock` command. Use `scoop update windowdock` for updates managed by Scoop. [Scoop documentation](https://scoop.sh)
 
 ### Requirements
 
-- Windows x64 with a graphical desktop. The current build is exercised on Windows 11; compatibility with individual third-party apps varies.
-- The portable distribution includes .NET 10. No separate .NET installation is needed to run that distribution.
-- Run WindowDock and the applications you dock at matching privilege levels. Prefer a normal, non-administrator session.
+- Windows x64 with a graphical desktop. The release is tested on Windows 11.
+- The portable ZIP bundles the .NET 10 runtime.
+- Run WindowDock and the windows it manages at the same privilege level. Use a standard Windows session for everyday docking.
 
 <details>
 <summary><strong>Shortcuts and mouse actions</strong></summary>
@@ -97,6 +74,7 @@ To undo project hook setup, use **… → Agent integrations → Remove setup** 
 | Show or minimize the group | `Ctrl + Alt + Space` |
 | Return to the previous active window | `Ctrl + Alt + B` |
 | Go to the next agent needing attention | `Ctrl + Alt + J` |
+| Capture the foreground window | `Ctrl + Alt + W` |
 | New tab while the shell has focus | `Ctrl + N` |
 | Search while the shell has focus | `Ctrl + K` |
 | Cancel a drag or close a settings page | `Esc` |
@@ -107,33 +85,95 @@ Edit the default bindings in **View → Global shortcuts**. Windows may reserve 
 
 </details>
 
-## Day-to-day workflows
+## Workflows
 
-| When you want to… | Use this |
+### Collect and arrange windows
+
+- **Collect windows** fills tabs automatically and creates overflow tabs as needed. Right-click it for a preview, filters by title or app, a terminals-only option, and an option to include minimized windows. **Last collection results** lists added, skipped, and excluded windows.
+- Turn on the toolbar magnet to capture a window you drag into the workspace. Press `Ctrl+Alt+W` to capture the foreground window into a tab you choose. Use **… → Capture rules** to match by executable, title, or project folder reported by a hook. Enable **Automatically capture matching new windows** for ongoing capture. Exclusions take priority.
+- Search both your workspace and open desktop windows with `Ctrl+Alt+K`. Use **Link without docking** to keep an app in its own window and open it from its panel. To return the whole group to the desktop, choose **… → Return all windows and pause capture**.
+- Choose a grid, one main window on the left, two main windows on top, or a stack. **Adaptive grid** switches to a stack when space gets tight. Use **Pin beside the stack** to keep a second window visible when there is room. **Layout → Sizes and limit** sets each tab's capacity from 1 to 25 windows.
+- Use **Split area** to add a region beside or below a panel. Drag dividers to resize the layout and use **Reset proportions** to restore the default sizes. Choose **Custom layout** to return to saved splits.
+- Right-click tabs to rename them and drag to reorder them. Double-click a panel header to zoom or return to the layout. Drop a panel onto another to swap positions, or move it across tabs to fill the first empty slot. Each tab remembers its last active panel. **View → Scroll on hover** keeps keyboard focus in place when you scroll over a compatible window.
+
+### Use multiple displays and layouts
+
+- Right-click a tab and choose **Open tab on display** to show it in a separate window. Detached tabs can stay open when the main window is minimized. Use **Bind to this virtual desktop** to assign a tab to the current Windows virtual desktop.
+- Use **View → Move WindowDock to display** to move the main window. **Display profiles** remembers tab placement, panel order, and proportions for each monitor setup. Tabs on a disconnected monitor are available from the main window. Reconnect the matching setup to return to its saved layout.
+- Use **Layout → Arrange linked windows on display** to tile linked apps on a display while they keep their original window frames and input. WindowDock reports apps that could not be placed.
+- Open **… → Workspaces → Snapshots and templates** to name and preview a local snapshot, then restore one tab or the whole layout. Export a JSON template to share layouts and rules. During import, map its folders and displays to local resources.
+
+### Restore windows and project launches
+
+- **… → Workspaces** saves groups and reconnects running windows to their recorded slots. In **Pending windows**, check each restore outcome, retry one window, or choose an open window when several look alike.
+- Under **… → Projects → Manage projects**, save launch commands with a program, arguments, working folder, and optional environment and title matching. Open a project to preview which windows can be reused and choose whether to start missing commands. A panel's **Link to project command** action associates a running window with its launcher.
+- Save the original Windows `.lnk` in **Launch shortcut** when a terminal or app opens through a custom, elevated, or sandboxed launcher. Turn on **Restore on startup** to reopen it. If the shortcut launches a different host, provide its exact startup window title.
+- To resume an agent conversation, turn on **Remember agent conversations for recovery** and use a project with supported hooks. Reopen the project or enable its startup option. **Pending windows** reports whether the expected session ID was confirmed and offers a saved conversation or a fresh start. [Conversation recovery setup](docs/AGENT-INTEGRATIONS.md#resume-after-a-reboot)
+- **Restore terminal workspace** can enable Windows Terminal's own window, tab, and pane persistence. **Save terminal history** captures available scrollback from a classic console or active Windows Terminal pane. Enable automatic text snapshots per panel and read the last capture after a restart. [Terminal layout and history](docs/AGENT-INTEGRATIONS.md#navigate-and-restore-windows-terminal)
+
+### Start a task and review its changes
+
+Install Git and make it available on `PATH`. When a project command or hook supplies a working folder, WindowDock shows the repository and branch and lets you search by worktree. To use an existing checkout, choose it as the command's starting folder. For a Windows `.lnk` launcher, WindowDock sets **Start in** on a temporary copy and uses the shortcut's own arguments and environment.
+
+1. Select **… → Projects → New agent for task**. Choose a repository, base branch, task name, and saved launcher. WindowDock creates a branch and Git worktree and saves its own project so you can relaunch it.
+2. Optionally add a GitHub or Linear issue link in the task or command editor. Use **Load issue** to fetch its title. GitHub uses authenticated `gh`. Linear uses a read-only API key supplied for the lookup or available as `WINDOWDOCK_LINEAR_API_KEY`.
+3. Check a completion in the bell's inbox to see counts of new and changed files. **Review worktree changes** shows staged, unstaged, untracked, and committed changes since the task started. Open a comparison in VS Code or a Git patch in Notepad when VS Code is unavailable. Counts describe the entire worktree, including changes made by other agents sharing it.
+4. In the review, use **Load PR checks** to see a matching pull request, review status, and check results. Select a failed check and use **Open check** to see its details. [Task issues and review setup](docs/AGENT-INTEGRATIONS.md#task-issues-and-review)
+
+### Change appearance and keep Windows awake
+
+- **… → View → Appearance** previews themes, including animated Light Beams. Use **Tab background** to select a color, image, GIF, or transparency. The color picker supports HEX, RGB, HSV, and opacity.
+- **View → Color and transparency** styles the toolbar, tabs, and window panels with solid colors or static and animated gradients. Set individual overrides in a panel or tab menu. Window panels also offer a title text color and opacity for compatible docked applications.
+- Use **… → Prevent sleep** while WindowDock is open, while a window is in the workspace, or while a connected agent reports that it is working. Windows can still turn off the display.
+
+## Agent integrations
+
+WindowDock supports project-scoped hooks for **Claude Code, Codex, Gemini CLI, GitHub Copilot CLI, Qwen Code, and OpenCode v2**.
+
+1. Open **… → Agent integrations** and select the agent's working folder and provider. Use **Preview** to inspect and copy the proposed changes.
+2. Choose **Set up**, restart the agent, and complete its hook review. In Codex, use `/hooks` to review and approve the installed hooks. You can also enable automatic setup per project command.
+3. Use **Test integration** to check delivery from the intended terminal and verify which window the callback matched. **Wait for agent event** checks the provider's own hook execution.
+
+Setup preserves unrelated hooks. Use **Remove setup** to remove WindowDock's project callbacks. Custom tools can send status through `agent-status.ps1` or the executable's `--agent-status` command. [Setup, testing, and custom callbacks](docs/AGENT-INTEGRATIONS.md)
+
+### Find the session that needs you
+
+The toolbar bell opens **Inbox** for unread requests, errors, and completions, **History** for up to 250 events from the past 30 days, and **Live** for current sessions. Mark an entry read or snooze it for 15 minutes. Events queued locally while WindowDock was closed appear after startup.
+
+Select an entry or use `Ctrl+Alt+J` to reach an agent. When several sessions share one Windows Terminal window, open **Agent integrations → Sessions** to bind each session to a panel and a uniquely named terminal tab or pane.
+
+Enable **View → Agent notifications in Windows** for background alerts, with an optional completion alert. Clicking an alert highlights its destination for four seconds. The entry stays unread until WindowDock confirms the transition. Use **Rebind** if the session moved or **Restore window** if its window closed. [Agent routing and privacy](docs/AGENT-INTEGRATIONS.md#routing-and-privacy)
+
+### Connect optional agent services
+
+Open **… → Agent services** for these integrations. [Credentials and setup](docs/AGENT-INTEGRATIONS.md#agent-services)
+
+| Service | What you can do |
 | --- | --- |
-| Find the agent that needs a reply | Set up its project hooks, then open the bell in the toolbar. Select a session to focus its window, or use `Ctrl + Alt + J` to jump to the next one. Turn on **View → Agent notifications in Windows** for alerts in the background. |
-| Reopen a project | Select it in **… → Projects** and review the matches. Keep the running windows and choose whether to start missing commands. Use **Link to project command** in a panel menu to identify an existing window. |
-| Collect only the windows you need | Right-click **Collect windows → Collect with filters**. Filter by title or application, limit the list to terminals, or include minimized windows. **Last collection results** shows each outcome. |
-| Work on a smaller screen | Choose **Layout → Adaptive grid**. It switches to a stack when the tiles would exceed the available height. Use a panel’s **Pin beside the stack** action to keep a second window visible when there is room. |
-| Move the group to another screen | Choose **View → Move WindowDock to display**. WindowDock remembers its placement for each display setup. |
-| Put the windows back on the desktop | Choose **… → Return all windows and pause capture**. The returned applications keep running. |
+| GitHub Copilot cloud agent | See existing tasks for selected repositories and open a task or its pull request. |
+| Claude Managed Agents | See session activity, filter for work that needs attention, and open the session in Claude Console. |
+| Ollama | Preview the agent events and Git filenames for a project or workspace. Generate a summary using a model installed in your local Ollama instance. |
+| Local MCP | Copy a VS Code configuration for read-only access to the active profile's workspaces and agent statuses under the same Windows account. |
 
-Agent status comes from configured hooks. Sessions in a shared Windows Terminal window appear separately. Assign each session a uniquely named terminal tab and, if needed, a pane in **Agent integrations → Sessions**. The bell and `Ctrl+Alt+J` use that assignment.
+## Updates, profiles, and uninstall
 
-### Arrange tabs and displays
+Use **Update** in the toolbar to check for a stable Windows x64 release. WindowDock also checks automatically. The update card links to the changelog and returns after 24 hours or the next launch if dismissed. Installation checks the ZIP, restarts in the same folder with your saved groups and settings, and opens a **What's new** tab.
 
-- In a panel's **… → Split area** menu, add an area to the right or below. Add a window to the new area or drag another panel into it. Drag the dividers to size the areas. Select **Layout → Custom layout** to return to the saved splits after using another layout.
-- Right-click a WindowDock tab and choose **Open tab on display**. Its separate window retains live input and can stay open while the main window is minimized. A bound display that disconnects makes the tab available in the main window again.
-- To bind a tab to a virtual desktop, open WindowDock on that desktop and select **Bind to this virtual desktop** from the same menu. Use Windows Task View to switch desktops.
+### Reset profile data
 
-### Customize colors and keep work running
+Choose **… → Clear profile data** and select the categories to reset. For example, choose **Window positions and layouts** to reset the arrangement, **Startup launches** to stop automatic launches while keeping saved commands, or **Pending windows** to forget windows waiting to reconnect.
 
-- Open **… → View → Color and opacity** to style every window, the toolbar, or the tabs. Choose a solid color, a static gradient, or a flowing gradient. You can override the defaults in a panel's menu or by right-clicking a tab. Panel styles also include a title text color. The body opacity slider works with compatible docked windows.
-- Choose **… → Prevent sleep** to keep Windows awake while WindowDock is open, while any docked window remains, or while a connected agent reports that it is working through its hooks. Windows can still turn off the display.
+You can also reset all saved windows, projects and shortcuts, capture rules, appearance, app preferences, agent data, terminal text snapshots, workspace snapshots, and logs. Select every category for a fresh profile. **Clear and restart** returns connected windows to the desktop while WindowDock clears the selected data in the active profile.
+
+### Uninstall a portable copy
+
+Run `.\Uninstall-WindowDock.ps1` from the extracted folder in Windows PowerShell 5.1 or PowerShell 7. It closes that copy, returns docked windows to the desktop, and removes its packaged files while keeping `data/`. Add `-RemoveData` to remove that profile as well, or `-WhatIf` to preview either operation. The script follows the current ZIP's file list.
+
+To undo hook setup before removal, use **… → Agent integrations → Remove setup** in each configured project. Profiles selected with `--data-dir` or `WINDOWDOCK_DATA_DIR` are managed separately. Use `scoop uninstall windowdock` for installations managed by Scoop.
 
 ## Languages
 
-The interface follows your **OS display language at startup**. Unsupported languages fall back to English. Number and date formats continue to follow your regional preferences. Existing tab names, panel aliases, and project names are your data and are not translated.
+The interface follows your **OS display language at startup**, with English as the fallback. Numbers and dates follow your regional preferences.
 
 | Language | Resource code | Examples |
 | --- | --- | --- |
@@ -149,35 +189,25 @@ The interface follows your **OS display language at startup**. Unsupported langu
 | Deutsch | `de` | `de-DE`, `de-CH` |
 | Türkçe | `tr` | `tr-TR` |
 
-For testing or a different display language, launch `WindowDock.exe --language de`, or set `WINDOWDOCK_LANGUAGE=de` before starting it. Restart WindowDock to apply a language change. See [translation instructions](docs/LOCALIZATION.md) to contribute corrections.
+For a different interface language, launch `WindowDock.exe --language de` or set `WINDOWDOCK_LANGUAGE=de` before starting it. Restart WindowDock to apply a language change. [Translation instructions](docs/LOCALIZATION.md)
 
 ## Versioning
 
-New features advance the minor version and compatible fixes advance the patch version. Optional beta and RC suffixes identify test releases. See the [changelog](docs/CHANGELOG.md) for release changes and the [versioning policy](docs/VERSIONING.md) for compatibility.
-
-## Agent integrations
-
-WindowDock has project-scoped hook adapters for **Claude Code, Codex, and Gemini CLI**. From **… → Agent integrations**, choose a project folder and agents, preview the changes, then set them up. Existing hooks are preserved and owned changes are backed up. Restart the agent after setup.
-
-**Codex hooks require review and approval through `/hooks`.** You can enable automatic hook setup for a saved project command. WindowDock then applies it immediately before starting that command.
-
-Hooks retain status and routing metadata. With **Remember agent conversations for recovery** enabled, WindowDock also retains supported session identifiers and working folders. See [integration and recovery settings](docs/AGENT-INTEGRATIONS.md).
+Run `WindowDock.exe --version` to see the installed version. New features advance the minor version and compatible fixes advance the patch version. Beta and RC suffixes identify test releases. [Changelog](docs/CHANGELOG.md) · [Versioning policy](docs/VERSIONING.md)
 
 ## Builds and releases
 
-CI runs the shared core, native window, and localization tests on Windows. A matching version tag builds and publishes portable/source ZIPs with SHA-256 checksums and GitHub provenance attestations. See [publishing and delivery](docs/PUBLISHING.md).
-
-WindowDock checks GitHub for new stable Windows x64 releases. Use **Update** in the toolbar to check on demand. The update card links to the changelog and returns after 24 hours or the next launch if dismissed. Installing verifies the ZIP checksum, restarts WindowDock in the same folder, and opens **What's new** in a new tab. Your saved groups and settings stay with the existing profile.
+CI runs the shared core, native window, and localization tests on Windows. A matching version tag builds and publishes portable and source ZIPs with SHA-256 checksums and GitHub provenance attestations. [Publishing and delivery](docs/PUBLISHING.md)
 
 ### Follow WindowDock
 
-Use **Watch → Custom → Releases** on GitHub to get notified when a new version ships. Read the [latest release notes](https://github.com/poikilometis/WindowDock/releases/latest) for the features in the current download.
+Use **Watch → Custom → Releases** on GitHub to get notified when a new version ships. [Latest release notes](https://github.com/poikilometis/WindowDock/releases/latest)
 
-Tell us how you organize your terminals and apps in [Discussions](https://github.com/poikilometis/WindowDock/discussions). If an app is difficult to dock, include its name, your Windows version, and the layout you tried.
+Share how you organize your terminals and apps. If an app is difficult to dock, include its name, your Windows version, and the layout you tried. [Discussions](https://github.com/poikilometis/WindowDock/discussions)
 
 ## Build from source
 
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), Git, and PowerShell. Package versions are centralized in `Directory.Packages.props`; `global.json` selects the .NET 10 SDK family.
+Install the .NET 10 SDK, Git, and PowerShell. `Directory.Packages.props` pins package versions and `global.json` selects the SDK family. [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 
 ```powershell
 git clone https://github.com/poikilometis/WindowDock.git
@@ -191,7 +221,7 @@ To build a portable Windows distribution using the installed official .NET 10 ru
 .\build.ps1 -Publish -BundleInstalledRuntime -Test
 ```
 
-Output: `dist/WindowDock/`. ZIP the **entire folder**, including hidden `.runtime`, when distributing it. The package includes its licenses and third-party notices. For a standard self-contained .NET publish, omit `-BundleInstalledRuntime`; restoring the runtime pack requires network access.
+The build writes the app to `dist/WindowDock/`. ZIP the **entire folder**, including hidden `.runtime`, when distributing it. The package includes licenses and third-party notices. Omit `-BundleInstalledRuntime` for a standard self-contained .NET publish. Restoring that runtime pack uses network access.
 
 <details>
 <summary><strong>Direct build and isolated test commands</strong></summary>
@@ -205,7 +235,7 @@ dotnet run --project tests/WindowDock.Tests -c Release --no-build --no-restore
 
 The core suite covers layouts, persistence, group restore, rules, hooks, IPC, and localization. The Windows desktop suite creates its own disposable fixture applications and isolated profile. Reports and screenshots go to `artifacts/`. Use an interactive Windows desktop for native tests.
 
-For manual UI testing without your regular workspace:
+Use a separate profile for manual UI testing.
 
 ```powershell
 .\src\WindowDock.Desktop\bin\Release\net10.0\WindowDock.exe --data-dir .\artifacts\manual-profile --language en
@@ -222,21 +252,19 @@ For manual UI testing without your regular workspace:
 | `WindowDock.Desktop` | Avalonia shell, panels, dialogs, themes, backgrounds, native integration tests |
 | `WindowDock.Tests` | Dependency-free executable test suite for the shared core |
 
-The current stack is **.NET 10 LTS, C# 14, and Avalonia 12.1.6**. This codebase uses neither Windows Forms nor .NET Framework.
+The current stack is **.NET 10 LTS, C# 14, and Avalonia 12.1.6**.
 
 ## Limits and recovery
 
-Some elevated, protected, fullscreen, and GPU-rendered apps work best in their original windows. Choose **Link without docking** when adding one, or switch an existing panel to that mode. Normal window ownership lets the original app handle its menus, IME, popups and input. Windows permissions still govern access.
-
-Group restoration reconnects running windows and returns them to their saved slots. To reopen a custom terminal or other application after a reboot, assign its original Windows shortcut from the panel menu or **Workspaces → Pending windows**. Projects can also reopen their configured commands and resume agent conversations. Use **Restore terminal workspace** to enable Windows Terminal's tab and pane layout persistence. **Save terminal history** preserves the available scrollback as a local text snapshot, which opens in WindowDock from the panel or **Pending windows**. Automatic snapshots can be enabled per panel.
+Some protected, fullscreen, and GPU-rendered apps work best as linked windows. Original windows retain their native menus, IME, popups, and input. Windows permissions govern which apps WindowDock can manage.
 
 Normal shutdown restores native window state. A local recovery journal and guardian process attempt restoration after an unexpected exit. Keep the application folder and `data` available during recovery.
 
 ## Data and privacy
 
-Settings, saved groups, backups, and recovery journals are stored locally in `data/` beside the portable app. `--data-dir <folder>` or `WINDOWDOCK_DATA_DIR` selects a separate profile. Local agent communication uses named pipes; a Windows message route is also supported. WindowDock includes no telemetry or cloud account requirement.
+The portable app stores its profile next to the executable in `data/`. `settings.json` holds preferences, rules, and projects. `groups.json` holds saved windows. Other profile files include local backups, the agent inbox and outbox, workspace snapshots, terminal text, and recovery data. Use `--data-dir <folder>` or `WINDOWDOCK_DATA_DIR` for a separate profile.
 
-Project commands, environment variables, session identifiers, and saved terminal text can contain private information. Keep `data/` and agent configuration local. Terminal snapshots are stored under `data/terminal-history/`. See [security reporting](SECURITY.md).
+The core workspace features run locally. Hooks send status and routing metadata over a profile-specific local channel. Conversation recovery retains session identifiers and working folders when enabled. Terminal text snapshots are a separate option in `data/terminal-history/`. For private or sandboxed terminals, use a profile path accessible to both WindowDock and the hook. [Agent data and privacy](docs/AGENT-INTEGRATIONS.md#routing-and-privacy) · [Security reporting](SECURITY.md)
 
 ## Documentation
 
@@ -244,8 +272,8 @@ Project commands, environment variables, session identifiers, and saved terminal
 
 ## Contributing
 
-Bug reports, compatibility findings, translations, and focused pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow, native-window testing expectations, and how to keep private workspace data out of a contribution.
+Bug reports, compatibility findings, translations, and focused pull requests are welcome. See the contribution guide for the development workflow, native-window testing, and handling private workspace data. [Contribution guide](CONTRIBUTING.md)
 
 ## License
 
-WindowDock is available under the [MIT License](LICENSE). Bundled dependencies retain their own licenses; packaged builds include `THIRD-PARTY-NOTICES.txt` and the official .NET runtime notices.
+WindowDock uses the MIT License. Packaged builds include `THIRD-PARTY-NOTICES.txt` and the official .NET runtime notices. [MIT License](LICENSE)

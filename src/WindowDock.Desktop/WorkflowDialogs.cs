@@ -44,7 +44,8 @@ internal sealed class CaptureReportWindow : EditorWindow
     {
         Height = 230,
         ItemTemplate = Rows.Template<CaptureResult>(item => Rows.Line(item.Window.Title,
-            string.Join(" · ", new[] { item.Window.ProcessName, L10n.Get("Workflow.Capture." + item.State), item.Tab, item.Explanation }
+            string.Join(" · ", new[] { item.Window.ProcessName, L10n.Get("Workflow.Capture." + item.State), item.Tab,
+                item.State is CaptureState.Ready or CaptureState.Added ? CaptureMode.Label(item.Linked) : "", item.Explanation }
                 .Where(text => !string.IsNullOrWhiteSpace(text)))))
     };
 }

@@ -100,6 +100,7 @@ internal sealed partial class WorkspaceSession
         var command = project?.Commands.FirstOrDefault(command => command.Id == panel.CommandId);
         return string.Join(" ", panel.Caption, panel.Title, panel.Record.ProcessName, panel.Record.ExecutablePath,
             panel.Record.ProjectDirectory, workspace?.Name, project?.Name, command?.Directory, panel.StatusText,
-            string.Join(" ", panel.AgentSessions.Select(item => item.Directory)));
+            string.Join(" ", panel.AgentSessions.Select(item => item.Directory)),
+            Git.Cached(GitFolder(panel))?.Detail);
     }
 }

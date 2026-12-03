@@ -36,6 +36,7 @@ internal sealed record DockCommand(int Id, string Label, string Default);
 
 internal static class DockShortcuts
 {
+    internal const int CaptureForeground = 129;
     internal static IReadOnlyList<DockCommand> Commands { get; } =
     [
         ..Enumerable.Range(1, 9).Select(index => new DockCommand(100 + index, "Models.Tab", $"Ctrl+Alt+{index}")),
@@ -47,7 +48,8 @@ internal static class DockShortcuts
         new(125, "MainWindowCommands.UndoAction", "Ctrl+Alt+Z"),
         new(126, "Workflow.ToggleDock", "Ctrl+Alt+Space"),
         new(127, "Workflow.PreviousWindow", "Ctrl+Alt+B"),
-        new(128, "Workflow.NextAgent", "Ctrl+Alt+J")
+        new(128, "Workflow.NextAgent", "Ctrl+Alt+J"),
+        new(CaptureForeground, "ForegroundCapture.Title", "Ctrl+Alt+W")
     ];
 
     internal static string Value(AppConfig config, DockCommand command) => config.Shortcuts.GetValueOrDefault(command.Id) ?? command.Default;

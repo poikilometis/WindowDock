@@ -63,27 +63,62 @@ internal sealed class SearchWindow : EditorWindow
         Avalonia.Automation.AutomationProperties.SetName(search, L10n.Get("BasicDialogs.FindWindow"));
         var list = new ListBox { Height = 224, ItemTemplate = Rows.Template<WindowSearchResult>(item => Rows.Line(item.Title, item.Detail)) };
         var link = Check(L10n.Get("Compatibility.LinkWindow"), false);
+        var worktreeFilter = Choices(new[] { new Choice<string>("", L10n.Get("Git.AllWorktrees")) }, _ => true);
+        worktreeFilter.IsVisible = false;
+        Avalonia.Automation.AutomationProperties.SetName(worktreeFilter, L10n.Get("Git.FilterWorktree"));
         var empty = DockControls.Note(L10n.Get("BasicDialogs.NoMatches"));
-        Body.Children.Add(search); Body.Children.Add(list); Body.Children.Add(empty); Body.Children.Add(link);
+        Body.Children.Add(search); Body.Children.Add(worktreeFilter); Body.Children.Add(list); Body.Children.Add(empty); Body.Children.Add(link);
         list.SelectionChanged += (_, _) => link.IsEnabled = list.SelectedItem is WindowSearchResult { Window: not null };
+        GitCheckout? PanelGit(RuntimePanel panel) => session.Git.Cached(session.GitFolder(panel));
+        GitCheckout? DesktopGit(WindowCandidate window) => session.Git.Cached(window.ProjectDirectory);
+        string Details(GitCheckout? checkout, string fallback) => checkout is null ? fallback : fallback + " · " + checkout.Detail;
+        void UpdateWorktrees()
+        {
+            var selected = (worktreeFilter.SelectedItem as Choice<string>)?.Value;
+            var choices = session.Panels.Select(PanelGit).Concat(desktop.Select(DesktopGit))
+                .OfType<GitCheckout>().DistinctBy(item => item.Current.Path)
+                .OrderBy(item => item.Detail, StringComparer.CurrentCultureIgnoreCase)
+                .Select(item => new Choice<string>(item.Current.Path, item.Detail + " · " + item.Current.Path)).ToArray();
+            var options = new[] { new Choice<string>("", L10n.Get("Git.AllWorktrees")) }.Concat(choices).ToArray();
+            worktreeFilter.ItemsSource = options;
+            worktreeFilter.SelectedItem = options.FirstOrDefault(choice => choice.Value == selected) ?? options[0];
+            worktreeFilter.IsVisible = choices.Length > 0;
+        }
         void Update()
         {
             var query = search.Text ?? "";
-            var values = session.Search(query).Select(panel => new WindowSearchResult(panel, null, panel.Caption,
-                session.Config.Workspaces.First(workspace => workspace.Id == panel.WorkspaceId).Name + " · " + Rows.WindowDetail(WorkspaceSession.Candidate(panel.Record))))
-                .Concat(desktop.Where(window => WorkspaceSession.MatchesQuery(window.SearchText, query))
-                    .Select(window => new WindowSearchResult(null, window, window.Title, L10n.Get("WindowSearch.Desktop") + " · " + Rows.WindowDetail(window)))).ToArray();
-            list.ItemsSource = values; list.SelectedItem = values.FirstOrDefault(); empty.IsVisible = values.Length == 0;
+            var worktree = (worktreeFilter.SelectedItem as Choice<string>)?.Value ?? "";
+            bool Included(GitCheckout? item) => worktree.Length == 0 || GitWorktrees.SamePath(item?.Current.Path, worktree);
+            var current = list.SelectedItem as WindowSearchResult;
+            var values = session.Search(query).Where(panel => Included(PanelGit(panel)))
+                .Select(panel => new WindowSearchResult(panel, null, panel.Caption, Details(PanelGit(panel),
+                    session.Config.Workspaces.First(workspace => workspace.Id == panel.WorkspaceId).Name + " · " + Rows.WindowDetail(WorkspaceSession.Candidate(panel.Record)))))
+                .Concat(desktop.Where(window => Included(DesktopGit(window)) &&
+                    WorkspaceSession.MatchesQuery(window.SearchText + " " + DesktopGit(window)?.Detail, query))
+                    .Select(window => new WindowSearchResult(null, window, window.Title,
+                        Details(DesktopGit(window), L10n.Get("WindowSearch.Desktop") + " · " + Rows.WindowDetail(window))))).ToArray();
+            list.ItemsSource = values;
+            list.SelectedItem = current is null ? values.FirstOrDefault() :
+                values.FirstOrDefault(value => value.Panel == current.Panel && value.Window == current.Window) ?? values.FirstOrDefault();
+            empty.IsVisible = values.Length == 0;
             link.IsEnabled = list.SelectedItem is WindowSearchResult { Window: not null };
         }
-        search.TextChanged += (_, _) => Update(); Update();
+        async Task LoadWorktreesAsync()
+        {
+            var folders = session.Panels.Select(session.GitFolder).Concat(desktop.Select(window => window.ProjectDirectory)).Distinct().ToArray();
+            await Task.WhenAll(folders.Select(folder => session.Git.FindAsync(folder)));
+            if (PresentationHost.IsVisible) { UpdateWorktrees(); Update(); }
+        }
+        search.TextChanged += (_, _) => Update();
+        worktreeFilter.SelectionChanged += (_, _) => Update();
+        UpdateWorktrees(); Update();
         Commit = () =>
         {
             Selected = list.SelectedItem as WindowSearchResult ?? throw new InvalidOperationException(L10n.Get("BasicDialogs.SelectAWindow"));
             Link = link.IsEnabled && link.IsChecked == true;
         };
         list.DoubleTapped += (_, _) => { if (list.SelectedItem is WindowSearchResult) Finish(); };
-        Opened += (_, _) => search.Focus();
+        Opened += (_, _) => { search.Focus(); _ = LoadWorktreesAsync(); };
         search.KeyDown += (_, args) =>
         {
             if (args.Key == Avalonia.Input.Key.Down) { list.Focus(); args.Handled = true; }

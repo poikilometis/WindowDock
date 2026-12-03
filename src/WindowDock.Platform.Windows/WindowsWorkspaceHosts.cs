@@ -22,7 +22,10 @@ internal sealed partial class WindowsWindowBackend
     internal bool ReleaseWorkspaceHost(nint window)
     {
         if (!workspaceHosts.Contains(window)) return true;
-        foreach (var record in windows.Where(record => !record.Linked && OwnerOf(record) == window && IsAlive(record)))
+        var panes = windows.Where(record => !record.Linked && OwnerOf(record) == window && IsOwned(record)).ToArray();
+        // Keep the entire workspace on its current owner until a close can return its panes.
+        if (panes.Any(record => Native.IsHungAppWindow(record.Hwnd))) return false;
+        foreach (var record in panes)
             if (!ChangeOwner(record, host.Handle)) return false;
         workspaceHosts.Remove(window);
         hostGeometry.Remove(window);
@@ -36,12 +39,13 @@ internal sealed partial class WindowsWindowBackend
         if (Native.IsHungAppWindow(record.Hwnd)) return false;
         try
         {
-            Hide(record);
+            if (!Hide(record)) return false;
             Native.SetLong(record.Hwnd, Native.GWLP_HWNDPARENT, target.ToInt64());
             if (Native.GetWindow(record.Hwnd, 4) != target) return false;
             if (target == host.Handle) paneOwners.Remove(record.Handle); else paneOwners[record.Handle] = target;
             fitted.Remove(record.Handle);
             clips.Remove(record.Handle);
+            layoutSettled = false;
             return true;
         }
         catch (Win32Exception exception) { Store.Log(exception.Message); return false; }

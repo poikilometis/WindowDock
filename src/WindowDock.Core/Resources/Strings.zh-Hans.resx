@@ -1638,4 +1638,770 @@
   <data name="Workflow.NoWaitingAgents" xml:space="preserve">
     <value>没有需要关注的会话。</value>
   </data>
+  <data name="Git.AllWorktrees" xml:space="preserve"><value>所有工作树</value></data>
+  <data name="Git.FilterWorktree" xml:space="preserve"><value>按 Git 工作树筛选</value></data>
+  <data name="Git.ChooseWorktree" xml:space="preserve"><value>选择 Git 工作树</value></data>
+  <data name="Git.ListWorktrees" xml:space="preserve"><value>列出工作树</value></data>
+  <data name="Git.Loading" xml:space="preserve"><value>正在加载工作树…</value></data>
+  <data name="Git.NoWorktrees" xml:space="preserve"><value>此文件夹中未找到 Git 工作树。</value></data>
+  <data name="Git.SelectWorktree" xml:space="preserve"><value>请选择一个工作树。</value></data>
+  <data name="Git.ShortcutOwnSettings" xml:space="preserve"><value>请在 Windows 快捷方式或其目标程序中设置参数和环境变量。</value></data>
+  <data name="ExternalLayout.Arrange" xml:space="preserve"><value>在显示器上排列链接窗口</value></data>
+  <data name="ExternalLayout.Summary" xml:space="preserve"><value>已排列 {0}/{1} 个链接窗口。</value></data>
+  <data name="ExternalLayout.Placed" xml:space="preserve"><value>已排列</value></data>
+  <data name="ExternalLayout.Gone" xml:space="preserve"><value>窗口已关闭或取消链接</value></data>
+  <data name="ExternalLayout.Unresponsive" xml:space="preserve"><value>应用无响应</value></data>
+  <data name="ExternalLayout.OtherDesktop" xml:space="preserve"><value>窗口位于其他虚拟桌面</value></data>
+  <data name="ExternalLayout.FullScreen" xml:space="preserve"><value>窗口处于全屏模式</value></data>
+  <data name="ExternalLayout.WindowsRefused" xml:space="preserve"><value>Windows 拒绝移动窗口</value></data>
+  <data name="ExternalLayout.OutsideTile" xml:space="preserve"><value>窗口无法放入分配的区域</value></data>
+  <data name="AgentInbox.Inbox" xml:space="preserve">
+    <value>收件箱</value>
+  </data>
+  <data name="AgentInbox.History" xml:space="preserve">
+    <value>历史记录</value>
+  </data>
+  <data name="AgentInbox.Live" xml:space="preserve">
+    <value>实时</value>
+  </data>
+  <data name="AgentInbox.NoUnread" xml:space="preserve">
+    <value>没有未读的代理事件。</value>
+  </data>
+  <data name="AgentInbox.OtherSessions" xml:space="preserve">
+    <value>其他会话</value>
+  </data>
+  <data name="AgentInbox.RequestedInput" xml:space="preserve">
+    <value>已请求输入</value>
+  </data>
+  <data name="AgentInbox.Elapsed" xml:space="preserve">
+    <value>{0}前</value>
+  </data>
+  <data name="AgentInbox.MarkRead" xml:space="preserve">
+    <value>标记为已读</value>
+  </data>
+  <data name="AgentInbox.MarkUnread" xml:space="preserve">
+    <value>标记为未读</value>
+  </data>
+  <data name="AgentInbox.Snooze" xml:space="preserve">
+    <value>推迟 15 分钟</value>
+  </data>
+  <data name="AgentInbox.Resume" xml:space="preserve">
+    <value>结束推迟</value>
+  </data>
+  <data name="AgentInbox.SnoozedUntil" xml:space="preserve">
+    <value>推迟至 {0}</value>
+  </data>
+  <data name="AgentInbox.UnreadCount" xml:space="preserve">
+    <value>代理收件箱 · {0} 条未读</value>
+  </data>
+  <data name="Snapshots.Menu" xml:space="preserve">
+    <value>快照和模板</value>
+  </data>
+  <data name="Snapshots.Save" xml:space="preserve">
+    <value>保存命名快照…</value>
+  </data>
+  <data name="Snapshots.Saved" xml:space="preserve">
+    <value>已保存快照“{0}”。</value>
+  </data>
+  <data name="Snapshots.Open" xml:space="preserve">
+    <value>工作区快照…</value>
+  </data>
+  <data name="Snapshots.Empty" xml:space="preserve">
+    <value>保存快照以便稍后比较或恢复此工作区。</value>
+  </data>
+  <data name="Snapshots.Preview" xml:space="preserve">
+    <value>预览更改</value>
+  </data>
+  <data name="Snapshots.Restore" xml:space="preserve">
+    <value>恢复快照</value>
+  </data>
+  <data name="Snapshots.RestoreScope" xml:space="preserve">
+    <value>恢复范围</value>
+  </data>
+  <data name="Snapshots.AllTabs" xml:space="preserve">
+    <value>所有选项卡和规则</value>
+  </data>
+  <data name="Snapshots.Current" xml:space="preserve">
+    <value>当前布局</value>
+  </data>
+  <data name="Snapshots.Snapshot" xml:space="preserve">
+    <value>已保存的布局</value>
+  </data>
+  <data name="Snapshots.NoWindows" xml:space="preserve">
+    <value>没有窗口</value>
+  </data>
+  <data name="Snapshots.RestoreHelp" xml:space="preserve">
+    <value>可用窗口会重新连接。额外窗口会返回桌面，找不到的窗口将继续等待。</value>
+  </data>
+  <data name="Snapshots.Restored" xml:space="preserve">
+    <value>已恢复快照“{0}”。</value>
+  </data>
+  <data name="Snapshots.RestoredWithUnreleased" xml:space="preserve">
+    <value>已恢复快照“{0}”。无法分离的窗口位于单独的选项卡中。</value>
+  </data>
+  <data name="Snapshots.UnreleasedTab" xml:space="preserve">
+    <value>上一个布局的窗口</value>
+  </data>
+  <data name="Snapshots.TabWindowCounts" xml:space="preserve">
+    <value>选项卡 {0} · 窗口 {1}</value>
+  </data>
+  <data name="Snapshots.Change.Added" xml:space="preserve">
+    <value>已添加</value>
+  </data>
+  <data name="Snapshots.Change.Removed" xml:space="preserve">
+    <value>已移除</value>
+  </data>
+  <data name="Snapshots.Change.Modified" xml:space="preserve">
+    <value>已更改</value>
+  </data>
+  <data name="Snapshots.Change.Same" xml:space="preserve">
+    <value>未更改</value>
+  </data>
+  <data name="Snapshots.InvalidSnapshot" xml:space="preserve">
+    <value>此工作区快照无效。</value>
+  </data>
+  <data name="Snapshots.TemplateFile" xml:space="preserve">
+    <value>WindowDock 模板</value>
+  </data>
+  <data name="Snapshots.ExportTemplate" xml:space="preserve">
+    <value>导出模板…</value>
+  </data>
+  <data name="Snapshots.ImportTemplate" xml:space="preserve">
+    <value>导入模板…</value>
+  </data>
+  <data name="Snapshots.Exported" xml:space="preserve">
+    <value>已导出工作区模板。</value>
+  </data>
+  <data name="Snapshots.LocalFileRequired" xml:space="preserve">
+    <value>请选择本地文件。</value>
+  </data>
+  <data name="Snapshots.Import" xml:space="preserve">
+    <value>添加选项卡</value>
+  </data>
+  <data name="Snapshots.ImportHelp" xml:space="preserve">
+    <value>将选项卡和规则添加到当前工作区。导入前请检查。</value>
+  </data>
+  <data name="Snapshots.MappingHelp" xml:space="preserve">
+    <value>请为下方项目指定路径和显示器。将跳过路径未指定的规则。</value>
+  </data>
+  <data name="Snapshots.EnableRules" xml:space="preserve">
+    <value>启用导入的捕获规则</value>
+  </data>
+  <data name="Snapshots.MainWindow" xml:space="preserve">
+    <value>保留在主窗口</value>
+  </data>
+  <data name="Snapshots.Binding.Directory" xml:space="preserve">
+    <value>项目文件夹</value>
+  </data>
+  <data name="Snapshots.Binding.Executable" xml:space="preserve">
+    <value>可执行文件</value>
+  </data>
+  <data name="Snapshots.Binding.Image" xml:space="preserve">
+    <value>背景图像</value>
+  </data>
+  <data name="Snapshots.Binding.Display" xml:space="preserve">
+    <value>显示器</value>
+  </data>
+  <data name="Snapshots.Exclusion" xml:space="preserve">
+    <value>排除项</value>
+  </data>
+  <data name="Snapshots.CaptureRule" xml:space="preserve">
+    <value>捕获规则</value>
+  </data>
+  <data name="Snapshots.InvalidTemplate" xml:space="preserve">
+    <value>此文件不是受支持的 WindowDock 模板。</value>
+  </data>
+  <data name="Snapshots.Imported" xml:space="preserve">
+    <value>已导入 {0} 个选项卡和 {1} 条规则，跳过 {2} 条规则。</value>
+  </data>
+  <data name="ExternalLayout.DisplayUnavailable" xml:space="preserve"><value>所选显示器已不可用。</value></data>
+  <data name="RecoveryReport.Title" xml:space="preserve">
+    <value>恢复窗口</value>
+  </data>
+  <data name="RecoveryReport.Empty" xml:space="preserve">
+    <value>没有待恢复的窗口或恢复结果。</value>
+  </data>
+  <data name="RecoveryReport.RestoreAll" xml:space="preserve">
+    <value>全部恢复</value>
+  </data>
+  <data name="RecoveryReport.Retry" xml:space="preserve">
+    <value>重试此窗口</value>
+  </data>
+  <data name="RecoveryReport.EditShortcut" xml:space="preserve">
+    <value>检查快捷方式…</value>
+  </data>
+  <data name="RecoveryReport.Unchecked" xml:space="preserve">
+    <value>尚未检查</value>
+  </data>
+  <data name="RecoveryReport.Unavailable" xml:space="preserve">
+    <value>窗口管理不可用</value>
+  </data>
+  <data name="RecoveryReport.TabFull" xml:space="preserve">
+    <value>保存的标签页没有空位</value>
+  </data>
+  <data name="RecoveryReport.NoMatch" xml:space="preserve">
+    <value>没有匹配的已打开窗口</value>
+  </data>
+  <data name="RecoveryReport.Ambiguous" xml:space="preserve">
+    <value>需要确认可能匹配的窗口</value>
+  </data>
+  <data name="RecoveryReport.SeveralMatches" xml:space="preserve">
+    <value>有 {0} 个可能匹配项。请选择正确的窗口。</value>
+  </data>
+  <data name="RecoveryReport.AttachFailed" xml:space="preserve">
+    <value>已找到窗口，但无法附加</value>
+  </data>
+  <data name="RecoveryReport.ShortcutUnavailable" xml:space="preserve">
+    <value>快捷方式文件不存在或无法访问</value>
+  </data>
+  <data name="RecoveryReport.ShortcutManual" xml:space="preserve">
+    <value>此快捷方式的自动启动已关闭</value>
+  </data>
+  <data name="RecoveryReport.ShortcutStarting" xml:space="preserve">
+    <value>正在打开快捷方式并等待窗口…</value>
+  </data>
+  <data name="RecoveryReport.ShortcutTimedOut" xml:space="preserve">
+    <value>已打开快捷方式，但预期窗口未出现</value>
+  </data>
+  <data name="RecoveryReport.ShortcutFailed" xml:space="preserve">
+    <value>无法打开快捷方式</value>
+  </data>
+  <data name="RecoveryReport.ShortcutBusy" xml:space="preserve">
+    <value>请先检查上一次快捷方式启动</value>
+  </data>
+  <data name="RecoveryReport.ProjectManual" xml:space="preserve">
+    <value>此项目的自动启动已关闭</value>
+  </data>
+  <data name="RecoveryReport.ProjectStarting" xml:space="preserve">
+    <value>项目命令已启动，正在等待窗口…</value>
+  </data>
+  <data name="RecoveryReport.ProjectTimedOut" xml:space="preserve">
+    <value>项目命令已启动，但预期窗口未出现</value>
+  </data>
+  <data name="RecoveryReport.ProjectFailed" xml:space="preserve">
+    <value>无法恢复项目窗口</value>
+  </data>
+  <data name="RecoveryReport.TerminalStarting" xml:space="preserve">
+    <value>正在等待 Windows Terminal…</value>
+  </data>
+  <data name="RecoveryReport.TerminalTimedOut" xml:space="preserve">
+    <value>Windows Terminal 已打开，但没有匹配的窗口</value>
+  </data>
+  <data name="RecoveryReport.TerminalFailed" xml:space="preserve">
+    <value>无法打开 Windows Terminal</value>
+  </data>
+  <data name="RecoveryReport.LiveAttached" xml:space="preserve">
+    <value>已重新连接到打开的窗口</value>
+  </data>
+  <data name="RecoveryReport.ShortcutAttached" xml:space="preserve">
+    <value>已使用保存的快捷方式恢复</value>
+  </data>
+  <data name="RecoveryReport.ProjectAttached" xml:space="preserve">
+    <value>已使用项目命令恢复</value>
+  </data>
+  <data name="RecoveryReport.ManualAttached" xml:space="preserve">
+    <value>已通过选择打开的窗口恢复</value>
+  </data>
+  <data name="HookTest.Title" xml:space="preserve">
+    <value>测试集成</value>
+  </data>
+  <data name="HookTest.DetectWindow" xml:space="preserve">
+    <value>根据事件检测</value>
+  </data>
+  <data name="HookTest.NoConfiguredHook" xml:space="preserve">
+    <value>请先为此项目设置 {0}。钩子必须指向此 WindowDock 副本。</value>
+  </data>
+  <data name="HookTest.TerminalHelp" xml:space="preserve">
+    <value>在目标终端的 PowerShell 中运行复制的命令，测试已安装的钩子。也可以选择等待代理事件，再向代理发送消息，确认它会自行触发钩子。</value>
+  </data>
+  <data name="HookTest.CopyCommand" xml:space="preserve">
+    <value>复制命令并关闭</value>
+  </data>
+  <data name="HookTest.ObserveAgent" xml:space="preserve">
+    <value>等待代理事件</value>
+  </data>
+  <data name="HookTest.ClipboardUnavailable" xml:space="preserve">
+    <value>无法访问剪贴板。</value>
+  </data>
+  <data name="HookTest.Status" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="HookTest.Received" xml:space="preserve">
+    <value>WindowDock 收到了钩子事件。</value>
+  </data>
+  <data name="HookTest.ReceivedWithPanel" xml:space="preserve">
+    <value>已收到钩子事件。匹配的窗口为“{0}”。</value>
+  </data>
+  <data name="HookTest.WaitingForCommand" xml:space="preserve">
+    <value>在目标终端中运行复制的命令。</value>
+  </data>
+  <data name="HookTest.WaitingForAgent" xml:space="preserve">
+    <value>向目标终端中的代理发送消息。</value>
+  </data>
+  <data name="HookTest.CommandStarted" xml:space="preserve">
+    <value>测试命令已到达 WindowDock，正在等待钩子…</value>
+  </data>
+  <data name="HookTest.CallbackMissing" xml:space="preserve">
+    <value>终端已连接，但钩子回调未到达 WindowDock。</value>
+  </data>
+  <data name="HookTest.NoEvent" xml:space="preserve">
+    <value>两分钟内未收到测试事件。</value>
+  </data>
+  <data name="HookTest.ExecutionFailed" xml:space="preserve">
+    <value>无法从此终端运行已安装的钩子。</value>
+  </data>
+  <data name="HookTest.NoPanel" xml:space="preserve">
+    <value>未能匹配打开的面板。请在“会话”中关联代理，或添加其窗口。</value>
+  </data>
+  <data name="HookTest.WrongPanel" xml:space="preserve">
+    <value>事件匹配了另一个窗口。请检查目标终端并重新测试。</value>
+  </data>
+  <data name="HookTest.NotificationsOff" xml:space="preserve">
+    <value>已匹配窗口。启用代理通知以测试点击跳转。</value>
+  </data>
+  <data name="HookTest.NotificationRejected" xml:space="preserve">
+    <value>已匹配窗口，但 Windows 未接受通知。</value>
+  </data>
+  <data name="HookTest.NotificationSent" xml:space="preserve">
+    <value>Windows 已接受测试通知。点击通知以检查跳转目标。</value>
+  </data>
+  <data name="HookTest.Notification" xml:space="preserve">
+    <value>“{0}”的集成测试</value>
+  </data>
+  <data name="HookTest.ClickDeferred" xml:space="preserve">
+    <value>已点击通知。关闭设置以检查跳转目标。</value>
+  </data>
+  <data name="HookTest.TargetUnavailable" xml:space="preserve">
+    <value>测试窗口在此桌面上已不可用。</value>
+  </data>
+  <data name="HookTest.TargetOpened" xml:space="preserve">
+    <value>点击通知后已打开匹配的窗口。</value>
+  </data>
+  <data name="HookTest.TerminalTargetUnavailable" xml:space="preserve">
+    <value>窗口已打开。请检查保存的终端标签页或窗格关联。</value>
+  </data>
+  <data name="HookTest.CannotConnect" xml:space="preserve">
+    <value>无法连接到 WindowDock 进行此测试。请启动新测试并在目标终端中运行复制的命令。</value>
+  </data>
+  <data name="HookTest.ReadResult" xml:space="preserve">
+    <value>请在 WindowDock 的“代理集成 → 测试集成”中查看结果。</value>
+  </data>
+  <data name="Snapshots.UndoPending" xml:space="preserve">
+    <value>已撤销“{0}”。{1} 个窗口正在等待重新连接。</value>
+  </data>
+  <data name="ProfileReset.Title" xml:space="preserve">
+    <value>清理配置数据</value>
+  </data>
+  <data name="ProfileReset.Apply" xml:space="preserve">
+    <value>清理并重启</value>
+  </data>
+  <data name="ProfileReset.ActiveProfile" xml:space="preserve">
+    <value>当前配置</value>
+  </data>
+  <data name="ProfileReset.Scope" xml:space="preserve">
+    <value>WindowDock 重启期间，已停靠窗口会返回桌面。请在“代理集成”中管理已安装的钩子，在 Windows Terminal 中调整终端设置。</value>
+  </data>
+  <data name="ProfileReset.SelectAll" xml:space="preserve">
+    <value>全选</value>
+  </data>
+  <data name="ProfileReset.SelectedCount" xml:space="preserve">
+    <value>已选 {0} 项，共 {1} 项</value>
+  </data>
+  <data name="ProfileReset.ChooseCategory" xml:space="preserve">
+    <value>请至少选择一项。</value>
+  </data>
+  <data name="ProfileReset.Group.Windows" xml:space="preserve">
+    <value>窗口和启动</value>
+  </data>
+  <data name="ProfileReset.Group.Settings" xml:space="preserve">
+    <value>应用设置</value>
+  </data>
+  <data name="ProfileReset.Group.History" xml:space="preserve">
+    <value>历史记录和快照</value>
+  </data>
+  <data name="ProfileReset.FullReset" xml:space="preserve">
+    <value>完全重置也会删除自定义标签页。</value>
+  </data>
+  <data name="ProfileReset.Restarted" xml:space="preserve">
+    <value>已清理选定的配置数据。</value>
+  </data>
+  <data name="ProfileReset.ApplyFailed" xml:space="preserve">
+    <value>无法清理选定的配置数据。{0}</value>
+  </data>
+  <data name="ProfileReset.RestartFailed" xml:space="preserve">
+    <value>无法重启 WindowDock。{0}</value>
+  </data>
+  <data name="ProfileReset.Busy" xml:space="preserve">
+    <value>请等待 WindowDock 完成当前操作。</value>
+  </data>
+  <data name="ProfileReset.Layout" xml:space="preserve">
+    <value>窗口位置和布局</value>
+  </data>
+  <data name="ProfileReset.Layout.Detail" xml:space="preserve">
+    <value>重置 WindowDock 的位置、显示器绑定和标签页布局。</value>
+  </data>
+  <data name="ProfileReset.Startup" xml:space="preserve">
+    <value>自动启动</value>
+  </data>
+  <data name="ProfileReset.Startup.Detail" xml:space="preserve">
+    <value>停止在 WindowDock 启动时打开项目、快捷方式和 Windows Terminal。</value>
+  </data>
+  <data name="ProfileReset.PendingWindows" xml:space="preserve">
+    <value>待恢复窗口</value>
+  </data>
+  <data name="ProfileReset.PendingWindows.Detail" xml:space="preserve">
+    <value>清除等待恢复的窗口记录。</value>
+  </data>
+  <data name="ProfileReset.SavedWindows" xml:space="preserve">
+    <value>所有已保存窗口</value>
+  </data>
+  <data name="ProfileReset.SavedWindows.Detail" xml:space="preserve">
+    <value>删除已停靠和待恢复窗口的所有已保存关联。</value>
+  </data>
+  <data name="ProfileReset.Projects" xml:space="preserve">
+    <value>项目和快捷方式</value>
+  </data>
+  <data name="ProfileReset.Projects.Detail" xml:space="preserve">
+    <value>删除已保存的项目配置、启动命令和快捷方式关联。</value>
+  </data>
+  <data name="ProfileReset.Rules" xml:space="preserve">
+    <value>捕获规则</value>
+  </data>
+  <data name="ProfileReset.Rules.Detail" xml:space="preserve">
+    <value>删除自动捕获规则和排除项。</value>
+  </data>
+  <data name="ProfileReset.Appearance" xml:space="preserve">
+    <value>外观</value>
+  </data>
+  <data name="ProfileReset.Appearance.Detail" xml:space="preserve">
+    <value>重置主题、颜色、窗口样式和标签页背景。</value>
+  </data>
+  <data name="ProfileReset.Preferences" xml:space="preserve">
+    <value>应用偏好</value>
+  </data>
+  <data name="ProfileReset.Preferences.Detail" xml:space="preserve">
+    <value>重置快捷键、悬停滚动、睡眠和通知设置。</value>
+  </data>
+  <data name="ProfileReset.AgentData" xml:space="preserve">
+    <value>代理数据</value>
+  </data>
+  <data name="ProfileReset.AgentData.Detail" xml:space="preserve">
+    <value>清空收件箱、已保存的会话和终端绑定。</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory" xml:space="preserve">
+    <value>终端历史记录</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory.Detail" xml:space="preserve">
+    <value>删除已保存的输出并关闭自动记录。</value>
+  </data>
+  <data name="ProfileReset.Snapshots" xml:space="preserve">
+    <value>工作区快照</value>
+  </data>
+  <data name="ProfileReset.Snapshots.Detail" xml:space="preserve">
+    <value>删除已命名的工作区快照。</value>
+  </data>
+  <data name="ProfileReset.Diagnostics" xml:space="preserve">
+    <value>诊断</value>
+  </data>
+  <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
+    <value>删除本地诊断日志。</value>
+  </data>
+  <data name="ForegroundCapture.Title" xml:space="preserve">
+    <value>捕获活动窗口</value>
+  </data>
+  <data name="ForegroundCapture.Dock" xml:space="preserve">
+    <value>嵌入 WindowDock</value>
+  </data>
+  <data name="ForegroundCapture.Link" xml:space="preserve">
+    <value>保留为外部窗口</value>
+  </data>
+  <data name="ForegroundCapture.Mode" xml:space="preserve">
+    <value>捕获模式</value>
+  </data>
+  <data name="ForegroundCapture.Add" xml:space="preserve">
+    <value>捕获窗口</value>
+  </data>
+  <data name="ForegroundCapture.Unavailable" xml:space="preserve">
+    <value>当前活动窗口无法捕获。</value>
+  </data>
+  <data name="ForegroundCapture.Excluded" xml:space="preserve">
+    <value>规则“{0}”禁止捕获。</value>
+  </data>
+  <data name="ForegroundCapture.NoSpace" xml:space="preserve">
+    <value>所有工作区选项卡均已满。</value>
+  </data>
+  <data name="ForegroundCapture.Captured" xml:space="preserve">
+    <value>已将 {0} 添加到 {1}。</value>
+  </data>
+  <data name="ForegroundCapture.FirstArea" xml:space="preserve">
+    <value>{0} · 第一个空闲区域</value>
+  </data>
+  <data name="ForegroundCapture.Slot" xml:space="preserve">
+    <value>{0} · 位置 {1}</value>
+  </data>
+  <data name="DisplayProfiles.Laptop" xml:space="preserve">
+    <value>笔记本电脑</value>
+  </data>
+  <data name="DisplayProfiles.Dock" xml:space="preserve">
+    <value>扩展坞</value>
+  </data>
+  <data name="DisplayProfiles.Title" xml:space="preserve">
+    <value>显示器配置</value>
+  </data>
+  <data name="DisplayProfiles.Help" xml:space="preserve">
+    <value>连接的显示器发生变化时，WindowDock 会切换配置。每个配置都会保存选项卡布局和显示器分配。</value>
+  </data>
+  <data name="DisplayProfiles.Active" xml:space="preserve">
+    <value>正在使用 · {0} 台显示器</value>
+  </data>
+  <data name="DisplayProfiles.Inactive" xml:space="preserve">
+    <value>{0} 台显示器</value>
+  </data>
+  <data name="DisplayProfiles.EmptyName" xml:space="preserve">
+    <value>请为每个配置输入名称。</value>
+  </data>
+  <data name="AgentServices.Title" xml:space="preserve"><value>代理服务</value></data>
+  <data name="CloudAgents.Title" xml:space="preserve"><value>云端代理</value></data>
+  <data name="AgentServices.CopilotRepositories" xml:space="preserve"><value>GitHub 仓库</value></data>
+  <data name="AgentServices.CloudHelp" xml:space="preserve"><value>每行输入一个所有者/仓库。GitHub 使用 WINDOWDOCK_GITHUB_AGENT_TOKEN，Claude 使用 ANTHROPIC_API_KEY。</value></data>
+  <data name="AgentServices.WaitingOnly" xml:space="preserve"><value>仅显示等待或失败</value></data>
+  <data name="AgentServices.Refresh" xml:space="preserve"><value>刷新</value></data>
+  <data name="AgentServices.OpenSession" xml:space="preserve"><value>打开会话</value></data>
+  <data name="AgentServices.OpenPullRequest" xml:space="preserve"><value>打开拉取请求</value></data>
+  <data name="AgentServices.NoCloudAgents" xml:space="preserve"><value>没有云端会话。</value></data>
+  <data name="AgentServices.Loading" xml:space="preserve"><value>正在加载…</value></data>
+  <data name="AgentServices.MissingToken" xml:space="preserve"><value>{0} 需要环境变量 {1}。</value></data>
+  <data name="AgentServices.RequestFailed" xml:space="preserve"><value>无法加载 {0}。{1}</value></data>
+  <data name="AgentServices.Unavailable" xml:space="preserve"><value>请检查服务后重试。</value></data>
+  <data name="AgentServices.State.working" xml:space="preserve"><value>工作中</value></data>
+  <data name="AgentServices.State.waiting" xml:space="preserve"><value>等待输入</value></data>
+  <data name="AgentServices.State.done" xml:space="preserve"><value>已完成</value></data>
+  <data name="AgentServices.State.error" xml:space="preserve"><value>错误</value></data>
+  <data name="AgentServices.State.closed" xml:space="preserve"><value>已关闭</value></data>
+  <data name="AgentServices.State.queued" xml:space="preserve"><value>排队中</value></data>
+  <data name="AgentServices.State.idle" xml:space="preserve"><value>空闲</value></data>
+  <data name="AgentServices.State.unknown" xml:space="preserve"><value>未知</value></data>
+  <data name="AgentServices.Mcp" xml:space="preserve"><value>本地 MCP</value></data>
+  <data name="AgentServices.McpHelp" xml:space="preserve"><value>同一 Windows 用户运行的 MCP 客户端可读取工作空间和代理状态。</value></data>
+  <data name="AgentServices.McpEnable" xml:space="preserve"><value>启用只读 MCP</value></data>
+  <data name="AgentServices.McpConfig" xml:space="preserve"><value>VS Code 配置</value></data>
+  <data name="AgentServices.Copy" xml:space="preserve"><value>复制</value></data>
+  <data name="AgentServices.McpUnavailable" xml:space="preserve"><value>WindowDock 已关闭或本地 MCP 已禁用。</value></data>
+  <data name="AgentServices.Summary" xml:space="preserve"><value>使用 Ollama 生成项目摘要</value></data>
+  <data name="AgentServices.SummaryScope" xml:space="preserve"><value>项目或选项卡</value></data>
+  <data name="AgentServices.Model" xml:space="preserve"><value>Ollama 模型</value></data>
+  <data name="AgentServices.IncludeEvents" xml:space="preserve"><value>包含代理事件</value></data>
+  <data name="AgentServices.IncludeChanges" xml:space="preserve"><value>包含 Git 变更文件</value></data>
+  <data name="AgentServices.Preview" xml:space="preserve"><value>预览输入</value></data>
+  <data name="AgentServices.Generate" xml:space="preserve"><value>生成摘要</value></data>
+  <data name="AgentServices.Context" xml:space="preserve"><value>所选上下文</value></data>
+  <data name="AgentServices.Result" xml:space="preserve"><value>摘要</value></data>
+  <data name="AgentServices.OllamaHelp" xml:space="preserve"><value>所选内容将发送至 127.0.0.1:11434 的本地 Ollama。请选择已安装的模型。</value></data>
+  <data name="AgentServices.BadRepositories" xml:space="preserve"><value>请按所有者/仓库格式输入 GitHub 仓库。</value></data>
+  <data name="Integrations.OpenCodeHelp" xml:space="preserve"><value>安装 OpenCode v2 事件插件。共享服务器可在会话页面手动绑定终端。</value></data>
+  <data name="Integrations.OpenCodePluginModified" xml:space="preserve"><value>OpenCode 插件有本地修改。请保存副本并删除或还原后重试。</value></data>
+  <data name="Integrations.CopilotHookVersion" xml:space="preserve"><value>Copilot 钩子文件使用了不支持的配置版本。</value></data>
+  <data name="TaskFlow.AbsolutePath" xml:space="preserve">
+    <value>请输入工作树的绝对路径。</value>
+  </data>
+  <data name="TaskFlow.Added" xml:space="preserve">
+    <value>新文件</value>
+  </data>
+  <data name="TaskFlow.Approved" xml:space="preserve">
+    <value>已批准</value>
+  </data>
+  <data name="TaskFlow.BaseBranch" xml:space="preserve">
+    <value>基准分支</value>
+  </data>
+  <data name="TaskFlow.BranchConflict" xml:space="preserve">
+    <value>请选择现有基准分支和未使用的分支名。</value>
+  </data>
+  <data name="TaskFlow.CannotStartTool" xml:space="preserve">
+    <value>无法启动工具。</value>
+  </data>
+  <data name="TaskFlow.Changed" xml:space="preserve">
+    <value>已更改的文件</value>
+  </data>
+  <data name="TaskFlow.Changes" xml:space="preserve">
+    <value>新增 {0} 个 · 修改 {1} 个</value>
+  </data>
+  <data name="TaskFlow.ChangesList" xml:space="preserve">
+    <value>已更改的文件</value>
+  </data>
+  <data name="TaskFlow.ChangesRequested" xml:space="preserve">
+    <value>要求更改</value>
+  </data>
+  <data name="TaskFlow.Checks" xml:space="preserve">
+    <value>PR 检查</value>
+  </data>
+  <data name="TaskFlow.CreateAndLaunch" xml:space="preserve">
+    <value>创建并启动</value>
+  </data>
+  <data name="TaskFlow.Creating" xml:space="preserve">
+    <value>正在创建工作树…</value>
+  </data>
+  <data name="TaskFlow.DifferentCommit" xml:space="preserve">
+    <value>远程检查对应的是另一个提交。</value>
+  </data>
+  <data name="TaskFlow.Failed" xml:space="preserve">
+    <value>失败</value>
+  </data>
+  <data name="TaskFlow.FileDiff" xml:space="preserve">
+    <value>文件差异</value>
+  </data>
+  <data name="TaskFlow.FileMissing" xml:space="preserve">
+    <value>文件已不可用。</value>
+  </data>
+  <data name="TaskFlow.FolderExists" xml:space="preserve">
+    <value>请为工作树选择新文件夹。</value>
+  </data>
+  <data name="TaskFlow.GitError" xml:space="preserve">
+    <value>Git 无法完成操作。{0}</value>
+  </data>
+  <data name="TaskFlow.GitHubCliMissing" xml:space="preserve">
+    <value>请安装 GitHub CLI 并登录以获取信息。</value>
+  </data>
+  <data name="TaskFlow.GitHubError" xml:space="preserve">
+    <value>无法读取 GitHub 数据。{0}</value>
+  </data>
+  <data name="TaskFlow.GitHubUnavailable" xml:space="preserve">
+    <value>当前分支未关联 GitHub 仓库。</value>
+  </data>
+  <data name="TaskFlow.GitMissing" xml:space="preserve">
+    <value>工作树任务需要 Git。</value>
+  </data>
+  <data name="TaskFlow.InvalidIssue" xml:space="preserve">
+    <value>请输入 GitHub 或 Linear 的问题链接。</value>
+  </data>
+  <data name="TaskFlow.IssueNotFound" xml:space="preserve">
+    <value>该问题不可用。</value>
+  </data>
+  <data name="TaskFlow.IssueOptional" xml:space="preserve">
+    <value>问题链接（可选）</value>
+  </data>
+  <data name="TaskFlow.Label" xml:space="preserve">
+    <value>任务名称</value>
+  </data>
+  <data name="TaskFlow.Launched" xml:space="preserve">
+    <value>已启动“{0}”。</value>
+  </data>
+  <data name="TaskFlow.Launcher" xml:space="preserve">
+    <value>已保存的启动命令</value>
+  </data>
+  <data name="TaskFlow.LaunchFailed" xml:space="preserve">
+    <value>已在 {0} 创建工作树。无法启动命令。{1}</value>
+  </data>
+  <data name="TaskFlow.LinearFailure" xml:space="preserve">
+    <value>Linear 返回 HTTP {0}。</value>
+  </data>
+  <data name="TaskFlow.LinearToken" xml:space="preserve">
+    <value>本次查询的 Linear 密钥</value>
+  </data>
+  <data name="TaskFlow.LinearTokenRequired" xml:space="preserve">
+    <value>请输入具有只读权限的 Linear API 密钥。</value>
+  </data>
+  <data name="TaskFlow.Loading" xml:space="preserve">
+    <value>正在加载…</value>
+  </data>
+  <data name="TaskFlow.LoadIssue" xml:space="preserve">
+    <value>加载问题</value>
+  </data>
+  <data name="TaskFlow.NewAgent" xml:space="preserve">
+    <value>为任务启动新代理</value>
+  </data>
+  <data name="TaskFlow.NewBranch" xml:space="preserve">
+    <value>新分支</value>
+  </data>
+  <data name="TaskFlow.NoLaunchers" xml:space="preserve">
+    <value>请先在“管理项目”中保存启动命令。</value>
+  </data>
+  <data name="TaskFlow.OpenCheck" xml:space="preserve">
+    <value>打开检查</value>
+  </data>
+  <data name="TaskFlow.OpenDiffInEditor" xml:space="preserve">
+    <value>在编辑器中打开差异</value>
+  </data>
+  <data name="TaskFlow.OpenIssue" xml:space="preserve">
+    <value>打开问题</value>
+  </data>
+  <data name="TaskFlow.OpenPullRequest" xml:space="preserve">
+    <value>打开 PR</value>
+  </data>
+  <data name="TaskFlow.Passed" xml:space="preserve">
+    <value>通过或跳过</value>
+  </data>
+  <data name="TaskFlow.Pending" xml:space="preserve">
+    <value>等待中</value>
+  </data>
+  <data name="TaskFlow.PullRequest" xml:space="preserve">
+    <value>PR #{0} · {1} · {2} 项检查失败</value>
+  </data>
+  <data name="TaskFlow.PullRequestMismatch" xml:space="preserve">
+    <value>拉取请求与此工作树的分支不匹配。</value>
+  </data>
+  <data name="TaskFlow.ReadBranches" xml:space="preserve">
+    <value>加载分支</value>
+  </data>
+  <data name="TaskFlow.ReadChecks" xml:space="preserve">
+    <value>加载 PR 检查</value>
+  </data>
+  <data name="TaskFlow.Repository" xml:space="preserve">
+    <value>仓库文件夹</value>
+  </data>
+  <data name="TaskFlow.Review" xml:space="preserve">
+    <value>工作树更改</value>
+  </data>
+  <data name="TaskFlow.ReviewChanges" xml:space="preserve">
+    <value>查看工作树更改</value>
+  </data>
+  <data name="TaskFlow.ReviewRequired" xml:space="preserve">
+    <value>需要审查</value>
+  </data>
+  <data name="TaskFlow.Shared" xml:space="preserve">
+    <value>多个面板共用此工作树。更改是共享的。</value>
+  </data>
+  <data name="TaskFlow.ToolTimeout" xml:space="preserve">
+    <value>工具运行超时。</value>
+  </data>
+  <data name="TaskFlow.WorktreeFolder" xml:space="preserve">
+    <value>工作树文件夹</value>
+  </data>
+  <data name="TaskFlow.WorktreeHelp" xml:space="preserve">
+    <value>WindowDock 会为此任务保存项目，并在新工作树中执行选定的启动命令。</value>
+  </data>
+  <data name="Recovery.ResumeLauncherRequired" xml:space="preserve"><value>请在“项目”中选择受支持的代理启动方式，或设置包含 {0} 的恢复参数。</value></data>
+  <data name="RecoveryReport.ResumeWaiting" xml:space="preserve"><value>正在等待代理确认已保存的对话</value></data>
+  <data name="RecoveryReport.ResumeConfirmed" xml:space="preserve"><value>代理已确认已保存的对话</value></data>
+  <data name="RecoveryReport.ResumeMismatch" xml:space="preserve"><value>代理打开了其他对话</value></data>
+  <data name="RecoveryReport.ResumeUnconfirmed" xml:space="preserve"><value>代理未确认已保存的对话</value></data>
+  <data name="RecoveryReport.ResumeSelectionNeeded" xml:space="preserve"><value>选择要恢复的对话</value></data>
+  <data name="RecoveryReport.ChooseConversation" xml:space="preserve"><value>选择已保存的对话</value></data>
+  <data name="RecoveryReport.StartNewConversation" xml:space="preserve"><value>开始新对话</value></data>
+  <data name="RecoveryReport.StartNewHelp" xml:space="preserve"><value>使用项目启动命令开始新对话。正在运行的终端将保持打开。</value></data>
+  <data name="RecoveryReport.ChooseConversationHelp" xml:space="preserve"><value>选择要通过项目启动命令打开的对话。启动后，代理钩子会进行确认。</value></data>
+  <data name="RecoveryReport.SavedConversation" xml:space="preserve"><value>已保存的对话</value></data>
+  <data name="AgentInbox.TargetMissing" xml:space="preserve"><value>代理窗口不可用。该事件将保持未读。</value></data>
+  <data name="AgentInbox.TargetNeedsSetup" xml:space="preserve"><value>终端窗口已打开。请选择此代理所在的选项卡和窗格。</value></data>
+  <data name="AgentInbox.TargetUnavailable" xml:space="preserve"><value>无法激活目标。该事件将保持未读。</value></data>
+  <data name="AgentInbox.OpenCodeRequested" xml:space="preserve"><value>已请求 OpenCode Desktop 打开此会话。该事件将保持未读。</value></data>
+  <data name="AgentInbox.Rebind" xml:space="preserve"><value>重新绑定</value></data>
+  <data name="AgentInbox.RestoreWindow" xml:space="preserve"><value>恢复窗口</value></data>
+  <data name="TaskFlow.CancelledCheck" xml:space="preserve">
+    <value>已取消或过期</value>
+  </data>
+  <data name="TaskFlow.LinkedPath" xml:space="preserve">
+    <value>此路径经过链接文件夹。请从原始工作树打开文件。</value>
+  </data>
+  <data name="TaskFlow.NoPullRequest" xml:space="preserve">
+    <value>没有与此分支匹配的拉取请求。</value>
+  </data>
+  <data name="TaskFlow.OutputTooLarge" xml:space="preserve">
+    <value>输出过大，无法在 WindowDock 中显示。</value>
+  </data>
+  <data name="TaskFlow.PreviewTruncated" xml:space="preserve">
+    <value>预览已截断。请在编辑器中打开完整差异。</value>
+  </data>
+  <data name="TaskFlow.WorktreeInGitMetadata" xml:space="preserve">
+    <value>请选择位于 Git 元数据目录之外的文件夹。</value>
+  </data>
 </root>

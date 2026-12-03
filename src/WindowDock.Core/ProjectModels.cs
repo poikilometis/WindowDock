@@ -34,7 +34,15 @@ namespace WindowDock
         [DataMember] public string Id,Name,Executable,Arguments,Directory,TitlePattern,IntegrationId;
         [DataMember(EmitDefaultValue = false)] public string ReuseProcess, ReuseTitle, ResumeArguments;
         [DataMember(EmitDefaultValue = false)] public string ResumeSessionKey;
+        [DataMember(EmitDefaultValue = false)] public string TaskIssueUrl, TaskBaseCommit;
         [DataMember] public List<EnvironmentEntry> Environment;
+        internal bool UsesShortcut(string executable) => Path.GetExtension(executable).Equals(".lnk", StringComparison.OrdinalIgnoreCase);
+        internal void ValidateShortcutSettings(string executable)
+        {
+            if (UsesShortcut(executable) && (!string.IsNullOrWhiteSpace(Arguments) || Environment.Count > 0 ||
+                !string.IsNullOrWhiteSpace(ResumeArguments)))
+                throw new InvalidOperationException(L10n.Get("Git.ShortcutOwnSettings"));
+        }
         public static ProjectCommand Create()
         {
             return new ProjectCommand { Id=Guid.NewGuid().ToString("N"),Name=L10n.Get("ProjectModels.Terminal"),Executable=OperatingSystem.IsWindows()?"powershell.exe":System.Environment.GetEnvironmentVariable("SHELL")??"/bin/bash",Arguments=OperatingSystem.IsWindows()?"-NoExit":"",
@@ -50,6 +58,8 @@ namespace WindowDock
             ReuseTitle = (ReuseTitle ?? "").Trim();
             ResumeArguments = ResumeArguments ?? "";
             if (ResumeSessionKey?.Length > 128) ResumeSessionKey = null;
+            if (TaskIssueUrl is not null && TaskServices.ParseTaskLink(TaskIssueUrl) is null) TaskIssueUrl = null;
+            if (!TaskGit.IsCommitId(TaskBaseCommit)) TaskBaseCommit = null;
             if(Environment==null) Environment=new List<EnvironmentEntry>();
             Environment.RemoveAll(delegate(EnvironmentEntry e){return e==null||String.IsNullOrWhiteSpace(e.Key)||e.Key.IndexOf('=')>=0||e.Key.IndexOf('\0')>=0|| (e.Value??"").IndexOf('\0')>=0;});
         }

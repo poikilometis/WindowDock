@@ -22,10 +22,11 @@ internal sealed partial class MainWindow
             editor.Opened -= Raise;
             dialogDepth--;
             QueueSync();
+            ResumeHookTestNotification();
             if (dialogDepth == 0 && deferredAgentNotification is { } notification)
             {
                 deferredAgentNotification = null;
-                Dispatcher.UIThread.Post(() => OpenAgentNotification(notification.Panel, notification.SessionKey));
+                Dispatcher.UIThread.Post(() => OpenAgentNotification(notification.Panel, notification.SessionKey, notification.InboxId));
             }
         }
     }
@@ -93,6 +94,7 @@ internal sealed partial class MainWindow
             LayoutMenu(Session.Current)
         ];
         entries.Add(Group(L10n.Get("MainWindowCommands.Workspaces"), [
+            WorkspaceSnapshotsMenu(),
             Item(L10n.Get("MainWindowCommands.SaveGroups"), () => Session.Save()),
             Item(L10n.Get("MainWindowCommands.RestoreAvailableWindows"), () => Session.Poll(true)),
             AsyncItem(L10n.Format("MainWindowCommands.PendingWindows", Session.Pending.Count), async () => { await ShowEditorAsync(new PendingGroupsWindow(this)); }),
@@ -102,8 +104,10 @@ internal sealed partial class MainWindow
         ]));
         entries.Add(AsyncItem(L10n.Get("MainWindowCommands.CaptureRules"), async () => { var dialog = new RulesWindow(this); if (await ShowEditorAsync(dialog)) { Session.Config.Rules = dialog.Result; Session.Config.AutomaticRules = dialog.Automatic; Session.Save(); } }));
         entries.Add(AsyncItem(L10n.Get("MainWindowCommands.AgentIntegrations"), async () => { await ShowEditorAsync(new IntegrationWindow(this)); }));
+        entries.Add(AgentServicesMenu());
         List<Control> projects = Session.Config.Projects.Select(profile => (Control)AsyncItem(profile.Name, () => OpenProjectAsync(profile))).ToList();
         if (projects.Count > 0) projects.Add(new Separator());
+        projects.Add(AsyncItem(L10n.Get("TaskFlow.NewAgent"), StartTaskAsync, Session.Backend.Available));
         projects.Add(AsyncItem(L10n.Get("MainWindowCommands.ManageProjects"), async () => { var dialog = new ProjectsWindow(this); if (await ShowEditorAsync(dialog)) { Session.Config.Projects = dialog.Result; Session.Save(); } }));
         entries.Add(Group(L10n.Get("MainWindowCommands.Projects"), projects));
         var selected = Session.ActionPanels();
@@ -119,6 +123,7 @@ internal sealed partial class MainWindow
             AsyncItem(L10n.Get("MainWindowCommands.TabBackground"), () => BackgroundAsync(Session.Current)),
             Item(L10n.Get("MainWindowCommands.ScrollOnHover"), () => { Session.Config.HoverScroll = !Session.Config.HoverScroll; Session.Backend.HoverEnabled = Session.Config.HoverScroll; Session.Save(); }, check: Session.Config.HoverScroll),
             DisplayMenu(),
+            AsyncItem(L10n.Get("DisplayProfiles.Title"), EditDisplayProfilesAsync, Session.Config.DisplayLayoutProfiles.Count > 0),
             AsyncItem(L10n.Get("Workflow.Shortcuts"), EditShortcutsAsync, OperatingSystem.IsWindows()),
             Item(L10n.Get("Workflow.AgentNotifications"),
                 () => SetAgentNotifications(!Session.Config.AgentNotifications, Session.Config.NotifyOnCompletion),
@@ -128,6 +133,7 @@ internal sealed partial class MainWindow
                 Session.Config.AgentNotifications, Session.Config.NotifyOnCompletion)
         ]));
         entries.Add(SleepMenu());
+        entries.Add(AsyncItem(L10n.Get("ProfileReset.Title"), ResetProfileAsync, !restoringWork && !installingUpdate));
         entries.Add(Item(L10n.Get("MainWindowCommands.UndockTabWindows"), () => Session.ReleasePanels(Session.CurrentPanels)));
         entries.Add(Item(L10n.Get("Workflow.ReturnAllWindows"), () =>
         {
@@ -159,7 +165,9 @@ internal sealed partial class MainWindow
         }
         choices.Add(Group(L10n.Get("MainWindowCommands.GridColumns"), columns));
         choices.Add(Item(L10n.Get("MainWindowCommands.ResetProportions"), () => { Session.BeginLayoutChange(); workspace.ColumnWeights.Clear(); workspace.RowWeights.Clear(); workspace.MasterRatio = .6; workspace.PrimaryRatio = .58; workspace.DualRatio = .5; Session.LayoutChanged(); }));
-        choices.Add(AsyncItem(L10n.Get("MainWindowCommands.SizesAndLimit"), () => SettingsAsync(workspace))); return Group(L10n.Get("MainWindowCommands.Layout"), choices);
+        choices.Add(AsyncItem(L10n.Get("MainWindowCommands.SizesAndLimit"), () => SettingsAsync(workspace)));
+        if (OperatingSystem.IsWindows()) choices.Add(ExternalLayoutMenu(workspace));
+        return Group(L10n.Get("MainWindowCommands.Layout"), choices);
     }
     private MenuItem MoveMenu(IReadOnlyList<RuntimePanel> panels)
     {

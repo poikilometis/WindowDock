@@ -59,13 +59,16 @@ internal sealed partial class MainWindow
 
     private void ApplyDisplayTopology()
     {
-        if (closing || WindowState == WindowState.Minimized) return;
+        if (closing) return;
         var displays = Screens.All;
         if (displays.Count == 0)
         {
-            if (Session.Config.Maximized) WindowState = WindowState.Maximized;
+            if (WindowState == WindowState.Normal && Session.Config.Maximized) WindowState = WindowState.Maximized;
             return;
         }
+        var displayKeys = displays.Select(ScreenKey).ToHashSet(StringComparer.Ordinal);
+        Session.SwitchDisplayLayout(WorkspaceSession.DisplayProfileKey(displayKeys), displayKeys);
+        if (WindowState == WindowState.Minimized) return;
         var topology = Topology(displays);
         if (topology == displayTopology) return;
         var saved = Session.Config.DisplayPlacements.LastOrDefault(placement => placement.Topology == topology);
@@ -172,5 +175,14 @@ internal sealed partial class MainWindow
                 Maximized = WindowState == WindowState.Maximized
             }), check: screen.Equals(current))).ToArray();
         return Group(L10n.Get("Workflow.MoveToDisplay"), displays);
+    }
+
+    private async Task EditDisplayProfilesAsync()
+    {
+        var editor = new DisplayProfilesWindow(Session.Config.DisplayLayoutProfiles, Session.Config.ActiveDisplayLayout);
+        if (!await ShowEditorAsync(editor)) return;
+        foreach (var profile in Session.Config.DisplayLayoutProfiles)
+            if (editor.Names.TryGetValue(profile.Topology, out var name)) profile.Name = name;
+        Session.Save();
     }
 }

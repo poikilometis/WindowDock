@@ -6,11 +6,12 @@ namespace WindowDock;
 internal enum ProjectRoleState { Open, Connect, Starting, Missing, Ambiguous, Failed }
 
 internal sealed record ProjectRole(ProjectCommand Command, ProjectRoleState State, RuntimePanel? Panel = null,
-    WindowCandidate? Window = null, SavedPanel? Saved = null, string Error = "", bool CanRetry = false);
+    WindowCandidate? Window = null, SavedPanel? Saved = null, string Error = "", bool CanRetry = false, int CandidateCount = 0);
 
 internal sealed partial class WorkspaceSession
 {
     private readonly Dictionary<(string Project, string Command), LaunchRequest> unresolvedLaunches = [];
+    private readonly HashSet<string> discardedConversationWindows = [];
 
     internal IReadOnlyList<ProjectRole> ProjectPlan(ProjectProfile profile, IReadOnlyList<WindowCandidate> candidates)
     {
@@ -20,22 +21,24 @@ internal sealed partial class WorkspaceSession
         var available = candidates.Concat(docked.Values.Where(panel => panel.ProjectId.Length == 0)
                 .Select(panel => { var candidate = Candidate(panel.Record); candidate.Title = panel.Title; return candidate; }))
             .DistinctBy(candidate => candidate.Handle)
-            .Where(candidate => !RuleEngine.Evaluate(Config.Rules, candidate).Excluded).ToArray();
+            .Where(candidate => !discardedConversationWindows.Contains(WindowMatching.Identity(candidate)) &&
+                !RuleEngine.Evaluate(Config.Rules, candidate).Excluded).ToArray();
         List<ProjectRole> roles = [];
         foreach (var command in profile.Commands.Where(command => !string.IsNullOrWhiteSpace(command.Executable)))
         {
+            var saved = Pending.FirstOrDefault(panel => panel.ProjectId == profile.Id && panel.CommandId == command.Id);
             var open = Panels.Where(panel => panel.ProjectId == profile.Id && panel.CommandId == command.Id && Backend.IsAlive(panel.Record)).ToArray();
             if (open.Length > 0)
             {
-                roles.Add(open.Length == 1 ? new(command, ProjectRoleState.Open, open[0]) : new(command, ProjectRoleState.Ambiguous));
+                roles.Add(open.Length == 1 ? new(command, ProjectRoleState.Open, open[0], Saved: saved, CandidateCount: 1) :
+                    new(command, ProjectRoleState.Ambiguous, Saved: saved, CandidateCount: open.Length));
                 continue;
             }
             if (launches.Any(launch => launch.ProjectId == profile.Id && launch.CommandId == command.Id))
             {
-                roles.Add(new(command, ProjectRoleState.Starting));
+                roles.Add(new(command, ProjectRoleState.Starting, Saved: saved));
                 continue;
             }
-            var saved = Pending.FirstOrDefault(panel => panel.ProjectId == profile.Id && panel.CommandId == command.Id);
             WindowCandidate[] matches = [];
             if (saved is not null)
             {
@@ -63,7 +66,7 @@ internal sealed partial class WorkspaceSession
             {
                 // Older groups have a launch token and alias but no persistent command ID.
                 // Ask for an explicit link when this could be the existing project window.
-                roles.Add(new(command, ProjectRoleState.Ambiguous));
+                roles.Add(new(command, ProjectRoleState.Ambiguous, Saved: saved, CandidateCount: 1));
                 continue;
             }
 
@@ -71,19 +74,19 @@ internal sealed partial class WorkspaceSession
             var previousProcessStart = unresolved is null ? 0 : WindowMatching.StartTicks(unresolved.ProcessId);
             roles.Add(matches.Length switch
             {
-                1 => new(command, ProjectRoleState.Connect, Panel: docked.GetValueOrDefault(matches[0].Handle), Window: matches[0], Saved: saved),
+                1 => new(command, ProjectRoleState.Connect, Panel: docked.GetValueOrDefault(matches[0].Handle), Window: matches[0], Saved: saved, CandidateCount: 1),
                 0 when unresolved is not null => new(command, ProjectRoleState.Ambiguous, Saved: saved,
                     Error: L10n.Format("WorkspaceSession.LaunchedButNoWindowWasFound", command.Name),
                     CanRetry: previousProcessStart == 0 || previousProcessStart != unresolved.StartTicks),
                 0 => new(command, ProjectRoleState.Missing, Saved: saved),
-                _ => new(command, ProjectRoleState.Ambiguous)
+                _ => new(command, ProjectRoleState.Ambiguous, Saved: saved, CandidateCount: matches.Length)
             });
         }
 
         var contested = roles.Where(role => role.Window is not null).GroupBy(role => role.Window!.Handle)
             .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
         return roles.Select(role => role.Window is not null && contested.Contains(role.Window.Handle)
-            ? new ProjectRole(role.Command, ProjectRoleState.Ambiguous)
+            ? role with { State = ProjectRoleState.Ambiguous, Panel = null, Window = null }
             : role).ToArray();
     }
 
@@ -108,6 +111,11 @@ internal sealed partial class WorkspaceSession
                 {
                     if (role.Panel is { } existing)
                     {
+                        if (role.Saved is { } pending && !BindPending(pending, existing, selectWorkspace, checkpoint: false))
+                        {
+                            result.Add(role with { State = ProjectRoleState.Failed, Error = Status });
+                            continue;
+                        }
                         Pending.RemoveAll(saved => saved.ProjectId == profile.Id && saved.CommandId == role.Command.Id);
                         AssociateProjectRole(existing, profile, role.Command);
                         result.Add(role with { State = ProjectRoleState.Open });
@@ -117,7 +125,11 @@ internal sealed partial class WorkspaceSession
                     var target = Destination(ProjectDestination(preferred, role.Saved), true)!;
                     try
                     {
-                        var panel = Attach(window, target, role.Saved, checkpoint: false);
+                        var panel = Attach(window, target, role.Saved, checkpoint: false, initialize: item =>
+                        {
+                            if (role.Saved is { } reattached)
+                                ObserveReattachedConversation(reattached, item, RecoveryState.LiveAttached, RecoveryLauncher(reattached));
+                        });
                         AssociateProjectRole(panel, profile, role.Command);
                         result.Add(role with { State = ProjectRoleState.Open, Panel = panel });
                     }
@@ -129,7 +141,15 @@ internal sealed partial class WorkspaceSession
                 }
                 else if (startMissing && (role.State == ProjectRoleState.Missing || retryUnmatched && role.CanRetry))
                 {
-                    LaunchCommand(profile, role.Command, ProjectDestination(preferred, role.Saved), previous, role.Saved, useResumeArguments);
+                    AgentResumePlan? resumePlan;
+                    try { resumePlan = AgentResume.Plan(role.Command, role.Saved, useResumeArguments); }
+                    catch (InvalidOperationException exception) when (role.Saved is not null)
+                    {
+                        RecordRecovery(role.Saved, RecoveryState.ResumeSelectionNeeded, RecoveryLauncher(role.Saved), error: exception.Message);
+                        result.Add(role with { State = ProjectRoleState.Failed, Error = exception.Message });
+                        continue;
+                    }
+                    LaunchCommand(profile, role.Command, ProjectDestination(preferred, role.Saved), previous, role.Saved, useResumeArguments, resumePlan);
                     result.Add(role with { State = ProjectRoleState.Starting });
                 }
                 else
@@ -147,8 +167,53 @@ internal sealed partial class WorkspaceSession
     internal bool IsLaunchingSavedRole(IReadOnlySet<string> pending) =>
         launches.Any(launch => launch.SavedId is { } id && pending.Contains(id));
 
+    internal void PollRecoveryLaunches()
+    {
+        PollConversationChecks();
+        if (launches.Count == 0 || !Backend.Available) return;
+        using var update = BeginUpdate();
+        DiscoverLaunches(DesktopWindows(cached: true));
+    }
+
     private WorkspaceConfig ProjectDestination(WorkspaceConfig preferred, SavedPanel? saved) =>
         saved is null ? preferred : Config.Workspaces.FirstOrDefault(workspace => workspace.Id == saved.WorkspaceId) ?? preferred;
+
+    internal void StartRecoveryConversation(SavedPanel saved, string? sessionKey)
+    {
+        using var update = BeginUpdate();
+        if (IsRecovering(saved) || Config.Projects.FirstOrDefault(item => item.Id == saved.ProjectId) is not { } project ||
+            project.Commands.FirstOrDefault(item => item.Id == saved.CommandId) is not { } command) return;
+        var resume = sessionKey is not null;
+        var plan = AgentResume.Plan(command, saved, resume, sessionKey);
+        var previous = DesktopWindows().Select(candidate => candidate.Handle.ToInt64()).ToHashSet();
+        var workspace = ProjectDestination(Current, saved);
+        var current = Panels.FirstOrDefault(panel => panel.Id == saved.Id);
+        if (current is not null)
+        {
+            var role = current.Capture();
+            role.AgentSessions = saved.AgentSessions;
+            ReleasePanels([current]);
+            if (Panels.Contains(current)) throw new InvalidOperationException(Status);
+            if (discardedConversationWindows.Count >= 512) discardedConversationWindows.Remove(discardedConversationWindows.First());
+            discardedConversationWindows.Add(WindowMatching.Identity(current.Record));
+            previous.Add(role.Handle);
+            conversationChecks.Remove(saved.Id);
+            saved = role;
+            Pending.Add(saved);
+        }
+        if (!Pending.Contains(saved)) return;
+        recoveryReports.Remove(saved.Id);
+        try
+        {
+            LaunchCommand(project, command, workspace, previous, saved, resume, plan, freshConversation: !resume);
+            if (!resume) RecordRecovery(saved, RecoveryState.ProjectStarting, RecoveryLauncher(saved));
+        }
+        catch (Exception exception)
+        {
+            RecordRecovery(saved, RecoveryState.ProjectFailed, RecoveryLauncher(saved), error: exception.Message);
+            throw;
+        }
+    }
 
     internal void BindProjectRole(RuntimePanel panel, ProjectProfile profile, ProjectCommand command)
     {
@@ -172,12 +237,16 @@ internal sealed partial class WorkspaceSession
     }
 
     private void LaunchCommand(ProjectProfile profile, ProjectCommand command, WorkspaceConfig workspace,
-        HashSet<long> previous, SavedPanel? saved, bool useResumeArguments)
+        HashSet<long> previous, SavedPanel? saved, bool useResumeArguments, AgentResumePlan? resumePlan = null,
+        bool freshConversation = false)
     {
         command.Validate();
         var directory = Environment.ExpandEnvironmentVariables(command.Directory);
         if (!string.IsNullOrWhiteSpace(directory) && !Directory.Exists(directory))
             throw new DirectoryNotFoundException(L10n.Format("WorkspaceSession.FolderNotFound", directory));
+        var executable = Environment.ExpandEnvironmentVariables(command.Executable);
+        command.ValidateShortcutSettings(executable);
+        var explicitShortcut = command.UsesShortcut(executable);
         if (!string.IsNullOrEmpty(command.IntegrationId))
         {
             if (!OperatingSystem.IsWindows())
@@ -189,16 +258,22 @@ internal sealed partial class WorkspaceSession
         }
 
         var token = Guid.NewGuid().ToString("N");
-        var arguments = AgentResume.Arguments(command, saved, useResumeArguments);
-        var executable = Environment.ExpandEnvironmentVariables(command.Executable);
+        var started = DateTime.UtcNow.Ticks;
+        if (explicitShortcut)
+        {
+            Track(Backend.OpenProjectShortcut(executable, directory));
+            return;
+        }
+        var arguments = resumePlan?.Arguments ?? AgentResume.Arguments(command, saved, useResumeArguments && saved is not null);
         var start = new ProcessStartInfo(executable, arguments.Replace("{agentId}", token))
         {
             UseShellExecute = false,
             WorkingDirectory = string.IsNullOrWhiteSpace(directory) ? Environment.CurrentDirectory : directory
         };
-        var generatedResume = string.IsNullOrWhiteSpace(command.ResumeArguments) &&
-            string.IsNullOrWhiteSpace(command.Arguments) && !string.IsNullOrWhiteSpace(arguments);
-        if (OperatingSystem.IsWindows() && generatedResume && HookProvider.Find(AgentResume.ProviderFor(command)) is { } direct)
+        var generatedResume = resumePlan?.Generated == true;
+        var standaloneOpenCode = AgentResume.IsExplicitOpenCodeStandalone(command, arguments);
+        if (OperatingSystem.IsWindows() && (generatedResume || standaloneOpenCode) &&
+            HookProvider.Find(AgentResume.ProviderFor(command)) is { } direct)
         {
             var path = Path.IsPathFullyQualified(executable) ? executable : direct.FindCommand();
             if (Path.GetExtension(path)?.ToLowerInvariant() is ".cmd" or ".bat" or ".ps1")
@@ -214,12 +289,22 @@ internal sealed partial class WorkspaceSession
         }
         foreach (var variable in command.Environment) start.Environment[variable.Key] = variable.Value ?? "";
         start.Environment["WINDOWDOCK_AGENT_ID"] = token;
+        start.Environment.Remove("WINDOWDOCK_OPENCODE_STANDALONE");
+        if (standaloneOpenCode) start.Environment["WINDOWDOCK_OPENCODE_STANDALONE"] = "1";
         start.Environment["WINDOWDOCK_EXE"] = RuntimePaths.Executable;
+        start.Environment[AgentBridge.ProfileVariable] = Store.DirectoryPath;
         start.Environment["WINDOWDOCK_STATUS_SCRIPT"] = Path.Combine(AppContext.BaseDirectory, "agent-status.ps1");
         using var process = Process.Start(start) ?? throw new InvalidOperationException(L10n.Format("WorkspaceSession.CouldNotStart", command.Name));
-        launches.Add(new(token, profile.Id, command.Id, workspace.Id, command.Name, command.TitlePattern.Replace("{agentId}", token),
-            process.Id, WindowMatching.StartTicks(process.Id), previous, DateTime.UtcNow.AddSeconds(60), saved?.Id));
-        unresolvedLaunches.Remove((profile.Id, command.Id));
+        Track(new(process.Id, WindowMatching.StartTicks(process.Id)));
+
+        void Track(ShortcutProcess process)
+        {
+            launches.Add(new(token, profile.Id, command.Id, workspace.Id, command.Name, command.TitlePattern.Replace("{agentId}", token),
+                process.Id, process.StartTicks, previous, DateTime.UtcNow.AddSeconds(60), saved?.Id, directory, explicitShortcut,
+                resumePlan?.Session, started, freshConversation));
+            unresolvedLaunches.Remove((profile.Id, command.Id));
+            if (saved is not null && resumePlan is not null) RecordRecovery(saved, RecoveryState.ResumeWaiting, RecoveryLauncher(saved));
+        }
     }
 
     private void DiscoverLaunches(IReadOnlyList<WindowCandidate> candidates)
@@ -232,6 +317,10 @@ internal sealed partial class WorkspaceSession
                 if (unresolvedLaunches.Count >= 512) unresolvedLaunches.Remove(unresolvedLaunches.Keys.First());
                 unresolvedLaunches[(launch.ProjectId, launch.CommandId)] = launch;
                 Status = L10n.Format("WorkspaceSession.LaunchedButNoWindowWasFound", launch.Alias);
+                if (Pending.FirstOrDefault(role => role.Id == launch.SavedId) is { } pending &&
+                    recoveryReports.GetValueOrDefault(pending.Id)?.State is not (RecoveryState.AttachFailed or RecoveryState.Ambiguous))
+                    RecordRecovery(pending, launch.Conversation is null ? RecoveryState.ProjectTimedOut : RecoveryState.ResumeUnconfirmed,
+                        RecoveryLauncher(pending));
                 continue;
             }
 
@@ -239,33 +328,68 @@ internal sealed partial class WorkspaceSession
                 (!launch.Previous.Contains(candidate.Handle.ToInt64()) || candidate.ProcessId == launch.ProcessId) &&
                 (candidate.ProcessId == launch.ProcessId && candidate.ProcessStartTicks == launch.StartTicks ||
                  candidate.Title.Contains(launch.Token, StringComparison.OrdinalIgnoreCase) ||
-                 Backend.ProcessChain(candidate.ProcessId).Any(process => process.Id == launch.ProcessId && process.StartTicks == launch.StartTicks)) &&
+                 Backend.ProcessChain(candidate.ProcessId).Any(process => process.Id == launch.ProcessId && process.StartTicks == launch.StartTicks) ||
+                 launch.Shortcut && MatchesShortcutLaunch(candidate, launch)) &&
                 (string.IsNullOrWhiteSpace(launch.Pattern) || Wildcard.Matches(launch.Pattern, candidate.Title))).ToArray();
-            if (matches.Length != 1) continue;
+            var saved = Pending.FirstOrDefault(panel => panel.Id == launch.SavedId);
+            if (matches.Length != 1)
+            {
+                if (matches.Length > 1 && saved is not null)
+                    RecordRecovery(saved, RecoveryState.Ambiguous, RecoveryLauncher(saved), matches.Length);
+                continue;
+            }
             var previous = Config.Workspaces.Select(workspace => workspace.Id).ToHashSet();
             var workspace = Destination(Config.Workspaces.FirstOrDefault(workspace => workspace.Id == launch.Workspace) ?? Current, true)!;
             try
             {
-                var saved = Pending.FirstOrDefault(panel => panel.Id == launch.SavedId);
-                var panel = Attach(matches[0], workspace, saved, checkpoint: false);
-                panel.AgentId = launch.Token;
-                panel.ProjectId = launch.ProjectId;
-                panel.CommandId = launch.CommandId;
+                var panel = Attach(matches[0], workspace, saved, checkpoint: false, initialize: item =>
+                {
+                    item.AgentId = launch.Token;
+                    item.ProjectId = launch.ProjectId;
+                    item.CommandId = launch.CommandId;
+                    if (launch.FreshConversation)
+                    {
+                        item.HookSessions.Clear();
+                        item.TerminalTargets.Clear();
+                        item.AgentSessions.Clear();
+                    }
+                    else if (saved is not null && launch.Conversation is { } expected)
+                    {
+                        item.HookSessions.RemoveAll(key => key != expected.Key);
+                        item.TerminalTargets.RemoveAll(target => target.Key != expected.Key);
+                        BeginConversationCheck(saved, item, expected, launch.StartedUtc, launch.Token, isResumeLaunch: true);
+                    }
+                });
+                if (!string.IsNullOrWhiteSpace(launch.Directory))
+                    panel.Record.ProjectDirectory = matches[0].ProjectDirectory ?? launch.Directory;
                 unresolvedLaunches.Remove((launch.ProjectId, launch.CommandId));
                 if (string.IsNullOrWhiteSpace(panel.Alias)) panel.Alias = launch.Alias;
                 launches.Remove(launch);
-                ApplyEarlySignals(panel);
+                if (saved is not null && launch.Conversation is null) RecordRecovery(saved, RecoveryState.ProjectAttached, RecoveryLauncher(saved));
                 RaiseStructureChanged();
                 RequestSave();
             }
             catch (Exception exception)
             {
                 RemoveFailedDestination(workspace, previous);
+                if (saved is not null) RecordRecovery(saved, RecoveryState.AttachFailed, RecoveryLauncher(saved), error: exception.Message);
                 Store.Log(exception.Message);
             }
         }
     }
 
+    private bool MatchesShortcutLaunch(WindowCandidate window, LaunchRequest launch)
+    {
+        // ShellExecute can hand the launch to an existing terminal process. Require
+        // a unique signal folder or an explicit exact title before adopting a new HWND.
+        if (!string.IsNullOrEmpty(window.ProjectDirectory))
+            return AgentResume.SameDirectory(window.ProjectDirectory, launch.Directory) &&
+                launches.Count(other => AgentResume.SameDirectory(other.Directory, launch.Directory)) == 1;
+        return launch.Pattern.Length > 0 && window.Title.Equals(launch.Pattern, StringComparison.OrdinalIgnoreCase) &&
+            launches.Count(other => other.Pattern.Equals(launch.Pattern, StringComparison.OrdinalIgnoreCase)) == 1;
+    }
+
     private sealed record LaunchRequest(string Token, string ProjectId, string CommandId, string Workspace,
-        string Alias, string Pattern, int ProcessId, long StartTicks, HashSet<long> Previous, DateTime Deadline, string? SavedId);
+        string Alias, string Pattern, int ProcessId, long StartTicks, HashSet<long> Previous, DateTime Deadline, string? SavedId,
+        string Directory, bool Shortcut, SavedAgentSession? Conversation, long StartedUtc, bool FreshConversation);
 }

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.3.0 — Pick up where you left off
+
+### Agent activity and recovery
+
+- **Catch up when you reopen WindowDock.** The bell opens an inbox grouped by project, with unread events, history, and live sessions. Project hooks queue requests, errors, and completions locally while WindowDock is closed. Mark an event read, snooze it for 15 minutes, or open its window. If the destination cannot be reached, the event stays unread and offers a way to rebind the session or restore the window.
+- **Reopen the right window and conversation.** In **Workspaces → Pending windows**, see what happened to each window, choose a running match, or retry its saved shortcut. For configured conversation recovery, WindowDock checks the session reported by the agent. If it cannot confirm the saved conversation, choose a saved session to retry or start a new one.
+- **Test and connect more agents.** **Agent integrations** can check hook delivery and window matching from the agent's terminal. The dialog now supports **GitHub Copilot CLI**, **Qwen Code**, and **OpenCode v2**, alongside Claude Code, Codex, and Gemini CLI.
+- **Connect optional services.** **Agent services** can show GitHub Copilot cloud agent and Claude Managed Agents status with your credentials. Preview the data for a summary with local Ollama, or expose workspace and agent status to an editor through read-only local MCP.
+
+### Tasks in Git
+
+- **Give an agent its own checkout.** Choose **Projects → New agent for task**, then pick a repository, base branch, and launcher. Completion entries open a review of the worktree's changes, with file diffs in VS Code. Link a GitHub or Linear issue and use an authenticated GitHub CLI to check the branch's pull request and Actions runs.
+- **Find the checkout you need.** Panel headers show the repository and branch when the working folder is known. Search can filter by worktree, and a saved project command can start in a worktree you choose.
+
+### Window layouts and displays
+
+- **Capture the window you are using.** Press `Ctrl+Alt+W` and choose a tab. WindowDock uses its first free slot. Capture rules can dock matching windows or keep them linked on the desktop. Arrange linked windows on a selected display using the tab's layout.
+- **Move between a laptop and a dock.** Name a layout profile for each monitor setup. Each remembers tab assignments, panel order, and proportions. Tabs from a disconnected display return to the main window until that monitor setup is available again.
+- **Save and share layouts.** Preview a named snapshot and restore one tab or the full workspace. Export a template and map its folders and displays on another machine.
+- **Reset selected profile data.** Use **Clear profile data** to reset saved positions, startup launches, pending windows, appearance, or other categories. Select every category for a fresh profile. WindowDock returns live windows to the desktop before restarting.
+- **Switch tabs and resize with less window movement.** WindowDock batches position changes, reuses unchanged window bounds, and retries failed moves. Hover scrolling also works in separate workspace windows.
+
+### Upgrading from 0.2.3
+
+The portable build is for **Windows x64**. Use **Update** in the toolbar to upgrade an existing installation, including one launched with a custom `--data-dir`. To upgrade manually, close WindowDock, back up your profile, and extract the full archive in place to keep the executable at the path used by installed hooks. Keep the existing `data` folder, or launch with your usual custom `--data-dir`.
+
+If an agent you start manually still uses older hooks with a custom profile, run **Agent integrations → Set up** from that profile or set `WINDOWDOCK_DATA_DIR` in the agent's terminal. For sandboxed agents, choose a profile folder that both the agent's hook and WindowDock can reach. Run setup again if you move the executable.
+
+WindowDock checks the contents of update archives before installation and can recover settings from a valid backup.
+
 ## 0.2.3 — Reopen your work and check agents from the toolbar
 
 - **Reopen the right terminal or app.** Assign the original Windows shortcut to a saved window to reopen it through the same launcher after a restart. This is useful for terminals started through a custom or sandboxed shortcut. Pick an open window manually when several candidates look alike.

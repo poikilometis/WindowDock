@@ -46,7 +46,7 @@ internal sealed class ProjectEditor : EditorWindow
             var existing = create ? null : list.SelectedItem as ProjectCommand; if (!create && existing is null) return;
             if (create && profile.Commands.Count >= 64) throw new InvalidOperationException(L10n.Get("ProjectDialogs.AProjectCanContainUpToCommands"));
             var working = existing is null ? ProjectCommand.Create() : GroupPersistence.Clone(existing);
-            if (!await host.ShowEditorAsync(new CommandEditor(working, host.Session.ProjectSessions(profile, working)), this)) return;
+            if (!await host.ShowEditorAsync(new CommandEditor(working, host.Session.ProjectSessions(profile, working), host), this)) return;
             if (existing is null) profile.Commands.Add(working); else profile.Commands[profile.Commands.IndexOf(existing)] = working; Update(); list.SelectedItem = working;
         }
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -66,21 +66,35 @@ internal sealed class ProjectEditor : EditorWindow
 
 internal sealed class CommandEditor : EditorWindow
 {
-    public CommandEditor(ProjectCommand command, IReadOnlyList<SavedAgentSession>? sessions = null) : base(L10n.Get("ProjectDialogs.ProjectCommand"), 760, 680)
+    public CommandEditor(ProjectCommand command, IReadOnlyList<SavedAgentSession>? sessions = null, MainWindow? host = null)
+        : base(L10n.Get("ProjectDialogs.ProjectCommand"), 760, 680)
     {
         var name = Input(command.Name); var executable = Input(command.Executable); var arguments = Input(command.Arguments); var directory = Input(command.Directory); var title = Input(command.TitlePattern);
         var reuseProcess = Input(command.ReuseProcess ?? "");
         var reuseTitle = Input(command.ReuseTitle ?? "");
         var resumeArguments = Input(command.ResumeArguments ?? "");
+        var taskIssue = Input(command.TaskIssueUrl ?? "");
         var environment = Input(string.Join(Environment.NewLine, command.Environment.Select(e => e.Key + "=" + e.Value)), true);
         var integrations = new List<Choice<string>> { new("", L10n.Get("ProjectDialogs.DoNotConfigure")), new("auto", L10n.Get("ProjectDialogs.DetectAgentAutomatically")) };
         integrations.AddRange(HookProvider.All.Select(p => new Choice<string>(p.Id, p.Name)));
         var integration = Choices(integrations, id => id == command.IntegrationId); integration.SelectedItem ??= integrations[0];
         Field(L10n.Get("WorkspaceSession.PanelName"), name); Field(L10n.Get("ProjectDialogs.Program"), executable); Field(L10n.Get("ProjectDialogs.Arguments"), arguments); Field(L10n.Get("ProjectDialogs.WorkingFolder"), FolderInput(directory));
+        if (host is not null)
+        {
+            var worktree = DockControls.Button(L10n.Get("Git.ChooseWorktree"), "folder", () => _ = host.UserActionAsync(async () =>
+            {
+                var picker = new WorktreePicker(host.Session.Git, directory.Text ?? "");
+                if (await host.ShowEditorAsync(picker, this)) directory.Text = picker.Selected!.Path;
+            }));
+            worktree.Classes.Add("secondary");
+            worktree.HorizontalAlignment = HorizontalAlignment.Right;
+            Body.Children.Add(worktree);
+        }
         Field(L10n.Get("ProjectDialogs.TitlePattern"), title); Field(L10n.Get("ProjectDialogs.AutomaticHookSetup"), integration); Field(L10n.Get("ProjectDialogs.Environment"), environment);
         Field(L10n.Get("Workflow.ReuseProcess"), reuseProcess);
         Field(L10n.Get("Workflow.ReuseTitle"), reuseTitle);
         Field(L10n.Get("Workflow.ResumeArguments"), resumeArguments);
+        Field(L10n.Get("TaskFlow.IssueOptional"), taskIssue);
         ComboBox? resumeSession = null;
         if (sessions is { Count: > 0 })
         {
@@ -101,6 +115,10 @@ internal sealed class CommandEditor : EditorWindow
             command.ReuseProcess = reuseProcess.Text?.Trim() ?? "";
             command.ReuseTitle = reuseTitle.Text?.Trim() ?? "";
             command.ResumeArguments = resumeArguments.Text ?? "";
+            var link = taskIssue.Text?.Trim() ?? "";
+            if (link.Length > 0 && TaskServices.ParseTaskLink(link) is null)
+                throw new InvalidOperationException(L10n.Get("TaskFlow.InvalidIssue"));
+            command.TaskIssueUrl = link.Length > 0 ? link : null;
             if (resumeSession is not null) command.ResumeSessionKey = Value<string>(resumeSession);
             List<EnvironmentEntry> parsed = []; HashSet<string> keys = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             foreach (var line in (environment.Text ?? "").Split('\n').Select(s => s.TrimEnd('\r')).Where(s => !string.IsNullOrWhiteSpace(s)))
@@ -109,7 +127,42 @@ internal sealed class CommandEditor : EditorWindow
                 var key = line[..split].Trim(); if (key.Length == 0 || !keys.Add(key) || key.Contains('\0') || line.Contains('\0')) throw new InvalidOperationException(L10n.Format("ProjectDialogs.InvalidOrDuplicateVariableName", key));
                 parsed.Add(new() { Key = key, Value = line[(split + 1)..] });
             }
-            command.Environment = parsed; command.Validate();
+            command.Environment = parsed;
+            command.Validate();
+            command.ValidateShortcutSettings(Environment.ExpandEnvironmentVariables(command.Executable));
         };
+    }
+}
+
+internal sealed class WorktreePicker : EditorWindow
+{
+    internal GitWorktree? Selected { get; private set; }
+
+    internal WorktreePicker(GitWorktrees git, string folder) : base(L10n.Get("Git.ChooseWorktree"), 620, 430, L10n.Get("BasicDialogs.GoTo"))
+    {
+        var root = Input(folder);
+        var folderInput = FolderInput(root);
+        Field(L10n.Get("ProjectDialogs.WorkingFolder"), folderInput);
+        var hint = DockControls.Note("");
+        var list = new ListBox { Height = 162, ItemTemplate = Rows.Template<GitWorktree>(item => Rows.Line(item.Label, item.Path)) };
+        Button? refresh = null;
+        async Task Load()
+        {
+            refresh!.IsEnabled = folderInput.IsEnabled = false;
+            list.ItemsSource = null;
+            hint.Text = L10n.Get("Git.Loading");
+            var checkout = await git.FindAsync(root.Text, refresh: true);
+            hint.Text = checkout?.Repository ?? L10n.Get("Git.NoWorktrees");
+            list.ItemsSource = checkout?.Worktrees;
+            list.SelectedItem = checkout?.Current;
+            refresh.IsEnabled = folderInput.IsEnabled = true;
+        }
+        refresh = DockControls.Button(L10n.Get("Git.ListWorktrees"), "search", () => _ = Load());
+        refresh.HorizontalAlignment = HorizontalAlignment.Right;
+        Body.Children.Add(refresh);
+        Body.Children.Add(hint);
+        Body.Children.Add(list);
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = Load(), Avalonia.Threading.DispatcherPriority.Loaded);
+        Commit = () => Selected = list.SelectedItem as GitWorktree ?? throw new InvalidOperationException(L10n.Get("Git.SelectWorktree"));
     }
 }
