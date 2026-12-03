@@ -8,6 +8,7 @@
 - **Save and share layouts.** Name a workspace snapshot, preview its changes, and restore one tab or the whole snapshot. Export a template for another machine and map its folders and displays on import.
 - **Find the right Git checkout.** Window titles show the repository and branch when the working folder is known. Search can filter by worktree, and project commands can choose an existing worktree as their working directory.
 - **Arrange linked windows on the desktop.** Apply a tab's layout to linked windows on a selected display and keep their native title bars, menus, and input.
+- **Clear selected profile data from WindowDock.** Choose what to reset, such as saved positions, startup launches, pending windows, appearance, or history. Apply a full reset by selecting every category.
 
 ## 0.2.3 — Reopen your work and check agents from the toolbar
 

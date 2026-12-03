@@ -1989,4 +1989,121 @@
   <data name="Snapshots.UndoPending" xml:space="preserve">
     <value>已復原「{0}」。{1} 個視窗正在等待重新連接。</value>
   </data>
+  <data name="ProfileReset.Title" xml:space="preserve">
+    <value>清除設定檔資料</value>
+  </data>
+  <data name="ProfileReset.Apply" xml:space="preserve">
+    <value>清除並重新啟動</value>
+  </data>
+  <data name="ProfileReset.ActiveProfile" xml:space="preserve">
+    <value>目前設定檔</value>
+  </data>
+  <data name="ProfileReset.Scope" xml:space="preserve">
+    <value>WindowDock 重新啟動期間，已停駐的視窗會回到桌面。請在「代理程式整合」管理已安裝的掛勾，並在 Windows Terminal 調整終端機設定。</value>
+  </data>
+  <data name="ProfileReset.SelectAll" xml:space="preserve">
+    <value>全選</value>
+  </data>
+  <data name="ProfileReset.SelectedCount" xml:space="preserve">
+    <value>已選 {0} 項，共 {1} 項</value>
+  </data>
+  <data name="ProfileReset.ChooseCategory" xml:space="preserve">
+    <value>請至少選取一個類別。</value>
+  </data>
+  <data name="ProfileReset.Group.Windows" xml:space="preserve">
+    <value>視窗與啟動</value>
+  </data>
+  <data name="ProfileReset.Group.Settings" xml:space="preserve">
+    <value>應用程式設定</value>
+  </data>
+  <data name="ProfileReset.Group.History" xml:space="preserve">
+    <value>歷程記錄與快照</value>
+  </data>
+  <data name="ProfileReset.FullReset" xml:space="preserve">
+    <value>完整重設也會刪除自訂分頁。</value>
+  </data>
+  <data name="ProfileReset.Restarted" xml:space="preserve">
+    <value>已清除選取的設定檔資料。</value>
+  </data>
+  <data name="ProfileReset.ApplyFailed" xml:space="preserve">
+    <value>無法清除選取的設定檔資料。{0}</value>
+  </data>
+  <data name="ProfileReset.RestartFailed" xml:space="preserve">
+    <value>無法重新啟動 WindowDock。{0}</value>
+  </data>
+  <data name="ProfileReset.Busy" xml:space="preserve">
+    <value>請等候 WindowDock 完成目前的操作。</value>
+  </data>
+  <data name="ProfileReset.Layout" xml:space="preserve">
+    <value>視窗位置與版面配置</value>
+  </data>
+  <data name="ProfileReset.Layout.Detail" xml:space="preserve">
+    <value>重設 WindowDock 位置、顯示器繫結與分頁版面配置。</value>
+  </data>
+  <data name="ProfileReset.Startup" xml:space="preserve">
+    <value>自動啟動</value>
+  </data>
+  <data name="ProfileReset.Startup.Detail" xml:space="preserve">
+    <value>停用 WindowDock 啟動時開啟專案、捷徑和 Windows Terminal。</value>
+  </data>
+  <data name="ProfileReset.PendingWindows" xml:space="preserve">
+    <value>待還原視窗</value>
+  </data>
+  <data name="ProfileReset.PendingWindows.Detail" xml:space="preserve">
+    <value>清除等候還原的視窗記錄。</value>
+  </data>
+  <data name="ProfileReset.SavedWindows" xml:space="preserve">
+    <value>所有已儲存視窗</value>
+  </data>
+  <data name="ProfileReset.SavedWindows.Detail" xml:space="preserve">
+    <value>刪除已停駐及待還原視窗的所有已儲存關聯。</value>
+  </data>
+  <data name="ProfileReset.Projects" xml:space="preserve">
+    <value>專案與捷徑</value>
+  </data>
+  <data name="ProfileReset.Projects.Detail" xml:space="preserve">
+    <value>刪除已儲存的專案設定檔、啟動命令和捷徑關聯。</value>
+  </data>
+  <data name="ProfileReset.Rules" xml:space="preserve">
+    <value>擷取規則</value>
+  </data>
+  <data name="ProfileReset.Rules.Detail" xml:space="preserve">
+    <value>刪除自動擷取規則與排除項目。</value>
+  </data>
+  <data name="ProfileReset.Appearance" xml:space="preserve">
+    <value>外觀</value>
+  </data>
+  <data name="ProfileReset.Appearance.Detail" xml:space="preserve">
+    <value>重設佈景主題、色彩、視窗樣式與分頁背景。</value>
+  </data>
+  <data name="ProfileReset.Preferences" xml:space="preserve">
+    <value>應用程式偏好設定</value>
+  </data>
+  <data name="ProfileReset.Preferences.Detail" xml:space="preserve">
+    <value>重設快速鍵、滑鼠停留捲動、睡眠和通知。</value>
+  </data>
+  <data name="ProfileReset.AgentData" xml:space="preserve">
+    <value>代理程式資料</value>
+  </data>
+  <data name="ProfileReset.AgentData.Detail" xml:space="preserve">
+    <value>清除收件匣、已儲存的工作階段與終端機繫結。</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory" xml:space="preserve">
+    <value>終端機歷程記錄</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory.Detail" xml:space="preserve">
+    <value>刪除已儲存的輸出並關閉自動記錄。</value>
+  </data>
+  <data name="ProfileReset.Snapshots" xml:space="preserve">
+    <value>工作區快照</value>
+  </data>
+  <data name="ProfileReset.Snapshots.Detail" xml:space="preserve">
+    <value>刪除已命名的工作區快照。</value>
+  </data>
+  <data name="ProfileReset.Diagnostics" xml:space="preserve">
+    <value>診斷</value>
+  </data>
+  <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
+    <value>刪除本機診斷記錄。</value>
+  </data>
 </root>

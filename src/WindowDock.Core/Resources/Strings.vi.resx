@@ -1989,4 +1989,121 @@
   <data name="Snapshots.UndoPending" xml:space="preserve">
     <value>Đã hoàn tác “{0}”. Có {1} cửa sổ đang chờ kết nối lại.</value>
   </data>
+  <data name="ProfileReset.Title" xml:space="preserve">
+    <value>Xóa dữ liệu hồ sơ</value>
+  </data>
+  <data name="ProfileReset.Apply" xml:space="preserve">
+    <value>Xóa và khởi động lại</value>
+  </data>
+  <data name="ProfileReset.ActiveProfile" xml:space="preserve">
+    <value>Hồ sơ đang dùng</value>
+  </data>
+  <data name="ProfileReset.Scope" xml:space="preserve">
+    <value>Khi WindowDock khởi động lại, các cửa sổ đã ghim trở về màn hình nền. Quản lý hook đã cài trong Tích hợp tác nhân và các tùy chọn terminal trong Windows Terminal.</value>
+  </data>
+  <data name="ProfileReset.SelectAll" xml:space="preserve">
+    <value>Chọn tất cả</value>
+  </data>
+  <data name="ProfileReset.SelectedCount" xml:space="preserve">
+    <value>Đã chọn {0}/{1} mục</value>
+  </data>
+  <data name="ProfileReset.ChooseCategory" xml:space="preserve">
+    <value>Hãy chọn ít nhất một mục.</value>
+  </data>
+  <data name="ProfileReset.Group.Windows" xml:space="preserve">
+    <value>Cửa sổ và khởi động</value>
+  </data>
+  <data name="ProfileReset.Group.Settings" xml:space="preserve">
+    <value>Cài đặt ứng dụng</value>
+  </data>
+  <data name="ProfileReset.Group.History" xml:space="preserve">
+    <value>Lịch sử và bản chụp</value>
+  </data>
+  <data name="ProfileReset.FullReset" xml:space="preserve">
+    <value>Đặt lại toàn bộ cũng xóa các thẻ tùy chỉnh.</value>
+  </data>
+  <data name="ProfileReset.Restarted" xml:space="preserve">
+    <value>Đã xóa dữ liệu hồ sơ đã chọn.</value>
+  </data>
+  <data name="ProfileReset.ApplyFailed" xml:space="preserve">
+    <value>Không thể xóa dữ liệu hồ sơ đã chọn. {0}</value>
+  </data>
+  <data name="ProfileReset.RestartFailed" xml:space="preserve">
+    <value>Không thể khởi động lại WindowDock. {0}</value>
+  </data>
+  <data name="ProfileReset.Busy" xml:space="preserve">
+    <value>Hãy đợi WindowDock hoàn tất thao tác hiện tại.</value>
+  </data>
+  <data name="ProfileReset.Layout" xml:space="preserve">
+    <value>Vị trí và bố cục cửa sổ</value>
+  </data>
+  <data name="ProfileReset.Layout.Detail" xml:space="preserve">
+    <value>Đặt lại vị trí WindowDock, liên kết màn hình và bố cục thẻ.</value>
+  </data>
+  <data name="ProfileReset.Startup" xml:space="preserve">
+    <value>Tự động mở khi khởi động</value>
+  </data>
+  <data name="ProfileReset.Startup.Detail" xml:space="preserve">
+    <value>Tắt mở dự án, lối tắt và Windows Terminal khi khởi động WindowDock.</value>
+  </data>
+  <data name="ProfileReset.PendingWindows" xml:space="preserve">
+    <value>Cửa sổ đang chờ khôi phục</value>
+  </data>
+  <data name="ProfileReset.PendingWindows.Detail" xml:space="preserve">
+    <value>Quên các cửa sổ đang chờ khôi phục.</value>
+  </data>
+  <data name="ProfileReset.SavedWindows" xml:space="preserve">
+    <value>Tất cả cửa sổ đã lưu</value>
+  </data>
+  <data name="ProfileReset.SavedWindows.Detail" xml:space="preserve">
+    <value>Xóa mọi liên kết đã lưu của cửa sổ đã ghim và đang chờ khôi phục.</value>
+  </data>
+  <data name="ProfileReset.Projects" xml:space="preserve">
+    <value>Dự án và lối tắt</value>
+  </data>
+  <data name="ProfileReset.Projects.Detail" xml:space="preserve">
+    <value>Xóa hồ sơ dự án, lệnh khởi chạy và liên kết lối tắt đã lưu.</value>
+  </data>
+  <data name="ProfileReset.Rules" xml:space="preserve">
+    <value>Quy tắc thu gom</value>
+  </data>
+  <data name="ProfileReset.Rules.Detail" xml:space="preserve">
+    <value>Xóa quy tắc thu gom tự động và các ngoại lệ.</value>
+  </data>
+  <data name="ProfileReset.Appearance" xml:space="preserve">
+    <value>Giao diện</value>
+  </data>
+  <data name="ProfileReset.Appearance.Detail" xml:space="preserve">
+    <value>Đặt lại chủ đề, màu sắc, kiểu cửa sổ và nền thẻ.</value>
+  </data>
+  <data name="ProfileReset.Preferences" xml:space="preserve">
+    <value>Tùy chọn ứng dụng</value>
+  </data>
+  <data name="ProfileReset.Preferences.Detail" xml:space="preserve">
+    <value>Đặt lại phím tắt, cuộn khi rê chuột, chế độ ngủ và thông báo.</value>
+  </data>
+  <data name="ProfileReset.AgentData" xml:space="preserve">
+    <value>Dữ liệu tác nhân</value>
+  </data>
+  <data name="ProfileReset.AgentData.Detail" xml:space="preserve">
+    <value>Xóa hộp thư đến, phiên đã lưu và liên kết terminal.</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory" xml:space="preserve">
+    <value>Lịch sử terminal</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory.Detail" xml:space="preserve">
+    <value>Xóa đầu ra đã lưu và tắt tính năng ghi tự động.</value>
+  </data>
+  <data name="ProfileReset.Snapshots" xml:space="preserve">
+    <value>Bản chụp không gian làm việc</value>
+  </data>
+  <data name="ProfileReset.Snapshots.Detail" xml:space="preserve">
+    <value>Xóa bản chụp không gian làm việc đã đặt tên.</value>
+  </data>
+  <data name="ProfileReset.Diagnostics" xml:space="preserve">
+    <value>Chẩn đoán</value>
+  </data>
+  <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
+    <value>Xóa nhật ký chẩn đoán cục bộ.</value>
+  </data>
 </root>

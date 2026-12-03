@@ -1989,4 +1989,121 @@
   <data name="Snapshots.UndoPending" xml:space="preserve">
     <value>เลิกทำ “{0}” แล้ว มีหน้าต่างรอเชื่อมต่ออีกครั้ง {1} หน้าต่าง</value>
   </data>
+  <data name="ProfileReset.Title" xml:space="preserve">
+    <value>ล้างข้อมูลโปรไฟล์</value>
+  </data>
+  <data name="ProfileReset.Apply" xml:space="preserve">
+    <value>ล้างและเริ่มใหม่</value>
+  </data>
+  <data name="ProfileReset.ActiveProfile" xml:space="preserve">
+    <value>โปรไฟล์ที่ใช้งาน</value>
+  </data>
+  <data name="ProfileReset.Scope" xml:space="preserve">
+    <value>หน้าต่างที่ยึดไว้จะกลับไปที่เดสก์ท็อประหว่างเริ่ม WindowDock ใหม่ จัดการฮุกที่ติดตั้งไว้ได้ในการผสานรวมเอเจนต์ และตั้งค่าเทอร์มินัลได้ใน Windows Terminal</value>
+  </data>
+  <data name="ProfileReset.SelectAll" xml:space="preserve">
+    <value>เลือกทั้งหมด</value>
+  </data>
+  <data name="ProfileReset.SelectedCount" xml:space="preserve">
+    <value>เลือกแล้ว {0} จาก {1}</value>
+  </data>
+  <data name="ProfileReset.ChooseCategory" xml:space="preserve">
+    <value>เลือกอย่างน้อยหนึ่งหมวดหมู่</value>
+  </data>
+  <data name="ProfileReset.Group.Windows" xml:space="preserve">
+    <value>หน้าต่างและการเริ่มต้น</value>
+  </data>
+  <data name="ProfileReset.Group.Settings" xml:space="preserve">
+    <value>การตั้งค่าแอป</value>
+  </data>
+  <data name="ProfileReset.Group.History" xml:space="preserve">
+    <value>ประวัติและสแนปช็อต</value>
+  </data>
+  <data name="ProfileReset.FullReset" xml:space="preserve">
+    <value>การรีเซ็ตทั้งหมดจะลบแท็บที่สร้างไว้ด้วย</value>
+  </data>
+  <data name="ProfileReset.Restarted" xml:space="preserve">
+    <value>ล้างข้อมูลโปรไฟล์ที่เลือกแล้ว</value>
+  </data>
+  <data name="ProfileReset.ApplyFailed" xml:space="preserve">
+    <value>ล้างข้อมูลโปรไฟล์ที่เลือกไม่ได้ {0}</value>
+  </data>
+  <data name="ProfileReset.RestartFailed" xml:space="preserve">
+    <value>เริ่ม WindowDock ใหม่ไม่ได้ {0}</value>
+  </data>
+  <data name="ProfileReset.Busy" xml:space="preserve">
+    <value>รอให้ WindowDock ทำงานปัจจุบันเสร็จก่อน</value>
+  </data>
+  <data name="ProfileReset.Layout" xml:space="preserve">
+    <value>ตำแหน่งและการจัดวางหน้าต่าง</value>
+  </data>
+  <data name="ProfileReset.Layout.Detail" xml:space="preserve">
+    <value>รีเซ็ตตำแหน่ง WindowDock การผูกจอภาพ และการจัดวางแท็บ</value>
+  </data>
+  <data name="ProfileReset.Startup" xml:space="preserve">
+    <value>เปิดอัตโนมัติเมื่อเริ่มต้น</value>
+  </data>
+  <data name="ProfileReset.Startup.Detail" xml:space="preserve">
+    <value>ปิดการเปิดโปรเจ็กต์ ทางลัด และ Windows Terminal เมื่อเปิด WindowDock</value>
+  </data>
+  <data name="ProfileReset.PendingWindows" xml:space="preserve">
+    <value>หน้าต่างที่รอกู้คืน</value>
+  </data>
+  <data name="ProfileReset.PendingWindows.Detail" xml:space="preserve">
+    <value>ลืมหน้าต่างที่รอการกู้คืน</value>
+  </data>
+  <data name="ProfileReset.SavedWindows" xml:space="preserve">
+    <value>หน้าต่างที่บันทึกทั้งหมด</value>
+  </data>
+  <data name="ProfileReset.SavedWindows.Detail" xml:space="preserve">
+    <value>ลบการเชื่อมโยงที่บันทึกไว้ของหน้าต่างที่ยึดไว้และที่รอกู้คืนทั้งหมด</value>
+  </data>
+  <data name="ProfileReset.Projects" xml:space="preserve">
+    <value>โปรเจ็กต์และทางลัด</value>
+  </data>
+  <data name="ProfileReset.Projects.Detail" xml:space="preserve">
+    <value>ลบโปรไฟล์โปรเจ็กต์ คำสั่งเปิดแอป และการเชื่อมโยงทางลัดที่บันทึกไว้</value>
+  </data>
+  <data name="ProfileReset.Rules" xml:space="preserve">
+    <value>กฎการรวบรวมหน้าต่าง</value>
+  </data>
+  <data name="ProfileReset.Rules.Detail" xml:space="preserve">
+    <value>ลบกฎการรวบรวมอัตโนมัติและข้อยกเว้น</value>
+  </data>
+  <data name="ProfileReset.Appearance" xml:space="preserve">
+    <value>รูปลักษณ์</value>
+  </data>
+  <data name="ProfileReset.Appearance.Detail" xml:space="preserve">
+    <value>รีเซ็ตธีม สี สไตล์หน้าต่าง และพื้นหลังแท็บ</value>
+  </data>
+  <data name="ProfileReset.Preferences" xml:space="preserve">
+    <value>การทำงานของแอป</value>
+  </data>
+  <data name="ProfileReset.Preferences.Detail" xml:space="preserve">
+    <value>รีเซ็ตแป้นลัด การเลื่อนเมื่อวางเมาส์ โหมดพัก และการแจ้งเตือน</value>
+  </data>
+  <data name="ProfileReset.AgentData" xml:space="preserve">
+    <value>ข้อมูลเอเจนต์</value>
+  </data>
+  <data name="ProfileReset.AgentData.Detail" xml:space="preserve">
+    <value>ล้างกล่องข้อความ เซสชันที่บันทึกไว้ และการผูกเทอร์มินัล</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory" xml:space="preserve">
+    <value>ประวัติเทอร์มินัล</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory.Detail" xml:space="preserve">
+    <value>ลบผลลัพธ์ที่บันทึกไว้และปิดการบันทึกอัตโนมัติ</value>
+  </data>
+  <data name="ProfileReset.Snapshots" xml:space="preserve">
+    <value>สแนปช็อตพื้นที่ทำงาน</value>
+  </data>
+  <data name="ProfileReset.Snapshots.Detail" xml:space="preserve">
+    <value>ลบสแนปช็อตพื้นที่ทำงานที่ตั้งชื่อไว้</value>
+  </data>
+  <data name="ProfileReset.Diagnostics" xml:space="preserve">
+    <value>การวินิจฉัย</value>
+  </data>
+  <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
+    <value>ลบบันทึกการวินิจฉัยในเครื่อง</value>
+  </data>
 </root>

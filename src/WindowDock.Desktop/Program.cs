@@ -49,10 +49,59 @@ internal static class Program
         if (args.FirstOrDefault() == "--test-window") { TestSubjectToken = args.ElementAtOrDefault(1) ?? "fixture"; return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
         if (OperatingSystem.IsWindows() && !args.Contains("--update-restart") && PortableUpdate.InProgress()) return 0;
         Directory.CreateDirectory(Store.DirectoryPath);
-        using var instance = new Mutex(true, (OperatingSystem.IsWindows() ? @"Local\" : "") + AgentBridge.PipeName, out var created);
-        if (!created) return 0;
-        if (OperatingSystem.IsWindows()) WindowsWindowBackend.RecoverOrphans();
-        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        int exit;
+        using (var instance = new Mutex(true, (OperatingSystem.IsWindows() ? @"Local\" : "") + AgentBridge.PipeName, out var created))
+        {
+            if (!created) return 0;
+            if (OperatingSystem.IsWindows()) WindowsWindowBackend.RecoverOrphans();
+            ApplyProfileReset();
+            exit = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        if (RestartForProfileReset) return RestartProfile();
+        return exit;
+    }
+    internal static bool RestartForProfileReset { get; set; }
+    internal static bool ProfileResetFailed { get; private set; }
+    internal static string? ProfileResetStatus { get; private set; }
+
+    private static void ApplyProfileReset()
+    {
+        try
+        {
+            if (ProfileResetStore.ApplyPending() != ProfileResetOptions.None)
+                ProfileResetStatus = L10n.Get("ProfileReset.Restarted");
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or
+            InvalidOperationException or ArgumentException or System.Runtime.Serialization.SerializationException)
+        {
+            ProfileResetFailed = true;
+            ProfileResetStatus = L10n.Format("ProfileReset.ApplyFailed", exception.Message);
+            Store.Log(ProfileResetStatus);
+        }
+    }
+
+    private static int RestartProfile()
+    {
+        try
+        {
+            var start = new ProcessStartInfo(RuntimePaths.Executable) { UseShellExecute = false };
+            if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+                start.ArgumentList.Add(typeof(Program).Assembly.Location);
+            start.ArgumentList.Add("--data-dir");
+            start.ArgumentList.Add(Store.DirectoryPath);
+            if (ExplicitLanguage is { } language)
+            {
+                start.ArgumentList.Add("--language");
+                start.ArgumentList.Add(language);
+            }
+            using var next = Process.Start(start) ?? throw new InvalidOperationException(L10n.Format("WorkspaceSession.CouldNotStart", "WindowDock"));
+            return 0;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+        {
+            Store.Log(L10n.Format("ProfileReset.RestartFailed", exception.Message));
+            return 1;
+        }
     }
     internal static long CrashTarget { get; private set; }
     internal static int CrashTargetPid { get; private set; }

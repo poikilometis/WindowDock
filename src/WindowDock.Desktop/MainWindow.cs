@@ -151,6 +151,7 @@ internal sealed partial class MainWindow : Window
             StartDisplayTracking();
             ApplyAppearance(); UpdateCollectCaption(); Poll(); timer.Start(); QueueSync();
             InitializeUpdates();
+            if (Program.ProfileResetStatus is { } resetStatus) SetStatus(resetStatus);
             if (Program.CrashTarget != 0)
             {
                 var candidate = Session.Backend.Enumerate().First(c => c.Handle == Program.CrashTarget && c.ProcessId == Program.CrashTargetPid);
@@ -159,7 +160,7 @@ internal sealed partial class MainWindow : Window
             }
             if (Program.IsSelfTest) _ = DesktopSelfTest.RunAsync(this);
             else if (Program.PerformanceReport is not null && OperatingSystem.IsWindows()) _ = DesktopPerformanceTest.RunAsync(this, Program.PerformanceReport);
-            else if (Program.CrashTarget == 0 && (Session.Config.ReopenTerminal ||
+            else if (Program.CrashTarget == 0 && !Program.ProfileResetFailed && (Session.Config.ReopenTerminal ||
                 Session.Config.RestoreGroups && Session.Config.RecoveryShortcuts.Any(shortcut => shortcut.ReopenOnStartup) ||
                 Session.Config.Projects.Any(project => project.RestoreOnStartup)))
                 Dispatcher.UIThread.Post(() => _ = UserActionAsync(() => RestoreWorkAsync(startup: true)), DispatcherPriority.Background);

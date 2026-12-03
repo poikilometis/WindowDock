@@ -19,6 +19,8 @@ internal static partial class Program
             Versioning(); Localizations(); Layouts(); Persistence(); AppearanceAndUpdates(); SessionActions(); RestoreAndRules(); Signals(); AgentInboxPersistence(); Workflows(); SnapshotOrdering(); Hooks(); await TransportAsync();
             await GitAndExternalLayoutAsync();
             WorkspaceSnapshotFeatures();
+            ProfileResetStateFeatures();
+            ProfileResetPersistence();
             report.Add($"ALL CORE CHECKS PASSED ({checks} assertions)"); return 0;
         }
         catch (Exception exception) { report.Add("FAIL " + exception); return 1; }

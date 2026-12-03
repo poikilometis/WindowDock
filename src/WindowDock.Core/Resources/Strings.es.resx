@@ -1989,4 +1989,121 @@
   <data name="Snapshots.UndoPending" xml:space="preserve">
     <value>Se deshizo «{0}». Ventanas pendientes de volver a conectarse {1}.</value>
   </data>
+  <data name="ProfileReset.Title" xml:space="preserve">
+    <value>Borrar datos del perfil</value>
+  </data>
+  <data name="ProfileReset.Apply" xml:space="preserve">
+    <value>Borrar y reiniciar</value>
+  </data>
+  <data name="ProfileReset.ActiveProfile" xml:space="preserve">
+    <value>Perfil activo</value>
+  </data>
+  <data name="ProfileReset.Scope" xml:space="preserve">
+    <value>Durante el reinicio de WindowDock, las ventanas acopladas vuelven al escritorio. Gestiona los hooks instalados en Integraciones de agentes y los ajustes del terminal en Windows Terminal.</value>
+  </data>
+  <data name="ProfileReset.SelectAll" xml:space="preserve">
+    <value>Seleccionar todo</value>
+  </data>
+  <data name="ProfileReset.SelectedCount" xml:space="preserve">
+    <value>{0} de {1} seleccionadas</value>
+  </data>
+  <data name="ProfileReset.ChooseCategory" xml:space="preserve">
+    <value>Selecciona al menos una categoría.</value>
+  </data>
+  <data name="ProfileReset.Group.Windows" xml:space="preserve">
+    <value>Ventanas e inicio</value>
+  </data>
+  <data name="ProfileReset.Group.Settings" xml:space="preserve">
+    <value>Ajustes de la aplicación</value>
+  </data>
+  <data name="ProfileReset.Group.History" xml:space="preserve">
+    <value>Historial e instantáneas</value>
+  </data>
+  <data name="ProfileReset.FullReset" xml:space="preserve">
+    <value>El restablecimiento completo también elimina las pestañas personalizadas.</value>
+  </data>
+  <data name="ProfileReset.Restarted" xml:space="preserve">
+    <value>Se han borrado los datos seleccionados del perfil.</value>
+  </data>
+  <data name="ProfileReset.ApplyFailed" xml:space="preserve">
+    <value>No se pudieron borrar los datos seleccionados del perfil. {0}</value>
+  </data>
+  <data name="ProfileReset.RestartFailed" xml:space="preserve">
+    <value>No se pudo reiniciar WindowDock. {0}</value>
+  </data>
+  <data name="ProfileReset.Busy" xml:space="preserve">
+    <value>Espera a que WindowDock termine la operación en curso.</value>
+  </data>
+  <data name="ProfileReset.Layout" xml:space="preserve">
+    <value>Posiciones y diseños de ventanas</value>
+  </data>
+  <data name="ProfileReset.Layout.Detail" xml:space="preserve">
+    <value>Restablece la posición de WindowDock, los monitores asignados y los diseños de las pestañas.</value>
+  </data>
+  <data name="ProfileReset.Startup" xml:space="preserve">
+    <value>Inicio automático</value>
+  </data>
+  <data name="ProfileReset.Startup.Detail" xml:space="preserve">
+    <value>Desactiva el inicio de proyectos, accesos directos y Windows Terminal al abrir WindowDock.</value>
+  </data>
+  <data name="ProfileReset.PendingWindows" xml:space="preserve">
+    <value>Ventanas pendientes</value>
+  </data>
+  <data name="ProfileReset.PendingWindows.Detail" xml:space="preserve">
+    <value>Olvida las ventanas que están pendientes de restauración.</value>
+  </data>
+  <data name="ProfileReset.SavedWindows" xml:space="preserve">
+    <value>Todas las ventanas guardadas</value>
+  </data>
+  <data name="ProfileReset.SavedWindows.Detail" xml:space="preserve">
+    <value>Elimina todas las asociaciones guardadas de ventanas acopladas o pendientes.</value>
+  </data>
+  <data name="ProfileReset.Projects" xml:space="preserve">
+    <value>Proyectos y accesos directos</value>
+  </data>
+  <data name="ProfileReset.Projects.Detail" xml:space="preserve">
+    <value>Elimina los perfiles de proyecto, comandos de inicio y asociaciones de accesos directos guardados.</value>
+  </data>
+  <data name="ProfileReset.Rules" xml:space="preserve">
+    <value>Reglas de captura</value>
+  </data>
+  <data name="ProfileReset.Rules.Detail" xml:space="preserve">
+    <value>Elimina las reglas y exclusiones de captura automática.</value>
+  </data>
+  <data name="ProfileReset.Appearance" xml:space="preserve">
+    <value>Apariencia</value>
+  </data>
+  <data name="ProfileReset.Appearance.Detail" xml:space="preserve">
+    <value>Restablece el tema, los colores, los estilos de ventana y los fondos de pestaña.</value>
+  </data>
+  <data name="ProfileReset.Preferences" xml:space="preserve">
+    <value>Preferencias de la aplicación</value>
+  </data>
+  <data name="ProfileReset.Preferences.Detail" xml:space="preserve">
+    <value>Restablece los atajos, el desplazamiento al pasar el puntero, la suspensión y las notificaciones.</value>
+  </data>
+  <data name="ProfileReset.AgentData" xml:space="preserve">
+    <value>Datos de agentes</value>
+  </data>
+  <data name="ProfileReset.AgentData.Detail" xml:space="preserve">
+    <value>Borra la bandeja de entrada, las sesiones guardadas y las asociaciones con terminales.</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory" xml:space="preserve">
+    <value>Historial del terminal</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory.Detail" xml:space="preserve">
+    <value>Borra la salida guardada y desactiva el registro automático.</value>
+  </data>
+  <data name="ProfileReset.Snapshots" xml:space="preserve">
+    <value>Instantáneas de espacios de trabajo</value>
+  </data>
+  <data name="ProfileReset.Snapshots.Detail" xml:space="preserve">
+    <value>Elimina las instantáneas guardadas con nombre.</value>
+  </data>
+  <data name="ProfileReset.Diagnostics" xml:space="preserve">
+    <value>Diagnóstico</value>
+  </data>
+  <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
+    <value>Borra los registros locales de diagnóstico.</value>
+  </data>
 </root>

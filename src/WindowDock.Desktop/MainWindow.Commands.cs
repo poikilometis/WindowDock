@@ -130,6 +130,7 @@ internal sealed partial class MainWindow
                 Session.Config.AgentNotifications, Session.Config.NotifyOnCompletion)
         ]));
         entries.Add(SleepMenu());
+        entries.Add(AsyncItem(L10n.Get("ProfileReset.Title"), ResetProfileAsync, !restoringWork && !installingUpdate));
         entries.Add(Item(L10n.Get("MainWindowCommands.UndockTabWindows"), () => Session.ReleasePanels(Session.CurrentPanels)));
         entries.Add(Item(L10n.Get("Workflow.ReturnAllWindows"), () =>
         {

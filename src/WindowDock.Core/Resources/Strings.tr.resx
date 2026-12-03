@@ -1989,4 +1989,121 @@
   <data name="Snapshots.UndoPending" xml:space="preserve">
     <value>“{0}” geri alındı. Yeniden bağlanmayı bekleyen pencere sayısı {1}.</value>
   </data>
+  <data name="ProfileReset.Title" xml:space="preserve">
+    <value>Profil verilerini temizle</value>
+  </data>
+  <data name="ProfileReset.Apply" xml:space="preserve">
+    <value>Temizle ve yeniden başlat</value>
+  </data>
+  <data name="ProfileReset.ActiveProfile" xml:space="preserve">
+    <value>Etkin profil</value>
+  </data>
+  <data name="ProfileReset.Scope" xml:space="preserve">
+    <value>WindowDock yeniden başlatılırken sabitlenmiş pencereler masaüstüne döner. Kurulu kancaları Ajan entegrasyonları bölümünde, terminal ayarlarını Windows Terminal'de yönetebilirsiniz.</value>
+  </data>
+  <data name="ProfileReset.SelectAll" xml:space="preserve">
+    <value>Tümünü seç</value>
+  </data>
+  <data name="ProfileReset.SelectedCount" xml:space="preserve">
+    <value>{1} öğeden {0} tanesi seçildi</value>
+  </data>
+  <data name="ProfileReset.ChooseCategory" xml:space="preserve">
+    <value>En az bir kategori seçin.</value>
+  </data>
+  <data name="ProfileReset.Group.Windows" xml:space="preserve">
+    <value>Pencereler ve başlangıç</value>
+  </data>
+  <data name="ProfileReset.Group.Settings" xml:space="preserve">
+    <value>Uygulama ayarları</value>
+  </data>
+  <data name="ProfileReset.Group.History" xml:space="preserve">
+    <value>Geçmiş ve anlık görüntüler</value>
+  </data>
+  <data name="ProfileReset.FullReset" xml:space="preserve">
+    <value>Tam sıfırlama, oluşturduğunuz sekmeleri de siler.</value>
+  </data>
+  <data name="ProfileReset.Restarted" xml:space="preserve">
+    <value>Seçilen profil verileri temizlendi.</value>
+  </data>
+  <data name="ProfileReset.ApplyFailed" xml:space="preserve">
+    <value>Seçilen profil verileri temizlenemedi. {0}</value>
+  </data>
+  <data name="ProfileReset.RestartFailed" xml:space="preserve">
+    <value>WindowDock yeniden başlatılamadı. {0}</value>
+  </data>
+  <data name="ProfileReset.Busy" xml:space="preserve">
+    <value>WindowDock'un geçerli işlemi tamamlamasını bekleyin.</value>
+  </data>
+  <data name="ProfileReset.Layout" xml:space="preserve">
+    <value>Pencere konumları ve düzenleri</value>
+  </data>
+  <data name="ProfileReset.Layout.Detail" xml:space="preserve">
+    <value>WindowDock konumunu, monitör eşleştirmelerini ve sekme düzenlerini sıfırlar.</value>
+  </data>
+  <data name="ProfileReset.Startup" xml:space="preserve">
+    <value>Başlangıçta açılacaklar</value>
+  </data>
+  <data name="ProfileReset.Startup.Detail" xml:space="preserve">
+    <value>WindowDock açılırken projelerin, kısayolların ve Windows Terminal'in otomatik açılmasını kapatır.</value>
+  </data>
+  <data name="ProfileReset.PendingWindows" xml:space="preserve">
+    <value>Bekleyen pencereler</value>
+  </data>
+  <data name="ProfileReset.PendingWindows.Detail" xml:space="preserve">
+    <value>Geri yüklenmeyi bekleyen pencereleri unutur.</value>
+  </data>
+  <data name="ProfileReset.SavedWindows" xml:space="preserve">
+    <value>Kaydedilmiş tüm pencereler</value>
+  </data>
+  <data name="ProfileReset.SavedWindows.Detail" xml:space="preserve">
+    <value>Sabitlenmiş ve bekleyen pencereler için kaydedilmiş tüm eşleştirmeleri siler.</value>
+  </data>
+  <data name="ProfileReset.Projects" xml:space="preserve">
+    <value>Projeler ve kısayollar</value>
+  </data>
+  <data name="ProfileReset.Projects.Detail" xml:space="preserve">
+    <value>Kaydedilmiş proje profillerini, başlatma komutlarını ve kısayol eşleştirmelerini siler.</value>
+  </data>
+  <data name="ProfileReset.Rules" xml:space="preserve">
+    <value>Yakalama kuralları</value>
+  </data>
+  <data name="ProfileReset.Rules.Detail" xml:space="preserve">
+    <value>Otomatik yakalama kurallarını ve istisnaları siler.</value>
+  </data>
+  <data name="ProfileReset.Appearance" xml:space="preserve">
+    <value>Görünüm</value>
+  </data>
+  <data name="ProfileReset.Appearance.Detail" xml:space="preserve">
+    <value>Temayı, renkleri, pencere stillerini ve sekme arka planlarını sıfırlar.</value>
+  </data>
+  <data name="ProfileReset.Preferences" xml:space="preserve">
+    <value>Uygulama tercihleri</value>
+  </data>
+  <data name="ProfileReset.Preferences.Detail" xml:space="preserve">
+    <value>Klavye kısayollarını, üzerine gelerek kaydırmayı, uyku ve bildirim ayarlarını sıfırlar.</value>
+  </data>
+  <data name="ProfileReset.AgentData" xml:space="preserve">
+    <value>Ajan verileri</value>
+  </data>
+  <data name="ProfileReset.AgentData.Detail" xml:space="preserve">
+    <value>Gelen kutusunu, hatırlanan oturumları ve terminal eşleştirmelerini temizler.</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory" xml:space="preserve">
+    <value>Terminal geçmişi</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory.Detail" xml:space="preserve">
+    <value>Kaydedilmiş çıktıyı siler ve otomatik kaydı kapatır.</value>
+  </data>
+  <data name="ProfileReset.Snapshots" xml:space="preserve">
+    <value>Çalışma alanı anlık görüntüleri</value>
+  </data>
+  <data name="ProfileReset.Snapshots.Detail" xml:space="preserve">
+    <value>Adlandırılmış çalışma alanı anlık görüntülerini siler.</value>
+  </data>
+  <data name="ProfileReset.Diagnostics" xml:space="preserve">
+    <value>Tanılama</value>
+  </data>
+  <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
+    <value>Yerel tanılama günlüklerini siler.</value>
+  </data>
 </root>

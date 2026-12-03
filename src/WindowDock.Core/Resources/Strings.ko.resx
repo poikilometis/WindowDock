@@ -1989,4 +1989,121 @@
   <data name="Snapshots.UndoPending" xml:space="preserve">
     <value>‘{0}’ 작업을 취소했습니다. 창 {1}개가 다시 연결되기를 기다리고 있습니다.</value>
   </data>
+  <data name="ProfileReset.Title" xml:space="preserve">
+    <value>프로필 데이터 지우기</value>
+  </data>
+  <data name="ProfileReset.Apply" xml:space="preserve">
+    <value>지우고 다시 시작</value>
+  </data>
+  <data name="ProfileReset.ActiveProfile" xml:space="preserve">
+    <value>활성 프로필</value>
+  </data>
+  <data name="ProfileReset.Scope" xml:space="preserve">
+    <value>WindowDock이 다시 시작되는 동안 도킹된 창은 바탕 화면으로 돌아갑니다. 설치된 훅은 에이전트 통합에서, 터미널 설정은 Windows Terminal에서 관리합니다.</value>
+  </data>
+  <data name="ProfileReset.SelectAll" xml:space="preserve">
+    <value>모두 선택</value>
+  </data>
+  <data name="ProfileReset.SelectedCount" xml:space="preserve">
+    <value>{1}개 중 {0}개 선택</value>
+  </data>
+  <data name="ProfileReset.ChooseCategory" xml:space="preserve">
+    <value>범주를 하나 이상 선택하세요.</value>
+  </data>
+  <data name="ProfileReset.Group.Windows" xml:space="preserve">
+    <value>창 및 시작</value>
+  </data>
+  <data name="ProfileReset.Group.Settings" xml:space="preserve">
+    <value>앱 설정</value>
+  </data>
+  <data name="ProfileReset.Group.History" xml:space="preserve">
+    <value>기록 및 스냅샷</value>
+  </data>
+  <data name="ProfileReset.FullReset" xml:space="preserve">
+    <value>전체 초기화를 하면 만든 탭도 삭제됩니다.</value>
+  </data>
+  <data name="ProfileReset.Restarted" xml:space="preserve">
+    <value>선택한 프로필 데이터를 지웠습니다.</value>
+  </data>
+  <data name="ProfileReset.ApplyFailed" xml:space="preserve">
+    <value>선택한 프로필 데이터를 지울 수 없습니다. {0}</value>
+  </data>
+  <data name="ProfileReset.RestartFailed" xml:space="preserve">
+    <value>WindowDock을 다시 시작할 수 없습니다. {0}</value>
+  </data>
+  <data name="ProfileReset.Busy" xml:space="preserve">
+    <value>WindowDock이 현재 작업을 마칠 때까지 기다리세요.</value>
+  </data>
+  <data name="ProfileReset.Layout" xml:space="preserve">
+    <value>창 위치 및 레이아웃</value>
+  </data>
+  <data name="ProfileReset.Layout.Detail" xml:space="preserve">
+    <value>WindowDock 위치, 모니터 할당 및 탭 레이아웃을 초기화합니다.</value>
+  </data>
+  <data name="ProfileReset.Startup" xml:space="preserve">
+    <value>시작할 때 열기</value>
+  </data>
+  <data name="ProfileReset.Startup.Detail" xml:space="preserve">
+    <value>WindowDock을 시작할 때 프로젝트, 바로 가기 및 Windows Terminal을 열지 않도록 설정합니다.</value>
+  </data>
+  <data name="ProfileReset.PendingWindows" xml:space="preserve">
+    <value>복원 대기 중인 창</value>
+  </data>
+  <data name="ProfileReset.PendingWindows.Detail" xml:space="preserve">
+    <value>복원을 기다리는 창의 기록을 지웁니다.</value>
+  </data>
+  <data name="ProfileReset.SavedWindows" xml:space="preserve">
+    <value>저장된 모든 창</value>
+  </data>
+  <data name="ProfileReset.SavedWindows.Detail" xml:space="preserve">
+    <value>도킹된 창과 복원 대기 창에 저장된 연결을 모두 지웁니다.</value>
+  </data>
+  <data name="ProfileReset.Projects" xml:space="preserve">
+    <value>프로젝트 및 바로 가기</value>
+  </data>
+  <data name="ProfileReset.Projects.Detail" xml:space="preserve">
+    <value>저장된 프로젝트 프로필, 실행 명령 및 바로 가기 연결을 삭제합니다.</value>
+  </data>
+  <data name="ProfileReset.Rules" xml:space="preserve">
+    <value>캡처 규칙</value>
+  </data>
+  <data name="ProfileReset.Rules.Detail" xml:space="preserve">
+    <value>자동 캡처 규칙과 예외를 삭제합니다.</value>
+  </data>
+  <data name="ProfileReset.Appearance" xml:space="preserve">
+    <value>모양</value>
+  </data>
+  <data name="ProfileReset.Appearance.Detail" xml:space="preserve">
+    <value>테마, 색상, 창 스타일 및 탭 배경을 초기화합니다.</value>
+  </data>
+  <data name="ProfileReset.Preferences" xml:space="preserve">
+    <value>앱 환경설정</value>
+  </data>
+  <data name="ProfileReset.Preferences.Detail" xml:space="preserve">
+    <value>단축키, 마우스를 올렸을 때 스크롤, 절전 및 알림 설정을 초기화합니다.</value>
+  </data>
+  <data name="ProfileReset.AgentData" xml:space="preserve">
+    <value>에이전트 데이터</value>
+  </data>
+  <data name="ProfileReset.AgentData.Detail" xml:space="preserve">
+    <value>받은 편지함, 저장된 세션 및 터미널 연결을 지웁니다.</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory" xml:space="preserve">
+    <value>터미널 기록</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory.Detail" xml:space="preserve">
+    <value>저장한 출력을 삭제하고 자동 기록을 끕니다.</value>
+  </data>
+  <data name="ProfileReset.Snapshots" xml:space="preserve">
+    <value>작업 공간 스냅샷</value>
+  </data>
+  <data name="ProfileReset.Snapshots.Detail" xml:space="preserve">
+    <value>이름을 붙여 저장한 작업 공간 스냅샷을 삭제합니다.</value>
+  </data>
+  <data name="ProfileReset.Diagnostics" xml:space="preserve">
+    <value>진단</value>
+  </data>
+  <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
+    <value>로컬 진단 로그를 삭제합니다.</value>
+  </data>
 </root>

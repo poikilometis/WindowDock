@@ -90,6 +90,8 @@ internal sealed partial class WorkspaceSession : ObservableObject, IDisposable
         }
         catch (Exception exception) { Status = L10n.Format("WorkspaceSession.SettingsWereNotSaved", exception.Message); Store.Log(exception.ToString()); }
     }
+    internal void FlushForProfileReset() => snapshotWriter.WriteNow(CaptureSnapshot());
+
     private SessionSnapshotWriter.Snapshot CaptureSnapshot()
     {
         var saved = Panels.Select(panel => panel.Capture()).ToList();

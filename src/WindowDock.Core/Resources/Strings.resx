@@ -1989,4 +1989,121 @@
   <data name="Snapshots.UndoPending" xml:space="preserve">
     <value>Undid “{0}”. Windows awaiting reconnection {1}.</value>
   </data>
+  <data name="ProfileReset.Title" xml:space="preserve">
+    <value>Clear profile data</value>
+  </data>
+  <data name="ProfileReset.Apply" xml:space="preserve">
+    <value>Clear and restart</value>
+  </data>
+  <data name="ProfileReset.ActiveProfile" xml:space="preserve">
+    <value>Active profile</value>
+  </data>
+  <data name="ProfileReset.Scope" xml:space="preserve">
+    <value>Docked windows return to the desktop while WindowDock restarts. Manage installed project hooks in Agent integrations and terminal settings in Windows Terminal.</value>
+  </data>
+  <data name="ProfileReset.SelectAll" xml:space="preserve">
+    <value>Select all</value>
+  </data>
+  <data name="ProfileReset.SelectedCount" xml:space="preserve">
+    <value>{0} of {1} selected</value>
+  </data>
+  <data name="ProfileReset.ChooseCategory" xml:space="preserve">
+    <value>Select at least one category.</value>
+  </data>
+  <data name="ProfileReset.Group.Windows" xml:space="preserve">
+    <value>Windows and startup</value>
+  </data>
+  <data name="ProfileReset.Group.Settings" xml:space="preserve">
+    <value>Application settings</value>
+  </data>
+  <data name="ProfileReset.Group.History" xml:space="preserve">
+    <value>History and snapshots</value>
+  </data>
+  <data name="ProfileReset.FullReset" xml:space="preserve">
+    <value>A full reset also removes custom workspace tabs.</value>
+  </data>
+  <data name="ProfileReset.Restarted" xml:space="preserve">
+    <value>Cleared the selected profile data.</value>
+  </data>
+  <data name="ProfileReset.ApplyFailed" xml:space="preserve">
+    <value>Could not clear the selected profile data. {0}</value>
+  </data>
+  <data name="ProfileReset.RestartFailed" xml:space="preserve">
+    <value>Could not restart WindowDock. {0}</value>
+  </data>
+  <data name="ProfileReset.Busy" xml:space="preserve">
+    <value>Wait for WindowDock to finish its current operation.</value>
+  </data>
+  <data name="ProfileReset.Layout" xml:space="preserve">
+    <value>Window positions and layouts</value>
+  </data>
+  <data name="ProfileReset.Layout.Detail" xml:space="preserve">
+    <value>Reset the main window position, monitor assignments, and tab layouts.</value>
+  </data>
+  <data name="ProfileReset.Startup" xml:space="preserve">
+    <value>Startup launches</value>
+  </data>
+  <data name="ProfileReset.Startup.Detail" xml:space="preserve">
+    <value>Disable launching saved projects, shortcuts, and Windows Terminal on WindowDock startup.</value>
+  </data>
+  <data name="ProfileReset.PendingWindows" xml:space="preserve">
+    <value>Pending windows</value>
+  </data>
+  <data name="ProfileReset.PendingWindows.Detail" xml:space="preserve">
+    <value>Forget windows waiting to be restored.</value>
+  </data>
+  <data name="ProfileReset.SavedWindows" xml:space="preserve">
+    <value>All saved windows</value>
+  </data>
+  <data name="ProfileReset.SavedWindows.Detail" xml:space="preserve">
+    <value>Delete all saved assignments for docked and pending windows.</value>
+  </data>
+  <data name="ProfileReset.Projects" xml:space="preserve">
+    <value>Projects and shortcuts</value>
+  </data>
+  <data name="ProfileReset.Projects.Detail" xml:space="preserve">
+    <value>Delete saved project profiles, launch commands, and shortcut assignments.</value>
+  </data>
+  <data name="ProfileReset.Rules" xml:space="preserve">
+    <value>Capture rules</value>
+  </data>
+  <data name="ProfileReset.Rules.Detail" xml:space="preserve">
+    <value>Delete automatic capture rules and exclusions.</value>
+  </data>
+  <data name="ProfileReset.Appearance" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="ProfileReset.Appearance.Detail" xml:space="preserve">
+    <value>Reset the theme, colors, window styles, and tab backgrounds.</value>
+  </data>
+  <data name="ProfileReset.Preferences" xml:space="preserve">
+    <value>App preferences</value>
+  </data>
+  <data name="ProfileReset.Preferences.Detail" xml:space="preserve">
+    <value>Reset hotkeys, hover scrolling, sleep, and notification settings.</value>
+  </data>
+  <data name="ProfileReset.AgentData" xml:space="preserve">
+    <value>Agent data</value>
+  </data>
+  <data name="ProfileReset.AgentData.Detail" xml:space="preserve">
+    <value>Clear the inbox, remembered sessions, and terminal bindings.</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory" xml:space="preserve">
+    <value>Terminal history</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory.Detail" xml:space="preserve">
+    <value>Delete locally saved output and turn off automatic recording.</value>
+  </data>
+  <data name="ProfileReset.Snapshots" xml:space="preserve">
+    <value>Workspace snapshots</value>
+  </data>
+  <data name="ProfileReset.Snapshots.Detail" xml:space="preserve">
+    <value>Delete named workspace snapshots.</value>
+  </data>
+  <data name="ProfileReset.Diagnostics" xml:space="preserve">
+    <value>Diagnostics</value>
+  </data>
+  <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
+    <value>Delete local diagnostic logs.</value>
+  </data>
 </root>

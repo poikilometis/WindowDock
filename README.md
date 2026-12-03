@@ -69,6 +69,12 @@ scoop install poikilometis/windowdock
 
 [Scoop](https://scoop.sh) adds a Start menu shortcut and the `WindowDock` command, and keeps the `data` folder across updates. Update with `scoop update windowdock`.
 
+### Reset profile data
+
+Open the WindowDock menu (**…**) and choose **Clear profile data**. Select the categories to reset, then choose **Clear and restart**. The app closes gracefully, returns connected windows to the desktop, applies the reset to the active profile, and opens it again.
+
+Use **Window positions and layouts** for the default grid and window geometry, **Startup launches** to stop automatic launches while keeping the saved commands, or **Pending windows** to forget windows waiting to reconnect. The dialog also covers saved window links, projects and shortcuts, capture rules, appearance, preferences, agent data, terminal text snapshots, workspace snapshots, and logs. Select every category for a fresh profile. Project hook files and exported templates are managed from their own locations.
+
 ### Uninstall the portable ZIP
 
 Run `.\Uninstall-WindowDock.ps1` from the extracted folder in Windows PowerShell 5.1 or PowerShell 7. The script closes that copy of WindowDock, returns docked windows to the desktop, and removes the packaged files. It keeps the adjacent `data` folder so you can use it again.

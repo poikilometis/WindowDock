@@ -1989,4 +1989,121 @@
   <data name="Snapshots.UndoPending" xml:space="preserve">
     <value>Действие «{0}» отменено. Окон ожидают подключения {1}.</value>
   </data>
+  <data name="ProfileReset.Title" xml:space="preserve">
+    <value>Очистка данных профиля</value>
+  </data>
+  <data name="ProfileReset.Apply" xml:space="preserve">
+    <value>Очистить и перезапустить</value>
+  </data>
+  <data name="ProfileReset.ActiveProfile" xml:space="preserve">
+    <value>Активный профиль</value>
+  </data>
+  <data name="ProfileReset.Scope" xml:space="preserve">
+    <value>На время перезапуска WindowDock вернёт подключённые окна на рабочий стол. Проектные хуки настраиваются в «Интеграциях агентов», параметры терминала — в Windows Terminal.</value>
+  </data>
+  <data name="ProfileReset.SelectAll" xml:space="preserve">
+    <value>Выбрать всё</value>
+  </data>
+  <data name="ProfileReset.SelectedCount" xml:space="preserve">
+    <value>Выбрано {0} из {1}</value>
+  </data>
+  <data name="ProfileReset.ChooseCategory" xml:space="preserve">
+    <value>Выберите хотя бы одну категорию.</value>
+  </data>
+  <data name="ProfileReset.Group.Windows" xml:space="preserve">
+    <value>Окна и запуск</value>
+  </data>
+  <data name="ProfileReset.Group.Settings" xml:space="preserve">
+    <value>Настройки приложения</value>
+  </data>
+  <data name="ProfileReset.Group.History" xml:space="preserve">
+    <value>История и снимки</value>
+  </data>
+  <data name="ProfileReset.FullReset" xml:space="preserve">
+    <value>Полный сброс также удалит созданные вкладки.</value>
+  </data>
+  <data name="ProfileReset.Restarted" xml:space="preserve">
+    <value>Выбранные данные профиля очищены.</value>
+  </data>
+  <data name="ProfileReset.ApplyFailed" xml:space="preserve">
+    <value>Не удалось очистить выбранные данные профиля. {0}</value>
+  </data>
+  <data name="ProfileReset.RestartFailed" xml:space="preserve">
+    <value>Не удалось перезапустить WindowDock. {0}</value>
+  </data>
+  <data name="ProfileReset.Busy" xml:space="preserve">
+    <value>Дождитесь завершения текущей операции WindowDock.</value>
+  </data>
+  <data name="ProfileReset.Layout" xml:space="preserve">
+    <value>Положения и раскладки окон</value>
+  </data>
+  <data name="ProfileReset.Layout.Detail" xml:space="preserve">
+    <value>Сбросить положение WindowDock, привязки мониторов и раскладки вкладок.</value>
+  </data>
+  <data name="ProfileReset.Startup" xml:space="preserve">
+    <value>Автозапуск</value>
+  </data>
+  <data name="ProfileReset.Startup.Detail" xml:space="preserve">
+    <value>Отключить запуск проектов, ярлыков и Windows Terminal при открытии WindowDock.</value>
+  </data>
+  <data name="ProfileReset.PendingWindows" xml:space="preserve">
+    <value>Ожидающие окна</value>
+  </data>
+  <data name="ProfileReset.PendingWindows.Detail" xml:space="preserve">
+    <value>Забыть окна, которые ожидают восстановления.</value>
+  </data>
+  <data name="ProfileReset.SavedWindows" xml:space="preserve">
+    <value>Все сохранённые окна</value>
+  </data>
+  <data name="ProfileReset.SavedWindows.Detail" xml:space="preserve">
+    <value>Удалить все сохранённые привязки подключённых и ожидающих окон.</value>
+  </data>
+  <data name="ProfileReset.Projects" xml:space="preserve">
+    <value>Проекты и ярлыки</value>
+  </data>
+  <data name="ProfileReset.Projects.Detail" xml:space="preserve">
+    <value>Удалить профили проектов, команды запуска и привязки к ярлыкам.</value>
+  </data>
+  <data name="ProfileReset.Rules" xml:space="preserve">
+    <value>Правила захвата</value>
+  </data>
+  <data name="ProfileReset.Rules.Detail" xml:space="preserve">
+    <value>Удалить правила автоматического захвата и исключения.</value>
+  </data>
+  <data name="ProfileReset.Appearance" xml:space="preserve">
+    <value>Оформление</value>
+  </data>
+  <data name="ProfileReset.Appearance.Detail" xml:space="preserve">
+    <value>Сбросить тему, цвета, стили окон и фон вкладок.</value>
+  </data>
+  <data name="ProfileReset.Preferences" xml:space="preserve">
+    <value>Параметры работы</value>
+  </data>
+  <data name="ProfileReset.Preferences.Detail" xml:space="preserve">
+    <value>Сбросить горячие клавиши, прокрутку при наведении, режим сна и уведомления.</value>
+  </data>
+  <data name="ProfileReset.AgentData" xml:space="preserve">
+    <value>Данные агентов</value>
+  </data>
+  <data name="ProfileReset.AgentData.Detail" xml:space="preserve">
+    <value>Очистить входящие, сохранённые сеансы и привязки к терминалам.</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory" xml:space="preserve">
+    <value>История терминала</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory.Detail" xml:space="preserve">
+    <value>Удалить сохранённый вывод и отключить автоматическую запись.</value>
+  </data>
+  <data name="ProfileReset.Snapshots" xml:space="preserve">
+    <value>Снимки рабочих пространств</value>
+  </data>
+  <data name="ProfileReset.Snapshots.Detail" xml:space="preserve">
+    <value>Удалить именованные снимки рабочих пространств.</value>
+  </data>
+  <data name="ProfileReset.Diagnostics" xml:space="preserve">
+    <value>Диагностика</value>
+  </data>
+  <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
+    <value>Удалить локальные диагностические журналы.</value>
+  </data>
 </root>

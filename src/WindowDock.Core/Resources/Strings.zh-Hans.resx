@@ -1989,4 +1989,121 @@
   <data name="Snapshots.UndoPending" xml:space="preserve">
     <value>已撤销“{0}”。{1} 个窗口正在等待重新连接。</value>
   </data>
+  <data name="ProfileReset.Title" xml:space="preserve">
+    <value>清理配置数据</value>
+  </data>
+  <data name="ProfileReset.Apply" xml:space="preserve">
+    <value>清理并重启</value>
+  </data>
+  <data name="ProfileReset.ActiveProfile" xml:space="preserve">
+    <value>当前配置</value>
+  </data>
+  <data name="ProfileReset.Scope" xml:space="preserve">
+    <value>WindowDock 重启期间，已停靠窗口会返回桌面。请在“代理集成”中管理已安装的钩子，在 Windows Terminal 中调整终端设置。</value>
+  </data>
+  <data name="ProfileReset.SelectAll" xml:space="preserve">
+    <value>全选</value>
+  </data>
+  <data name="ProfileReset.SelectedCount" xml:space="preserve">
+    <value>已选 {0} 项，共 {1} 项</value>
+  </data>
+  <data name="ProfileReset.ChooseCategory" xml:space="preserve">
+    <value>请至少选择一项。</value>
+  </data>
+  <data name="ProfileReset.Group.Windows" xml:space="preserve">
+    <value>窗口和启动</value>
+  </data>
+  <data name="ProfileReset.Group.Settings" xml:space="preserve">
+    <value>应用设置</value>
+  </data>
+  <data name="ProfileReset.Group.History" xml:space="preserve">
+    <value>历史记录和快照</value>
+  </data>
+  <data name="ProfileReset.FullReset" xml:space="preserve">
+    <value>完全重置也会删除自定义标签页。</value>
+  </data>
+  <data name="ProfileReset.Restarted" xml:space="preserve">
+    <value>已清理选定的配置数据。</value>
+  </data>
+  <data name="ProfileReset.ApplyFailed" xml:space="preserve">
+    <value>无法清理选定的配置数据。{0}</value>
+  </data>
+  <data name="ProfileReset.RestartFailed" xml:space="preserve">
+    <value>无法重启 WindowDock。{0}</value>
+  </data>
+  <data name="ProfileReset.Busy" xml:space="preserve">
+    <value>请等待 WindowDock 完成当前操作。</value>
+  </data>
+  <data name="ProfileReset.Layout" xml:space="preserve">
+    <value>窗口位置和布局</value>
+  </data>
+  <data name="ProfileReset.Layout.Detail" xml:space="preserve">
+    <value>重置 WindowDock 的位置、显示器绑定和标签页布局。</value>
+  </data>
+  <data name="ProfileReset.Startup" xml:space="preserve">
+    <value>自动启动</value>
+  </data>
+  <data name="ProfileReset.Startup.Detail" xml:space="preserve">
+    <value>停止在 WindowDock 启动时打开项目、快捷方式和 Windows Terminal。</value>
+  </data>
+  <data name="ProfileReset.PendingWindows" xml:space="preserve">
+    <value>待恢复窗口</value>
+  </data>
+  <data name="ProfileReset.PendingWindows.Detail" xml:space="preserve">
+    <value>清除等待恢复的窗口记录。</value>
+  </data>
+  <data name="ProfileReset.SavedWindows" xml:space="preserve">
+    <value>所有已保存窗口</value>
+  </data>
+  <data name="ProfileReset.SavedWindows.Detail" xml:space="preserve">
+    <value>删除已停靠和待恢复窗口的所有已保存关联。</value>
+  </data>
+  <data name="ProfileReset.Projects" xml:space="preserve">
+    <value>项目和快捷方式</value>
+  </data>
+  <data name="ProfileReset.Projects.Detail" xml:space="preserve">
+    <value>删除已保存的项目配置、启动命令和快捷方式关联。</value>
+  </data>
+  <data name="ProfileReset.Rules" xml:space="preserve">
+    <value>捕获规则</value>
+  </data>
+  <data name="ProfileReset.Rules.Detail" xml:space="preserve">
+    <value>删除自动捕获规则和排除项。</value>
+  </data>
+  <data name="ProfileReset.Appearance" xml:space="preserve">
+    <value>外观</value>
+  </data>
+  <data name="ProfileReset.Appearance.Detail" xml:space="preserve">
+    <value>重置主题、颜色、窗口样式和标签页背景。</value>
+  </data>
+  <data name="ProfileReset.Preferences" xml:space="preserve">
+    <value>应用偏好</value>
+  </data>
+  <data name="ProfileReset.Preferences.Detail" xml:space="preserve">
+    <value>重置快捷键、悬停滚动、睡眠和通知设置。</value>
+  </data>
+  <data name="ProfileReset.AgentData" xml:space="preserve">
+    <value>代理数据</value>
+  </data>
+  <data name="ProfileReset.AgentData.Detail" xml:space="preserve">
+    <value>清空收件箱、已保存的会话和终端绑定。</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory" xml:space="preserve">
+    <value>终端历史记录</value>
+  </data>
+  <data name="ProfileReset.TerminalHistory.Detail" xml:space="preserve">
+    <value>删除已保存的输出并关闭自动记录。</value>
+  </data>
+  <data name="ProfileReset.Snapshots" xml:space="preserve">
+    <value>工作区快照</value>
+  </data>
+  <data name="ProfileReset.Snapshots.Detail" xml:space="preserve">
+    <value>删除已命名的工作区快照。</value>
+  </data>
+  <data name="ProfileReset.Diagnostics" xml:space="preserve">
+    <value>诊断</value>
+  </data>
+  <data name="ProfileReset.Diagnostics.Detail" xml:space="preserve">
+    <value>删除本地诊断日志。</value>
+  </data>
 </root>
