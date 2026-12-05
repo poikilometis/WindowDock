@@ -78,7 +78,17 @@ jobs:
         timeout-minutes: 3
         env:
           WINDOWDOCK_MACOS_LIVE_TEST: if-granted
-        run: cargo +1.100.1 test --locked -p windowdock-macos --test live_desktop -- --nocapture
+        run: |
+          cargo +1.100.1 test --locked -p windowdock-macos --test live_desktop -- --nocapture \
+            2>&1 | tee "$RUNNER_TEMP/windowdock-ax.log"
+      - name: Upload the failed Accessibility fixture report
+        if: runner.os == 'macOS' && steps.macos_accessibility.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-accessibility-${{ matrix.arch }}
+          path: ${{ runner.temp }}/windowdock-ax.log
+          if-no-files-found: error
+          retention-days: 7
       - name: Check formatting and lint the locked workspace
         run: |
           cargo +1.100.1 fmt --all -- --check

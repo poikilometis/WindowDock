@@ -28,30 +28,23 @@ use crate::ax::{Accessibility, Frame, Metadata};
 
 type Element = CFRetained<AXUIElement>;
 
-#[derive(Clone, Copy, Eq, Hash, PartialEq)]
-struct ProcessIdentity {
-    pid: i32,
-    start_time: u64,
+fn external_pid(application: &NSRunningApplication) -> Option<i32> {
+    let pid = application.processIdentifier();
+    (pid > 0 && pid as u32 != std::process::id() && !application.isTerminated()).then_some(pid)
 }
 
-impl ProcessIdentity {
-    fn of(application: &NSRunningApplication) -> Option<Self> {
-        let pid = application.processIdentifier();
-        if pid <= 0 || pid as u32 == std::process::id() || application.isTerminated() {
-            return None;
-        }
-        let start = application.launchDate()?.timeIntervalSinceReferenceDate();
-        start.is_finite().then(|| Self {
-            pid,
-            start_time: start.to_bits(),
-        })
+fn running_application(
+    pid: i32,
+    expected: &NSRunningApplication,
+) -> io::Result<Retained<NSRunningApplication>> {
+    if external_pid(expected) != Some(pid) {
+        return Err(gone());
     }
-
-    fn running_application(self) -> io::Result<Retained<NSRunningApplication>> {
-        NSRunningApplication::runningApplicationWithProcessIdentifier(self.pid)
-            .filter(|app| Self::of(app) == Some(self))
-            .ok_or_else(gone)
-    }
+    // AppKit prescribes instance equality to distinguish reused PIDs. A launch date
+    // is available only for applications started through Launch Services.
+    NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+        .filter(|app| &**app == expected && external_pid(app) == Some(pid))
+        .ok_or_else(gone)
 }
 
 #[derive(Clone, Copy)]
@@ -66,9 +59,14 @@ struct NativeWindow {
     original: Option<Placement>,
 }
 
+struct NativeApplication {
+    instance: Retained<NSRunningApplication>,
+    windows: Vec<NativeWindow>,
+}
+
 struct MacBackend {
     ax: Accessibility,
-    applications: HashMap<ProcessIdentity, Vec<NativeWindow>>,
+    applications: HashMap<i32, NativeApplication>,
     next_id: u64,
 }
 
@@ -101,9 +99,28 @@ impl MacBackend {
         }
     }
 
-    fn remember(&mut self, process: ProcessIdentity, element: Element) -> io::Result<WindowId> {
-        let windows = self.applications.entry(process).or_default();
-        if let Some(window) = windows.iter_mut().find(|window| window.element == element) {
+    fn remember(
+        &mut self,
+        pid: i32,
+        application: &Retained<NSRunningApplication>,
+        element: Element,
+    ) -> io::Result<WindowId> {
+        let native = self
+            .applications
+            .entry(pid)
+            .or_insert_with(|| NativeApplication {
+                instance: application.clone(),
+                windows: Vec::new(),
+            });
+        if native.instance != *application {
+            native.instance = application.clone();
+            native.windows.clear();
+        }
+        if let Some(window) = native
+            .windows
+            .iter_mut()
+            .find(|window| window.element == element)
+        {
             window.element = element;
             return Ok(window.id);
         }
@@ -111,7 +128,7 @@ impl MacBackend {
             io::Error::other("The macOS window identifier space has been exhausted.")
         })?;
         let id = WindowId(self.next_id);
-        windows.push(NativeWindow {
+        native.windows.push(NativeWindow {
             id,
             element,
             original: None,
@@ -119,45 +136,39 @@ impl MacBackend {
         Ok(id)
     }
 
-    fn entry_mut(
-        &mut self,
-        process: ProcessIdentity,
-        id: WindowId,
-    ) -> io::Result<&mut NativeWindow> {
+    fn entry_mut(&mut self, pid: i32, id: WindowId) -> io::Result<&mut NativeWindow> {
         self.applications
-            .get_mut(&process)
-            .and_then(|windows| windows.iter_mut().find(|window| window.id == id))
+            .get_mut(&pid)
+            .and_then(|app| app.windows.iter_mut().find(|window| window.id == id))
             .ok_or_else(gone)
     }
 
-    fn verified(
-        &self,
-        id: WindowId,
-    ) -> io::Result<(ProcessIdentity, Retained<NSRunningApplication>, Element)> {
+    fn verified(&self, id: WindowId) -> io::Result<(i32, Retained<NSRunningApplication>, Element)> {
         self.require_permission()?;
-        let (identity, expected) = self
+        let (pid, instance, expected) = self
             .applications
             .iter()
-            .find_map(|(&identity, windows)| {
-                windows
+            .find_map(|(&pid, app)| {
+                app.windows
                     .iter()
                     .find(|window| window.id == id)
-                    .map(|window| (identity, &window.element))
+                    .map(|window| (pid, &app.instance, &window.element))
             })
             .ok_or_else(gone)?;
-        let running = identity.running_application()?;
-        let application = ax::application_element(identity.pid)?;
+        let running = running_application(pid, instance)?;
+        let application = ax::application_element(pid)?;
         let window = self
             .ax
             .windows(&application)?
             .into_iter()
             .find(|element| element == expected)
             .ok_or_else(gone)?;
-        if ax::pid(&window)? != identity.pid || ProcessIdentity::of(&running) != Some(identity) {
+        if ax::pid(&window)? != pid {
             return Err(gone());
         }
         ax::set_timeout(&window)?;
-        Ok((identity, running, window))
+        running_application(pid, &running)?;
+        Ok((pid, running, window))
     }
 
     fn discover(&mut self) -> io::Result<Vec<Window>> {
@@ -167,14 +178,21 @@ impl MacBackend {
         let mut windows = Vec::new();
 
         for app in applications.to_vec() {
-            let Some(process) = ProcessIdentity::of(&app) else {
+            let Some(pid) = external_pid(&app) else {
                 continue;
             };
-            live.insert(process);
+            live.insert(pid);
+            if self
+                .applications
+                .get(&pid)
+                .is_some_and(|known| known.instance != app)
+            {
+                self.applications.remove(&pid);
+            }
             if app.activationPolicy() != NSApplicationActivationPolicy::Regular {
                 continue;
             }
-            let application = match ax::application_element(process.pid) {
+            let application = match ax::application_element(pid) {
                 Ok(application) => application,
                 Err(error) if error.kind() == io::ErrorKind::PermissionDenied => return Err(error),
                 Err(_) => continue,
@@ -184,21 +202,22 @@ impl MacBackend {
                 Err(error) if error.kind() == io::ErrorKind::PermissionDenied => return Err(error),
                 Err(_) => continue,
             };
-            if process.running_application().is_err() {
+            if running_application(pid, &app).is_err() {
                 continue;
             }
-            if let Some(known) = self.applications.get_mut(&process) {
+            if let Some(known) = self.applications.get_mut(&pid) {
                 // Prune closed windows only after a successful listing. A timed-out application
                 // can still respond to a later focus/restore request using its original identity.
-                known.retain(|window| elements.contains(&window.element));
+                known
+                    .windows
+                    .retain(|window| elements.contains(&window.element));
             }
             let name = app
                 .localizedName()
                 .map_or_else(|| String::from("Application"), |name| name.to_string());
             let hidden = app.isHidden();
             for element in elements {
-                if ax::pid(&element).ok() != Some(process.pid) || ax::set_timeout(&element).is_err()
-                {
+                if ax::pid(&element).ok() != Some(pid) || ax::set_timeout(&element).is_err() {
                     continue;
                 }
                 let metadata = match self.ax.metadata(&element) {
@@ -208,24 +227,24 @@ impl MacBackend {
                     }
                     _ => continue,
                 };
-                windows.push(self.window(process, element, metadata, &name, hidden)?);
+                windows.push(self.window(pid, &app, element, metadata, &name, hidden)?);
             }
         }
-        self.applications
-            .retain(|identity, _| live.contains(identity));
+        self.applications.retain(|pid, _| live.contains(pid));
         windows.sort_unstable_by_key(|window| window.id);
         Ok(windows)
     }
 
     fn window(
         &mut self,
-        process: ProcessIdentity,
+        pid: i32,
+        application: &Retained<NSRunningApplication>,
         element: Element,
         metadata: Metadata,
         app_name: &str,
         hidden: bool,
     ) -> io::Result<Window> {
-        let id = self.remember(process, element)?;
+        let id = self.remember(pid, application, element)?;
         Ok(Window {
             id,
             title: if metadata.title.trim().is_empty() {
@@ -233,7 +252,7 @@ impl MacBackend {
             } else {
                 metadata.title
             },
-            process_id: Some(process.pid as u32),
+            process_id: Some(pid as u32),
             bounds: metadata.frame.rect()?,
             visible: !hidden && !metadata.minimized,
         })
@@ -241,32 +260,35 @@ impl MacBackend {
 
     fn focused_window(&mut self) -> io::Result<Option<WindowId>> {
         self.require_permission()?;
+        self.applications
+            .retain(|&pid, app| external_pid(&app.instance) == Some(pid));
         let Some(app) = NSWorkspace::sharedWorkspace().frontmostApplication() else {
             return Ok(None);
         };
-        let Some(process) = ProcessIdentity::of(&app) else {
+        let Some(pid) = external_pid(&app) else {
             return Ok(None);
         };
         if app.activationPolicy() != NSApplicationActivationPolicy::Regular {
             return Ok(None);
         }
-        let application = ax::application_element(process.pid)?;
+        let application = ax::application_element(pid)?;
         let Some(element) = self.ax.focused(&application)? else {
             return Ok(None);
         };
-        if ax::pid(&element)? != process.pid {
+        if ax::pid(&element)? != pid {
             return Ok(None);
         }
         ax::set_timeout(&element)?;
         if self.ax.metadata(&element)?.is_none() {
             return Ok(None);
         }
-        self.remember(process, element).map(Some)
+        running_application(pid, &app)?;
+        self.remember(pid, &app, element).map(Some)
     }
 
     fn place_window(&mut self, id: WindowId, rect: Rect) -> io::Result<()> {
         let target = Frame::from_rect(rect)?;
-        let (identity, _, window) = self.verified(id)?;
+        let (pid, _, window) = self.verified(id)?;
         if self.ax.is_fullscreen(&window)? || self.ax.is_minimized(&window)? {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
@@ -277,7 +299,7 @@ impl MacBackend {
         if frame == target {
             return Ok(());
         }
-        let entry = self.entry_mut(identity, id)?;
+        let entry = self.entry_mut(pid, id)?;
         let was_unmodified = entry.original.is_none();
         entry.original.get_or_insert(Placement {
             frame,
@@ -287,7 +309,7 @@ impl MacBackend {
             return match self.restore_frame(&window, frame) {
                 Ok(()) => {
                     if was_unmodified {
-                        self.entry_mut(identity, id)?.original = None;
+                        self.entry_mut(pid, id)?.original = None;
                     }
                     Err(error)
                 }
@@ -306,12 +328,12 @@ impl MacBackend {
     }
 
     fn focus_window(&mut self, id: WindowId) -> io::Result<()> {
-        let (identity, app, window) = self.verified(id)?;
+        let (pid, app, window) = self.verified(id)?;
         let minimized = self.ax.is_minimized(&window)?;
         let mut was_unmodified = false;
         if minimized {
             let frame = self.ax.frame(&window)?;
-            let entry = self.entry_mut(identity, id)?;
+            let entry = self.entry_mut(pid, id)?;
             was_unmodified = entry.original.is_none();
             entry.original.get_or_insert(Placement {
                 frame,
@@ -325,7 +347,7 @@ impl MacBackend {
             && self.ax.set_minimized(&window, true).is_ok()
             && was_unmodified
         {
-            self.entry_mut(identity, id)?.original = None;
+            self.entry_mut(pid, id)?.original = None;
         }
         result
     }
@@ -345,8 +367,8 @@ impl MacBackend {
     }
 
     fn restore_window(&mut self, id: WindowId) -> io::Result<()> {
-        let (identity, _, window) = self.verified(id)?;
-        let Some(original) = self.entry_mut(identity, id)?.original else {
+        let (pid, _, window) = self.verified(id)?;
+        let Some(original) = self.entry_mut(pid, id)?.original else {
             return Ok(());
         };
         if self.ax.is_fullscreen(&window)? {
@@ -370,7 +392,7 @@ impl MacBackend {
         if self.ax.is_minimized(&window)? != original.minimized {
             self.ax.set_minimized(&window, original.minimized)?;
         }
-        self.entry_mut(identity, id)?.original = None;
+        self.entry_mut(pid, id)?.original = None;
         Ok(())
     }
 }
