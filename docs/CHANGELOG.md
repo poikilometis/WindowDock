@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.0 — A native Windows build
+
+WindowDock now runs as a native Rust application for Windows x64. It uses Win32 controls, includes all eleven interface languages, and reads your existing profiles.
+
+If you are upgrading from .NET 0.3.0, use the migration command from a separate extraction of the new ZIP. It keeps your executable path, workspace and hooks, and saves the old program files for rollback. [Portable migration guide](https://github.com/poikilometis/WindowDock/blob/v0.4.0/rust/PORTABLE.md#migrate-a-net-portable-installation)
+
+### Working with many windows
+
+- **Keep moving while WindowDock saves.** Profile writes run in the background. Manual saves and shutdown wait for the latest changes. WindowDock can finish an interrupted settings and groups save on the next launch.
+- **Navigate a crowded workspace.** Scroll the tab strip, use Home or End to jump across it, or double-click a tab to rename it. Tab scrolling and layout changes reuse native controls. Animated surfaces repaint only where needed.
+- **Keep panel sizes stable while scrolling.** A partially visible window keeps its assigned size. WindowDock clips the portion outside the viewport. Hover scrolling keeps focus in the current window and avoids duplicating input already delivered to its target.
+
+### Restore windows and reach agents
+
+- **Retry a saved terminal from Pending windows.** An entry with a saved shortcut or project uses its assigned launcher. The system terminal can reopen its saved layout when terminal recovery is enabled. Display profiles give saved windows priority in their original slots.
+- **Reset only the profile data you select.** WindowDock saves the settings you keep before restarting to apply the reset.
+- **Follow a notification to the right pane.** Hook callbacks can arrive concurrently and share an inbox write. A notification stays unread until Windows confirms the destination and the selected terminal pane.
+- **See each cloud agent status change.** A refresh can report several sessions at once. Each alert opens its own session.
+- **Keep Ollama summaries local.** WindowDock verifies the installed model before sending the preview and rejects cloud models.
+- **Preserve your files during updates.** WindowDock verifies its target installation and rejects collisions with user-owned files. It can roll back program files if the updated copy cannot start.
+
 ## 0.3.0 — Pick up where you left off
 
 WindowDock 0.3.0 helps you return to your work after a reboot, follow up on agents that finished while the app was closed, and switch between a laptop and a multi-monitor setup.

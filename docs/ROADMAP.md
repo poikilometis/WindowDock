@@ -5,7 +5,7 @@ WindowDock currently provides native docking on Windows x64. Roadmap items are d
 ## Current foundation
 
 - Shared workspace, layout, rule, restore, project, and agent-routing core.
-- .NET 10 / C# 14 and an Avalonia desktop interface.
+- A Rust workspace with a native Win32 desktop interface.
 - Windows native backend isolated from the shared model.
 - Eleven interface locales selected from the OS display language.
 - Portable packaging, local recovery, test fixtures, and project-scoped hook adapters.
@@ -26,4 +26,4 @@ WindowDock currently provides native docking on Windows x64. Roadmap items are d
 - Gather native-speaker review for translations and refine accessibility across all languages.
 - Keep expensive visuals, discovery, and persistence outside interaction hot paths.
 
-The existing Windows implementation remains the reference for native-window behavior. Building the Avalonia shell on another OS does not imply that it can dock that OS's applications.
+The Windows backend provides the reference for desktop behavior. Other operating systems require their own platform integration and desktop verification.

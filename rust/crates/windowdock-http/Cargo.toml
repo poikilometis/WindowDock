@@ -1,0 +1,13 @@
+[package]
+name = "windowdock-http"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+url = "2.5.8"
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Networking_WinHttp"] }
+
+[lints]
+workspace = true

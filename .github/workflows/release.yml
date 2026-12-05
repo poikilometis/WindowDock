@@ -10,20 +10,25 @@ concurrency:
 jobs:
   validate:
     name: Validate release tag
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
+    runs-on: windows-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Require exact product version
         shell: pwsh
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
-          if ($env:RELEASE_TAG -notmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:alpha|beta|rc)\.(0|[1-9]\d*))?$' -or $env:RELEASE_TAG -ne "v$version") {
-            throw 'The release tag must exactly match Directory.Build.props.'
+          $version = ./tools/Get-WorkspaceVersion.ps1
+          if ($env:RELEASE_TAG -cne "v$version") {
+            throw 'The release tag must exactly match the version in Cargo.toml.'
+          }
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          if ($LASTEXITCODE -ne 0) {
+            throw 'The release tag must point to a commit already merged into main.'
           }
   checks:
     name: Release checks
@@ -36,8 +41,8 @@ jobs:
   publish:
     name: Publish GitHub release
     needs: checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: windows-latest
+    timeout-minutes: 10
     environment:
       name: github-release
       url: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
@@ -56,12 +61,16 @@ jobs:
           path: dist
       - name: Verify assets and checksums
         run: |
-          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
-          foreach ($suffix in @('win-x64', 'source')) {
+          $version = ./tools/Get-WorkspaceVersion.ps1
+          foreach ($suffix in @('rust-win-x64', 'source')) {
             $asset = "WindowDock-$version-$suffix.zip"
             $path = Join-Path dist $asset
-            $expected = (Get-Content "$path.sha256" -Raw).Trim().Split(' ')[0]
-            if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw "Checksum mismatch: $asset" }
+            $checksum = (Get-Content -LiteralPath "$path.sha256" -Raw).Trim() -split '\s+', 2
+            if ($checksum.Count -ne 2 -or $checksum[0] -cnotmatch '^[0-9a-f]{64}$' -or
+                $checksum[1] -cne $asset -or
+                (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ine $checksum[0]) {
+              throw "Checksum mismatch: $asset"
+            }
           }
           ./tools/Get-ReleaseNotes.ps1 -OutputPath ./artifacts/release-notes.md
       - name: Publish the verified release
@@ -70,10 +79,51 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          $files = Get-ChildItem dist -File | Where-Object Extension -in '.zip', '.sha256' | Select-Object -ExpandProperty FullName
-          $existing = gh release view $env:RELEASE_TAG --json isDraft 2>$null
-          if ($LASTEXITCODE -eq 0) { throw 'A release already exists for this tag; published assets are immutable.' }
-          $channel = @('--latest')
+          $PSNativeCommandUseErrorActionPreference = $false
+          $version = ./tools/Get-WorkspaceVersion.ps1
+          $expected = [ordered]@{}
+          foreach ($suffix in @('rust-win-x64', 'source')) {
+            $zip = Join-Path dist "WindowDock-$version-$suffix.zip"
+            foreach ($asset in (Get-Item -LiteralPath $zip, "$zip.sha256")) {
+              $expected[$asset.Name] = $asset.FullName
+            }
+          }
+          $files = @($expected.Values)
+          $title = "WindowDock $env:RELEASE_TAG"
+          $notes = './artifacts/release-notes.md'
+          $existing = gh release view $env:RELEASE_TAG --json isDraft,name,assets 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $existing = $existing | ConvertFrom-Json
+            if (!$existing.isDraft) {
+              throw 'This tag already has a published release. Published assets are immutable.'
+            }
+            if ($existing.name -cne $title -or @($existing.assets | Where-Object name -CNotIn $expected.Keys).Count) {
+              throw 'The existing draft has a different title or unexpected attachments.'
+            }
+            gh release upload $env:RELEASE_TAG @files --clobber
+          } else {
+            gh release create $env:RELEASE_TAG @files --verify-tag --draft --notes-file $notes --title $title
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Uploading the verified assets to the draft failed.' }
+
+          $draft = gh release view $env:RELEASE_TAG --json databaseId,isDraft
+          if ($LASTEXITCODE -ne 0) { throw 'The uploaded draft could not be read.' }
+          $draft = $draft | ConvertFrom-Json
+          if (!$draft.isDraft) { throw 'The uploaded release must still be a draft.' }
+          $remote = gh api "repos/$env:GH_REPO/releases/$($draft.databaseId)"
+          if ($LASTEXITCODE -ne 0) { throw 'The uploaded assets could not be inspected.' }
+          $remote = $remote | ConvertFrom-Json
+          if ($remote.assets.Count -ne $expected.Count) { throw 'The draft has an unexpected number of assets.' }
+          foreach ($asset in $expected.GetEnumerator()) {
+            $matching = @($remote.assets | Where-Object name -CEQ $asset.Key)
+            $hash = (Get-FileHash -LiteralPath $asset.Value -Algorithm SHA256).Hash
+            if ($matching.Count -ne 1 -or $matching[0].state -cne 'uploaded' -or
+                $matching[0].digest -ine "sha256:$hash") {
+              throw "Uploaded asset differs from the verified file: $($asset.Key)"
+            }
+          }
+
+          $channel = @('--prerelease=false', '--latest')
           if ($env:RELEASE_TAG.Contains('-')) { $channel = @('--prerelease', '--latest=false') }
-          gh release create $env:RELEASE_TAG @files --verify-tag --notes-file ./artifacts/release-notes.md --title "WindowDock $env:RELEASE_TAG" @channel
+          gh release edit $env:RELEASE_TAG --verify-tag --draft=false --notes-file $notes --title $title @channel
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed.' }

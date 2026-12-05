@@ -14,9 +14,9 @@ A breaking change before 1.0 increments MINOR and is called out explicitly in th
 
 ## Sources and metadata
 
-`Directory.Build.props` is the authoritative source of the public version. Assembly identity, product/informational metadata, Help, `--version`, portable archive names, and the release tag use it. The desktop build fills the Win32 application-manifest version from the SDK's derived assembly version; `app.manifest` is a template.
+The `version` under `[workspace.package]` in `Cargo.toml` is the authoritative source of the public version. The executable's product metadata, `--version`, portable archive names, and the release tag use it. The desktop build fills the four-component Win32 application identity in `app.manifest` from the numeric version components.
 
-Windows **FileVersion is an independent, monotonic compatibility counter**. It remains in the private 3.x range because previously installed hooks refuse executables whose file version is below 2.1. Resetting that field to 0.1 would silently disable those callbacks. `0.1.0` therefore uses product version `0.1.0`, assembly/Win32 identity `0.1.0.0`, and file counter `3.4.1.0`. Increase the file counter for subsequent distributed builds; users should identify releases by product version.
+Windows **FileVersion is an independent, monotonic compatibility counter** stored in `rust/windows-file-version.txt`. Existing version-gated hooks use that counter. Increase it for subsequent distributed builds and use the product version to identify a release.
 
 New callbacks read `WindowDock.integration.json` beside the executable and require its advertised hook protocol. That protocol changes only when the integration contract changes, independently of the release number. Missing or unsupported manifests produce neutral hook output without launching a GUI or forwarding an event.
 
@@ -24,6 +24,6 @@ The saved workspace format remains v4. Its schema version is independent of both
 
 ## Release policy
 
-Use an exact Git tag such as `v0.1.0`; tags must match `Directory.Build.props`. Prerelease tags include the same suffix as the product version. Released archives are immutable: issue another version rather than replacing a published build.
+Use an exact Git tag such as `v0.1.0`. Tags must match the Cargo workspace version. Prerelease tags include the same suffix as the product version. Released archives and their tags are immutable. Use a new version for a changed build.
 
 Update the changelog, run the core and Windows integration checks, and package into a clean folder. Packaging verifies the executable product version and hook manifest before naming the archive. See [PUBLISHING.md](PUBLISHING.md).

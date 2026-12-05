@@ -8,10 +8,12 @@
 artifacts/
 dist/
 data/
+data-rust/
 .runtime/
 /runtimes/
 /opensource/
 /legacy/
+/target/
 .codex/
 .agents/
 .aws/

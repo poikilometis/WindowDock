@@ -1,0 +1,71 @@
+// WindowDock managed OpenCode v2 bridge
+import { Plugin } from "@opencode/plugin"
+import { spawn } from "node:child_process"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
+const executable = @@executable@@
+const manifestPath = @@manifest@@
+const profileDirectory = @@profile@@
+const supported = @@events@@ as const
+
+function pathKey(path: string) {
+  const normalized = resolve(path)
+  return process.platform === "win32" ? normalized.toLowerCase() : normalized
+}
+
+function utcTicks(unixMilliseconds: number | undefined) {
+  return unixMilliseconds !== undefined && Number.isSafeInteger(unixMilliseconds) && unixMilliseconds > 0
+    ? 621355968000000000n + BigInt(unixMilliseconds) * 10000n : 0n
+}
+
+export default Plugin.define({
+  id: "windowdock.observer",
+  setup(ctx) {
+    const controller = new AbortController()
+    const project = pathKey(ctx.location.directory)
+    let lastTick = 0n
+
+    async function forward(event: {
+      type: typeof supported[number], created: number, location?: { directory: string },
+      data: { sessionID?: string, parentID?: string, location?: { directory: string }, time?: { created: number } },
+    }) {
+      const data = event.data
+      const id = data.sessionID
+      let ticks = utcTicks(event.created)
+      if (typeof id !== "string" || !/^ses[A-Za-z0-9._-]+$/.test(id) || id.includes("..") || id.length > 128 || ticks === 0n) return
+      const session = event.type === "session.created" ? data :
+        await ctx.session.get({ sessionID: id }).catch(() => undefined)
+      if (session?.parentID || (!session && event.type !== "session.deleted")) return
+      const cwd = session?.location?.directory ?? event.location?.directory
+      if (typeof cwd !== "string" || pathKey(cwd) !== project) return
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"))
+      if (manifest.product !== "WindowDock" || manifest.hookProtocol !== @@protocol@@) return
+      const env = { ...process.env }
+      // A shared daemon can outlive the terminal that originally started it.
+      if (env.WINDOWDOCK_OPENCODE_STANDALONE !== "1") {
+        delete env.WINDOWDOCK_AGENT_ID
+        env.WINDOWDOCK_DATA_DIR = profileDirectory
+      } else {
+        env.WINDOWDOCK_DATA_DIR ??= profileDirectory
+      }
+      const sessionCreated = utcTicks(session?.time?.created ?? (event.type === "session.created" ? event.created : undefined))
+      if (ticks / 10000n === lastTick / 10000n) ticks = lastTick + 1n
+      lastTick = ticks
+      const child = spawn(executable, ["--agent-hook", "opencode", "--event", event.type, "--event-ticks", ticks.toString()],
+        { windowsHide: true, stdio: ["pipe", "ignore", "ignore"], env })
+      child.on("error", () => {})
+      child.stdin.on("error", () => {})
+      child.stdin.end(JSON.stringify({ hook_event_name: event.type, session_id: id, cwd,
+        session_created_ticks: sessionCreated.toString() }))
+    }
+
+    void (async () => {
+      for await (const event of ctx.event.subscribe({ types: [...supported], signal: controller.signal })) {
+        if (controller.signal.aborted) break
+        try { await forward(event) } catch { /* An observer never interrupts OpenCode. */ }
+      }
+    })().catch(() => {})
+    return () => controller.abort()
+  },
+})

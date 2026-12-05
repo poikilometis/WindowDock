@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 param(
     [string]$Repository = 'poikilometis/WindowDock',
     [string]$GhConfigDirectory = '',
@@ -24,7 +25,7 @@ function Api([string]$Endpoint, [string]$Method = 'GET', $Body = $null) {
     if ($result) { return ($result -join "`n" | ConvertFrom-Json) }
 }
 function Wait-Workflow([string]$Workflow, [string]$Sha, [string]$Event, [string]$Branch = '') {
-    $deadline = (Get-Date).AddMinutes(20)
+    $deadline = (Get-Date).AddMinutes(45)
     $previous = ''
     while ((Get-Date) -lt $deadline) {
         $response = Api "repos/$Repository/actions/workflows/$Workflow/runs?head_sha=$Sha&event=$Event&per_page=20"
@@ -60,12 +61,15 @@ $remote = & git -c "safe.directory=$gitDirectory" -C $root remote get-url origin
 Assert-Exit 'Configure origin before publication.'
 $remote = ($remote -join '').Trim()
 if ($remote -ne "https://github.com/$Repository.git") { throw 'Origin does not match the requested repository.' }
-$version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version
+$version = & (Join-Path $PSScriptRoot 'Get-WorkspaceVersion.ps1')
 $tag = "v$version"
 if ($ValidateOnly) {
     Write-Host "PASS publication preflight: $Repository, commit $sha, release $tag"
     return
 }
+$branch = & git -c "safe.directory=$gitDirectory" -C $root branch --show-current
+Assert-Exit 'Could not identify the checked-out branch.'
+if ($branch -cne 'main') { throw 'Check out the reviewed main commit before publication.' }
 $login = & gh api user --jq .login
 Assert-Exit 'GitHub CLI is not authenticated; run gh auth login --scopes workflow first.'
 if ($login -ne $owner) { throw "Expected account $owner; active account is $login." }
@@ -102,7 +106,7 @@ if (-not $repo.topics) {
     $topics = @(
         'windows', 'window-manager', 'window-management', 'desktop', 'desktop-app',
         'terminal', 'windows-terminal', 'workspace', 'productivity', 'ai-agents',
-        'claude-code', 'codex', 'gemini-cli', 'avalonia', 'dotnet'
+        'claude-code', 'codex', 'gemini-cli', 'rust', 'win32'
     )
     Api "repos/$Repository/topics" 'PUT' @{ names=$topics } | Out-Null
 }
