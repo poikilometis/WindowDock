@@ -166,7 +166,7 @@ jobs:
             test -s "$app/Contents/Resources/WindowDock.integration.json"
             arch=arm64
             if [[ $PACKAGE_ARCH == x64 ]]; then arch=x86_64; fi
-            lipo -verify_arch "$arch" "$binary"
+            test "$(lipo "$binary" -archs)" = "$arch"
             codesign --verify --deep --strict "$app"
             test "$("$binary" --version)" = "$version"
             printf 'Verified WindowDock version %s (%s).\n' "$version" "$arch"
