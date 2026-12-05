@@ -30,7 +30,7 @@ For a new language, add its catalog to the locale list in `windowdock-l10n/build
 
 The build checks unique keys, matching key sets, nonempty messages, and preserved placeholders. Locale tests cover system-language aliases and count labels. Test changed dialogs at their minimum size with long translations and Windows display scaling enabled.
 
-On Linux, the desktop fixture opens a private Xvfb display, an Openbox window manager, and a D-Bus accessibility session. It checks localized control names and keyboard navigation at 480 × 300 for all eleven languages. The English run also creates and renames a tab, selects a window below the fold, adds it to the tab, and moves focus from the read-only hook preview to its Copy button. The fixture uses AT-SPI to inspect the accessibility tree and confirm keyboard focus.
+On Linux, the desktop fixture opens a private Xvfb display, an Openbox window manager, and a D-Bus accessibility session. It checks localized control names and keyboard navigation at 480 × 300 for all eleven languages. The English run creates and renames a tab, selects and opens a guest using its card action, checks that duplicate titles are distinguishable, and moves focus from the read-only hook preview to its Copy button. The fixture uses AT-SPI to inspect the accessibility tree and confirms which native window gained focus.
 
 ~~~sh
 sudo apt-get install at-spi2-core dbus-daemon gir1.2-atspi-2.0 libglib2.0-bin \
@@ -46,5 +46,17 @@ cargo test --locked -p windowdock-desktop --test desktop localized_toolbar_expos
 ~~~
 
 On macOS, the native package probe checks names and roles of eight workspace controls at 500 × 345 points in all eleven languages. With Accessibility and event-posting permission already granted to the probe, it sends Tab to the exact fixture process and checks that every target gains focus within the compact window. Each launch uses a separate temporary profile. [Native package and Accessibility probes](UNIX-PACKAGING.md#desktop-tests)
+
+### Screen-reader output on Linux X11
+
+The Orca fixture uses two GTK test windows, a temporary profile, and a private Speech Dispatcher with a silent audio sink. It checks the utterances sent to the output module while creating a tab, selecting and docking windows, opening each guest from its named action, and returning the guests to the desktop. It also checks that typing reaches the selected guest. Use the same X11 and D-Bus packages as the AT-SPI fixture, plus the packages below.
+
+~~~sh
+sudo apt-get install gir1.2-gtk-3.0 orca speech-dispatcher speech-dispatcher-audio-plugins
+cargo build --locked --release -p windowdock-desktop
+/usr/bin/python3 rust/crates/windowdock-desktop/tests/linux_orca.py target/release/windowdock
+~~~
+
+### Review a locale
 
 To review a locale, check the window picker, tabs, launcher editor, agent inbox, diagnostics, and keyboard navigation at the minimum window size. Include the locale, OS and scale, screen, existing wording, and proposed replacement in a correction. For an accessibility issue, identify the control and the screen reader or keyboard action used. [Feedback form](https://github.com/poikilometis/WindowDock/issues/new?template=localization.yml)
