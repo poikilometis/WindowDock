@@ -24,7 +24,7 @@
   [![Languages](https://img.shields.io/badge/languages-11-578778)](#languages)
   [![MIT](https://img.shields.io/badge/license-MIT-728e83)](LICENSE)
 
-  [Quick start](#quick-start) · [Features](#workflows) · [Changes in 0.3.0](docs/CHANGELOG.md) · [Report a bug](https://github.com/poikilometis/WindowDock/issues/new/choose)
+  [Quick start](#quick-start) · [Features](#workflows) · [Agent integrations](#agent-integrations) · [Changes in 0.3.0](https://github.com/poikilometis/WindowDock/releases/tag/v0.3.0) · [Report a bug](https://github.com/poikilometis/WindowDock/issues/new/choose)
 </div>
 
 ---
@@ -43,7 +43,7 @@ WindowDock groups **existing application windows** into a single workspace. Keep
 > [!NOTE]
 > The portable ZIP contains an unsigned executable. Before extracting it, compare the output of `Get-FileHash` with the release's `.sha256` file. If Microsoft Defender SmartScreen displays “Windows protected your PC”, choose **More info** to review the prompt and **Run anyway** to proceed.
 
-Close WindowDock to return the docked windows to the desktop while their sessions keep running. For a manual upgrade, back up `data/`, close WindowDock, and replace the program files while keeping `data/` in place.
+Close WindowDock to return the docked windows to the desktop while their sessions keep running. See [Updates, profiles, and uninstall](#updates-profiles-and-uninstall) when upgrading an existing copy.
 
 ### Install with Scoop
 
@@ -77,11 +77,12 @@ Scoop adds a Start menu shortcut and the `WindowDock` command. Use `scoop update
 | Capture the foreground window | `Ctrl + Alt + W` |
 | New tab while the shell has focus | `Ctrl + N` |
 | Search while the shell has focus | `Ctrl + K` |
-| Cancel a drag or close a settings page | `Esc` |
-| Zoom panel / return to grid | Double-click its header |
+| Select all panels / undo while the shell has focus | `Ctrl + A` / `Ctrl + Z` |
+| Cancel a drag, exit zoom, or dismiss the inbox | `Esc` |
+| Zoom panel / return to the current layout | Double-click its header |
 | Select multiple panels | `Ctrl` / `Shift` + click headers |
 
-Edit the default bindings in **View → Global shortcuts**. Windows may reserve a shortcut or another app may have registered it first. The settings list shows unavailable bindings.
+Edit the default bindings in **View → Global shortcuts**, or clear a binding to disable it. The settings list shows shortcuts that Windows reserves or another app has registered.
 
 </details>
 
@@ -89,27 +90,28 @@ Edit the default bindings in **View → Global shortcuts**. Windows may reserve 
 
 ### Collect and arrange windows
 
-- **Collect windows** fills tabs automatically and creates overflow tabs as needed. Right-click it for a preview, filters by title or app, a terminals-only option, and an option to include minimized windows. **Last collection results** lists added, skipped, and excluded windows.
-- Turn on the toolbar magnet to capture a window you drag into the workspace. Press `Ctrl+Alt+W` to capture the foreground window into a tab you choose. Use **… → Capture rules** to match by executable, title, or project folder reported by a hook. Enable **Automatically capture matching new windows** for ongoing capture. Exclusions take priority.
+- **Collect windows** fills the available slots and creates overflow tabs as needed. It skips minimized windows by default. Right-click it to preview the collection, filter by title or app, collect terminals only, include minimized windows, or turn off rule-based destinations for that collection. **Last collection results** lists added, skipped, and excluded windows.
+- Turn on the toolbar magnet to capture a window you drag into the workspace. Press `Ctrl+Alt+W` to capture the foreground window into a tab you choose. Use **… → Capture rules** to match by process name, executable path, title, or a project folder reported by a hook. Create a rule or exclusion directly from a panel. Enable **Automatically capture matching new windows** for ongoing capture. Exclusions take priority.
 - Search both your workspace and open desktop windows with `Ctrl+Alt+K`. Use **Link without docking** to keep an app in its own window and open it from its panel. To return the whole group to the desktop, choose **… → Return all windows and pause capture**.
-- Choose a grid, one main window on the left, two main windows on top, or a stack. **Adaptive grid** switches to a stack when space gets tight. Use **Pin beside the stack** to keep a second window visible when there is room. **Layout → Sizes and limit** sets each tab's capacity from 1 to 25 windows.
+- Choose a grid, one main window on the left, two main windows on top, or a stack. **Adaptive grid** switches to a stack when space gets tight. Use **Pin beside the stack** to keep a second window visible when there is room. **Layout → Grid columns** offers automatic sizing or 1–6 columns. **Sizes and limit** sets the minimum panel dimensions and a capacity of 1–25 windows per tab.
 - Use **Split area** to add a region beside or below a panel. Drag dividers to resize the layout and use **Reset proportions** to restore the default sizes. Choose **Custom layout** to return to saved splits.
-- Right-click tabs to rename them and drag to reorder them. Double-click a panel header to zoom or return to the layout. Drop a panel onto another to swap positions, or move it across tabs to fill the first empty slot. Each tab remembers its last active panel. **View → Scroll on hover** keeps keyboard focus in place when you scroll over a compatible window.
+- Right-click tabs to rename them and drag to reorder them. Double-click a panel header to zoom or return to the layout. The toolbar's **Grid** button shows all panels in an evenly sized automatic grid and closes gaps between them. Drop a panel onto another to swap positions, or move it across tabs to fill the first empty slot. Each tab remembers its last active panel.
+- Rename a panel in its menu or select several panels and move them into an existing or new tab, or return them to the desktop together. **Undo** reverses supported changes. **View → Scroll on hover** keeps keyboard focus in place when you scroll over a compatible window.
 
 ### Use multiple displays and layouts
 
-- Right-click a tab and choose **Open tab on display** to show it in a separate window. Detached tabs can stay open when the main window is minimized. Use **Bind to this virtual desktop** to assign a tab to the current Windows virtual desktop.
+- Right-click a tab and choose **Open tab on display** to show it in a separate window. Detached tabs can stay open when the main window is minimized. Use **Return tab to WindowDock** to bring it back. **Bind to this virtual desktop** assigns a tab to the current Windows virtual desktop. WindowDock can prompt you to switch desktops if a tab is on another desktop.
 - Use **View → Move WindowDock to display** to move the main window. **Display profiles** remembers tab placement, panel order, and proportions for each monitor setup. Tabs on a disconnected monitor are available from the main window. Reconnect the matching setup to return to its saved layout.
 - Use **Layout → Arrange linked windows on display** to tile linked apps on a display while they keep their original window frames and input. WindowDock reports apps that could not be placed.
-- Open **… → Workspaces → Snapshots and templates** to name and preview a local snapshot, then restore one tab or the whole layout. Export a JSON template to share layouts and rules. During import, map its folders and displays to local resources.
+- Open **… → Workspaces → Snapshots and templates** to name and preview a local snapshot, then restore one tab or the whole layout. Export a JSON template to share layouts and rules without live window identities or agent session IDs. Import it as new tabs and map its executable paths, folders, backgrounds, and displays to local resources as needed.
 
 ### Restore windows and project launches
 
-- **… → Workspaces** saves groups and reconnects running windows to their recorded slots. In **Pending windows**, check each restore outcome, retry one window, or choose an open window when several look alike.
+- Under **… → Workspaces**, choose **Save groups** to record the layout and **Restore available windows** to reconnect running windows to their slots. Enable **Restore on startup** to do this automatically. In **Pending windows**, check each restore outcome, retry one window, or choose an open window when several look alike.
 - Under **… → Projects → Manage projects**, save launch commands with a program, arguments, working folder, and optional environment and title matching. Open a project to preview which windows can be reused and choose whether to start missing commands. A panel's **Link to project command** action associates a running window with its launcher.
 - Save the original Windows `.lnk` in **Launch shortcut** when a terminal or app opens through a custom, elevated, or sandboxed launcher. Turn on **Restore on startup** to reopen it. If the shortcut launches a different host, provide its exact startup window title.
 - To resume an agent conversation, turn on **Remember agent conversations for recovery** and use a project with supported hooks. Reopen the project or enable its startup option. **Pending windows** reports whether the expected session ID was confirmed and offers a saved conversation or a fresh start. [Conversation recovery setup](docs/AGENT-INTEGRATIONS.md#resume-after-a-reboot)
-- **Restore terminal workspace** can enable Windows Terminal's own window, tab, and pane persistence. **Save terminal history** captures available scrollback from a classic console or active Windows Terminal pane. Enable automatic text snapshots per panel and read the last capture after a restart. [Terminal layout and history](docs/AGENT-INTEGRATIONS.md#navigate-and-restore-windows-terminal)
+- **Restore terminal workspace** can enable Windows Terminal's own window, tab, and pane persistence in a settings file you select. WindowDock keeps a backup of that file. **Save terminal history** captures available scrollback from a classic console or active Windows Terminal pane. Enable automatic text snapshots per panel and read the last capture from its panel or **Saved groups** after a restart. [Terminal layout and history](docs/AGENT-INTEGRATIONS.md#navigate-and-restore-windows-terminal)
 
 ### Start a task and review its changes
 
@@ -117,12 +119,12 @@ Install Git and make it available on `PATH`. When a project command or hook supp
 
 1. Select **… → Projects → New agent for task**. Choose a repository, base branch, task name, and saved launcher. WindowDock creates a branch and Git worktree and saves its own project so you can relaunch it.
 2. Optionally add a GitHub or Linear issue link in the task or command editor. Use **Load issue** to fetch its title. GitHub uses authenticated `gh`. Linear uses a read-only API key supplied for the lookup or available as `WINDOWDOCK_LINEAR_API_KEY`.
-3. Check a completion in the bell's inbox to see counts of new and changed files. **Review worktree changes** shows staged, unstaged, untracked, and committed changes since the task started. Open a comparison in VS Code or a Git patch in Notepad when VS Code is unavailable. Counts describe the entire worktree, including changes made by other agents sharing it.
+3. Check a completion in the bell's inbox to see counts of new and changed files. **Review worktree changes** shows staged, unstaged, and untracked changes, plus commits since the starting point for tasks with a saved base commit. Open a comparison in VS Code or a Git patch in Notepad when VS Code is unavailable. Counts describe the entire worktree, including changes made by other agents sharing it.
 4. In the review, use **Load PR checks** to see a matching pull request, review status, and check results. Select a failed check and use **Open check** to see its details. [Task issues and review setup](docs/AGENT-INTEGRATIONS.md#task-issues-and-review)
 
 ### Change appearance and keep Windows awake
 
-- **… → View → Appearance** previews themes, including animated Light Beams. Use **Tab background** to select a color, image, GIF, or transparency. The color picker supports HEX, RGB, HSV, and opacity.
+- **… → View → Appearance** previews Graphite, Light, Frosted glass, Clear glass, and animated Light Beams. Use **Tab background** to select a color, image, GIF, or transparency. The color picker supports HEX, RGB, HSV, and opacity.
 - **View → Color and transparency** styles the toolbar, tabs, and window panels with solid colors or static and animated gradients. Set individual overrides in a panel or tab menu. Window panels also offer a title text color and opacity for compatible docked applications.
 - Use **… → Prevent sleep** while WindowDock is open, while a window is in the workspace, or while a connected agent reports that it is working. Windows can still turn off the display.
 
@@ -142,7 +144,7 @@ The toolbar bell opens **Inbox** for unread requests, errors, and completions, *
 
 Select an entry or use `Ctrl+Alt+J` to reach an agent. When several sessions share one Windows Terminal window, open **Agent integrations → Sessions** to bind each session to a panel and a uniquely named terminal tab or pane.
 
-Enable **View → Agent notifications in Windows** for background alerts, with an optional completion alert. Clicking an alert highlights its destination for four seconds. The entry stays unread until WindowDock confirms the transition. Use **Rebind** if the session moved or **Restore window** if its window closed. [Agent routing and privacy](docs/AGENT-INTEGRATIONS.md#routing-and-privacy)
+Enable **View → Agent notifications in Windows** for background alerts, with an optional completion alert. Clicking a hook notification highlights its destination for four seconds. The entry stays unread until WindowDock confirms the transition. Use **Rebind** if the session moved or **Restore window** if its window closed. Cloud agent alerts open the matched session in **Cloud agents**. [Agent routing and privacy](docs/AGENT-INTEGRATIONS.md#routing-and-privacy)
 
 ### Connect optional agent services
 
@@ -153,17 +155,19 @@ Open **… → Agent services** for these integrations. [Credentials and setup](
 | GitHub Copilot cloud agent | See existing tasks for selected repositories and open a task or its pull request. |
 | Claude Managed Agents | See session activity, filter for work that needs attention, and open the session in Claude Console. |
 | Ollama | Preview the agent events and Git filenames for a project or workspace. Generate a summary using a model installed in your local Ollama instance. |
-| Local MCP | Copy a VS Code configuration for read-only access to the active profile's workspaces and agent statuses under the same Windows account. |
+| Local MCP | Enable the integration and copy its VS Code configuration for read-only access to the active profile's workspaces and agent statuses. The MCP client connects over stdio and WindowDock uses a same-user named pipe. |
 
 ## Updates, profiles, and uninstall
 
-Use **Update** in the toolbar to check for a stable Windows x64 release. WindowDock also checks automatically. The update card links to the changelog and returns after 24 hours or the next launch if dismissed. Installation checks the ZIP, restarts in the same folder with your saved groups and settings, and opens a **What's new** tab.
+Use **Update** in the toolbar to check for a stable Windows x64 release. WindowDock checks on startup and every four hours. The update card links to the changelog and returns after 24 hours or the next launch if dismissed. Choose **Install** to verify the ZIP and restart in the same folder with your saved groups and settings. WindowDock opens a **What's new** tab afterward.
+
+For a manual upgrade, back up the active profile, close WindowDock, and extract the full archive into the existing program folder. Keep `data/` or continue launching with your custom profile path. Keeping the executable path lets already configured hooks find it. If you move it, run **Agent integrations → Set up** again. Use `scoop update windowdock` for installations managed by Scoop.
 
 ### Reset profile data
 
 Choose **… → Clear profile data** and select the categories to reset. For example, choose **Window positions and layouts** to reset the arrangement, **Startup launches** to stop automatic launches while keeping saved commands, or **Pending windows** to forget windows waiting to reconnect.
 
-You can also reset all saved windows, projects and shortcuts, capture rules, appearance, app preferences, agent data, terminal text snapshots, workspace snapshots, and logs. Select every category for a fresh profile. **Clear and restart** returns connected windows to the desktop while WindowDock clears the selected data in the active profile.
+You can also reset all saved windows, projects and shortcuts, capture rules, appearance, app preferences, agent data, terminal text snapshots, workspace snapshots, and logs. Select every category for a fresh profile. **Clear and restart** returns connected windows to the desktop while WindowDock clears the selected data in the active profile. Use **Remove setup** in each configured project to remove WindowDock's callbacks.
 
 ### Uninstall a portable copy
 
@@ -256,7 +260,7 @@ The current stack is **.NET 10 LTS, C# 14, and Avalonia 12.1.6**.
 
 ## Limits and recovery
 
-Some protected, fullscreen, and GPU-rendered apps work best as linked windows. Original windows retain their native menus, IME, popups, and input. Windows permissions govern which apps WindowDock can manage.
+Some protected, fullscreen, and GPU-rendered apps work best as linked windows. Support for popups, IME, and scrolling depends on the application and its window host. Windows permissions govern which apps WindowDock can manage.
 
 Normal shutdown restores native window state. A local recovery journal and guardian process attempt restoration after an unexpected exit. Keep the application folder and `data` available during recovery.
 
