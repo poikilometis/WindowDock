@@ -71,6 +71,14 @@ jobs:
         run: |
           rustup toolchain install 1.100.1 --profile minimal --component clippy --component rustfmt
           rustup toolchain install 1.100.0 --profile minimal --component clippy
+      - name: Test macOS Accessibility operations when already permitted
+        id: macos_accessibility
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          WINDOWDOCK_MACOS_LIVE_TEST: if-granted
+        run: cargo +1.100.1 test --locked -p windowdock-macos --test live_desktop -- --nocapture
       - name: Check formatting and lint the locked workspace
         run: |
           cargo +1.100.1 fmt --all -- --check
@@ -78,12 +86,6 @@ jobs:
           cargo +1.100.0 clippy --locked --workspace --all-targets -- -D warnings
       - name: Test native build
         run: cargo +1.100.1 test --locked --workspace
-      - name: Test macOS Accessibility operations when already permitted
-        if: runner.os == 'macOS'
-        timeout-minutes: 3
-        env:
-          WINDOWDOCK_MACOS_LIVE_TEST: if-granted
-        run: cargo +1.100.1 test --locked -p windowdock-macos --test live_desktop -- --nocapture
       - name: Test the X11 backend with a real X server and window manager
         if: runner.os == 'Linux'
         run: |
@@ -230,6 +232,9 @@ jobs:
           else
             test "$status" = 0
           fi
+      - name: Require macOS Accessibility fixture success
+        if: runner.os == 'macOS' && steps.macos_accessibility.outcome == 'failure'
+        run: exit 1
 
   macos-desktop:
     name: macOS Accessibility fixture

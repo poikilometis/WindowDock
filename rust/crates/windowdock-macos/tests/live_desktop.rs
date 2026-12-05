@@ -7,6 +7,8 @@ fn main() -> std::io::Result<()> {
         time::{Duration, Instant},
     };
 
+    use objc2::rc::autoreleasepool;
+    use objc2_app_kit::{NSRunningApplication, NSWorkspace};
     use objc2_core_foundation::{CFRunLoop, kCFRunLoopDefaultMode};
     use windowdock_platform::{Permission, Rect, WindowId};
 
@@ -54,10 +56,21 @@ fn main() -> std::io::Result<()> {
         }
     }
 
-    fn wait_for<T>(mut sample: impl FnMut() -> io::Result<Option<T>>) -> io::Result<T> {
+    fn wait_for<T>(
+        fixture: &mut Fixture,
+        stage: &str,
+        mut sample: impl FnMut() -> io::Result<Option<T>>,
+    ) -> io::Result<T> {
         let deadline = Instant::now() + Duration::from_secs(8);
         while Instant::now() < deadline {
-            if let Some(result) = sample()? {
+            if let Some(status) = fixture.0.try_wait()? {
+                return Err(io::Error::other(format!(
+                    "{stage}: fixture exited with {status}."
+                )));
+            }
+            let result = sample()
+                .map_err(|error| io::Error::new(error.kind(), format!("{stage}: {error}")))?;
+            if let Some(result) = result {
                 return Ok(result);
             }
             // SAFETY: this is the system-defined run-loop mode for the test's main thread.
@@ -67,8 +80,33 @@ fn main() -> std::io::Result<()> {
         }
         Err(io::Error::new(
             io::ErrorKind::TimedOut,
-            "The fixture window did not reach the expected state.",
+            format!("{stage}: fixture PID {} timed out.", fixture.0.id()),
         ))
+    }
+
+    fn registration(pid: u32) -> String {
+        autoreleasepool(|_| {
+            let Some(app) =
+                NSRunningApplication::runningApplicationWithProcessIdentifier(pid as i32)
+            else {
+                return "The fixture PID is absent from AppKit".into();
+            };
+            format!(
+                "AppKit activation policy {:?}, launch date {}, finished launching {}, active {}",
+                app.activationPolicy(),
+                app.launchDate().is_some(),
+                app.isFinishedLaunching(),
+                app.isActive()
+            )
+        })
+    }
+
+    fn is_frontmost(pid: u32) -> bool {
+        autoreleasepool(|_| {
+            NSWorkspace::sharedWorkspace()
+                .frontmostApplication()
+                .is_some_and(|app| app.processIdentifier() == pid as i32)
+        })
     }
 
     assert_eq!(
@@ -95,6 +133,7 @@ fn main() -> std::io::Result<()> {
     )?;
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/windows.swift");
     let fixture_path = contents.join("MacOS/WindowDockFixture");
+    let started = Instant::now();
     let status = Command::new("xcrun")
         .arg("swiftc")
         .arg(source)
@@ -106,21 +145,42 @@ fn main() -> std::io::Result<()> {
             "Could not compile the AppKit window fixture.",
         ));
     }
+    println!("Compiled AppKit fixture in {:.2?}.", started.elapsed());
 
-    let fixture = Fixture(Command::new(fixture_path).spawn()?);
-    let pid = Some(fixture.0.id());
-    let (first, second) = wait_for(|| {
+    let ready = directory.path().join("windows-ready");
+    let mut fixture = Fixture(Command::new(fixture_path).arg(&ready).spawn()?);
+    let pid = fixture.0.id();
+    println!("Launched AppKit fixture PID {pid}.");
+    wait_for(&mut fixture, "Start AppKit event loop", || {
+        Ok(ready.is_file().then_some(()))
+    })?;
+    println!("AppKit event loop started. Discovering both fixture windows.");
+
+    let mut fixture_titles = Vec::new();
+    let (first, second) = wait_for(&mut fixture, "Discover both AppKit fixture windows", || {
         let windows = backend.windows()?;
-        let first = windows
-            .iter()
-            .find(|window| window.process_id == pid && window.title == "WindowDock Fixture A");
-        let second = windows
-            .iter()
-            .find(|window| window.process_id == pid && window.title == "WindowDock Fixture B");
+        let owned = || {
+            windows
+                .iter()
+                .filter(|window| window.process_id == Some(pid))
+        };
+        fixture_titles = owned().map(|window| window.title.clone()).collect();
+        let first = owned().find(|window| window.title == "WindowDock Fixture A");
+        let second = owned().find(|window| window.title == "WindowDock Fixture B");
         Ok(first
             .zip(second)
             .map(|(first, second)| (first.clone(), second.clone())))
+    })
+    .map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!(
+                "{error} {}. WindowDock titles for this PID: {fixture_titles:?}.",
+                registration(pid)
+            ),
+        )
     })?;
+    println!("Discovered fixture windows A and B. Arranging window B.");
     let target = Rect {
         x: first.bounds.x.saturating_add(32),
         y: second.bounds.y,
@@ -146,8 +206,23 @@ fn main() -> std::io::Result<()> {
         first.bounds
     );
 
-    backend.focus(second.id)?;
-    wait_for(|| Ok((backend.focused()? == Some(second.id)).then_some(())))?;
+    println!("Arrangement verified. Requesting keyboard focus for fixture window B.");
+    let mut focused = None;
+    let focus = backend.focus(second.id).and_then(|()| {
+        wait_for(&mut fixture, "Verify keyboard focus on fixture window B", || {
+            focused = backend.focused()?;
+            Ok((focused == Some(second.id)).then_some(()))
+        })
+    }).map_err(|error| {
+        io::Error::new(error.kind(), format!(
+            "{error} Fixture frontmost: {}. Expected {:?} for B, last focused ID {focused:?}. Fixture A has ID {:?}.",
+            is_frontmost(pid), second.id, first.id,
+        ))
+    });
+    if let Err(error) = &focus {
+        eprintln!("{error}");
+    }
+    println!("Restoring fixture window B to its original bounds.");
     backend.restore(second.id)?;
     assert_eq!(
         backend
@@ -158,6 +233,7 @@ fn main() -> std::io::Result<()> {
             .bounds,
         second.bounds,
     );
+    focus?;
     println!("AppKit fixture discovery, selective arrangement, focus and restore passed.");
     Ok(())
 }
