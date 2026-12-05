@@ -167,7 +167,7 @@ impl Endpoint {
             match self.listener.accept() {
                 Ok((socket, _)) => {
                     verify_peer(&socket)?;
-                    socket.set_nonblocking(false)?;
+                    socket.set_nonblocking(true)?;
                     return Ok(Some(Stream {
                         socket,
                         deadline: Instant::now() + REQUEST_TIMEOUT,
@@ -224,7 +224,6 @@ fn client(install_dir: &Path, profile: &Path, suffix: &str) -> io::Result<Stream
     };
     let socket = UnixStream::from(fd);
     verify_peer(&socket)?;
-    socket.set_nonblocking(false)?;
     Ok(Stream { socket, deadline })
 }
 
@@ -337,8 +336,8 @@ fn wait_for(fd: &impl AsFd, flags: PollFlags, deadline: Instant) -> io::Result<b
             tv_nsec: time.subsec_nanos().into(),
         };
         match poll(&mut fds, Some(&timeout)) {
-            Ok(count) => return Ok(count != 0),
-            Err(Errno::INTR) => continue,
+            Ok(0) | Err(Errno::INTR) => continue,
+            Ok(_) => return Ok(true),
             Err(error) => return Err(error.into()),
         }
     }
@@ -349,19 +348,40 @@ struct Stream {
     deadline: Instant,
 }
 
+impl Stream {
+    fn transfer(
+        &mut self,
+        ready: PollFlags,
+        mut operation: impl FnMut(&mut UnixStream) -> io::Result<usize>,
+    ) -> io::Result<usize> {
+        // Darwin can reject socket timeout changes after a peer disconnects even while
+        // unread bytes remain queued. Nonblocking I/O can drain them without changing options.
+        loop {
+            remaining(self.deadline)?;
+            match operation(&mut self.socket) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    // A hangup also wakes poll. Retry the operation to read queued bytes or EOF,
+                    // or to report the socket's write error.
+                    if !wait_for(&self.socket, ready, self.deadline)? {
+                        return Err(io::Error::from(io::ErrorKind::TimedOut));
+                    }
+                }
+                result => return result,
+            }
+        }
+    }
+}
+
 impl Read for Stream {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.socket
-            .set_read_timeout(Some(remaining(self.deadline)?))?;
-        self.socket.read(buf)
+        self.transfer(PollFlags::IN, |socket| socket.read(buf))
     }
 }
 
 impl Write for Stream {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.socket
-            .set_write_timeout(Some(remaining(self.deadline)?))?;
-        self.socket.write(buf)
+        self.transfer(PollFlags::OUT, |socket| socket.write(buf))
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -380,6 +400,47 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
 mod tests {
     use super::*;
     use crate::{HookDelivery, Outbox, Provider, Status, deliver_hook, session_key};
+
+    #[test]
+    fn response_bytes_can_be_read_after_the_peer_disconnects() {
+        let (socket, mut peer) = UnixStream::pair().unwrap();
+        socket.set_nonblocking(true).unwrap();
+        peer.write_all(&2_u32.to_le_bytes()).unwrap();
+        peer.write_all(b"[]").unwrap();
+        drop(peer);
+        let mut stream = Stream {
+            socket,
+            deadline: Instant::now() + REQUEST_TIMEOUT,
+        };
+
+        let mut size = [0; 4];
+        let mut response = [0; 2];
+        stream.read_exact(&mut size).unwrap();
+        stream.read_exact(&mut response).unwrap();
+        assert_eq!(u32::from_le_bytes(size), 2);
+        assert_eq!(&response, b"[]");
+        assert_eq!(stream.read(&mut response).unwrap(), 0);
+    }
+
+    #[test]
+    fn partial_response_does_not_restart_the_request_deadline() {
+        let (socket, mut peer) = UnixStream::pair().unwrap();
+        socket.set_nonblocking(true).unwrap();
+        peer.write_all(b"[").unwrap();
+        let mut stream = Stream {
+            socket,
+            deadline: Instant::now() + Duration::from_millis(50),
+        };
+
+        let mut response = [0; 2];
+        let failure = stream.read_exact(&mut response).unwrap_err();
+        assert_eq!(failure.kind(), io::ErrorKind::TimedOut);
+        peer.write_all(b"]").unwrap();
+        assert_eq!(
+            stream.read(&mut response).unwrap_err().kind(),
+            io::ErrorKind::TimedOut
+        );
+    }
 
     #[test]
     fn profile_scoped_round_trip_rejects_duplicate_listeners_and_recovers_stale_socket() {
