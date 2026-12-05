@@ -30,6 +30,7 @@ const CHOOSE: u16 = 307;
 const NEW: u16 = 308;
 const DETAIL: u16 = 309;
 const STATUS: u16 = 310;
+const LINK_EXTERNALLY: u16 = 311;
 
 #[derive(Clone, PartialEq, Eq)]
 struct Row {
@@ -341,13 +342,14 @@ fn bind(desktop: &mut Desktop, owner: HWND, saved: &SavedPanel) -> io::Result<bo
                 .map(|window| format!("{} · {}", window.title, window.process_name)),
         )
         .collect::<Vec<_>>();
-    let Some(index) = choose_row(
+    let Some((index, linked)) = choose_row(
         owner,
         locale,
         "Recovery.ChooseOpenWindow",
         "SessionDialogs.AmbiguousSessionsAreNotLinkedAutomatically",
         "SessionDialogs.Link",
         &selections,
+        Some((docked.len(), saved.linked)),
     )?
     else {
         return Ok(false);
@@ -358,7 +360,9 @@ fn bind(desktop: &mut Desktop, owner: HWND, saved: &SavedPanel) -> io::Result<bo
     if let Some(panel) = docked.get(index) {
         desktop.bind_docked_role(saved, &panel.id, "RecoveryReport.ManualAttached")?;
     } else if let Some(candidate) = candidates.get(index - docked.len()) {
-        desktop.session.attach_saved(&saved.id, candidate)?;
+        desktop
+            .session
+            .attach_saved_in_mode(&saved.id, candidate, linked)?;
         let projects = read_projects(&desktop.session.profile).map_err(io::Error::other)?;
         desktop.observe_reattached(
             saved,
@@ -384,8 +388,10 @@ fn choose_row(
     help: &str,
     approve: &str,
     rows: &[String],
-) -> io::Result<Option<usize>> {
-    let mut template = DialogTemplate::new(locale.get(title), [464, 205]);
+    link_option: Option<(usize, bool)>,
+) -> io::Result<Option<(usize, bool)>> {
+    let footer = if link_option.is_some() { 201 } else { 181 };
+    let mut template = DialogTemplate::new(locale.get(title), [464, footer + 24]);
     widgets::label(&mut template, [10, 8, 444, 26], locale.get(help));
     widgets::list(&mut template, ROWS, [10, 38, 444, 136], false);
     if rows.is_empty() {
@@ -395,12 +401,36 @@ fn choose_row(
             locale.get("BasicDialogs.NoMatches"),
         );
     }
-    widgets::footer(&mut template, locale, 181, locale.get(approve));
+    if link_option.is_some() {
+        widgets::check(
+            &mut template,
+            LINK_EXTERNALLY,
+            [10, 178, 444, 16],
+            locale.get("Compatibility.LinkWindow"),
+        );
+    }
+    widgets::footer(&mut template, locale, footer, locale.get(approve));
+    let update_link_option = |dialog: Dialog| {
+        if let Some((first_unattached, _)) = link_option {
+            let available = dialog
+                .selected(ROWS, false)
+                .first()
+                .is_some_and(|&index| index >= first_unattached && index < rows.len());
+            dialog.enable(LINK_EXTERNALLY, available);
+        }
+    };
     let result = Cell::new(None);
     widgets::show(owner, template, &|dialog, event| match event {
         Event::Init => {
             dialog.rows(ROWS, rows, false);
             dialog.enable(OK, !rows.is_empty());
+            if let Some((_, linked)) = link_option {
+                dialog.check(LINK_EXTERNALLY, linked);
+                update_link_option(dialog);
+            }
+        }
+        Event::Command { id: ROWS, code } if u32::from(code) == LBN_SELCHANGE => {
+            update_link_option(dialog);
         }
         Event::Command { id, code } if id == OK || id == ROWS && u32::from(code) == LBN_DBLCLK => {
             if let Some(index) = dialog
@@ -409,7 +439,10 @@ fn choose_row(
                 .copied()
                 .filter(|index| *index < rows.len())
             {
-                result.set(Some(index));
+                let linked = link_option.is_some_and(|(first_unattached, _)| {
+                    index >= first_unattached && dialog.checked(LINK_EXTERNALLY)
+                });
+                result.set(Some((index, linked)));
                 dialog.done();
             }
         }
@@ -460,9 +493,10 @@ fn choose_conversation(
         "RecoveryReport.ChooseConversationHelp",
         "Workflow.Open",
         &rows,
+        None,
     )?;
     Ok(choice
-        .and_then(|index| sessions.get(index))
+        .and_then(|(index, _)| sessions.get(index))
         .map(|session| ResumeChoice::SavedSession(session.key.clone())))
 }
 

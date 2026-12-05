@@ -39,6 +39,10 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo +1.100.0 clippy --locked --workspace --all-targets -- -D warnings
+      - name: Test Windows window compatibility and export reports
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'windowdock-compatibility'
+          cargo test --locked -p windowdock-windows --test native_windows -- --compatibility-fixture $output
       - name: Test Windows x64, portable updates, and migration from 0.3.0
         run: |
           $legacy = Join-Path $env:RUNNER_TEMP 'WindowDock-0.3.0-win-x64.zip'
@@ -84,6 +88,7 @@ jobs:
           name: windows-test-reports
           path: |
             artifacts/rust-portable-*/**/update-failed.txt
+            ${{ runner.temp }}/windowdock-compatibility/*.json
           if-no-files-found: ignore
           retention-days: 14
       - name: Upload release assets

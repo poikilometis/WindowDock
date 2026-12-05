@@ -18,6 +18,10 @@ The report contains executable basenames, Win32 class names, current window and 
 
 ## Test matrix
 
+Windows CI exercises two controlled Win32 windows. One uses legacy DPI awareness and a native Edit control with an associated IME context. The other opts out of redirected DWM bitmaps and uses per-monitor DPI awareness. The test verifies the reported window metadata, preservation of the Edit context through docking and resizing, and restoration of the original owner, geometry, and styles. Download the targeted JSON files from the run's `windows-test-reports` artifact.
+
+The fixture exercises DPI awareness modes on the runner's display. The multi-monitor and active IME candidate scenarios below use a desktop with those devices and input methods configured. Use an application that renders actual GPU content to reproduce a rendering issue.
+
 | Case | Reproduction | Record |
 | --- | --- | --- |
 | Standard window | Add a disposable Notepad or Explorer window. Resize the workspace, switch tabs, then remove the window. | Input and scrolling continue to work. Removing the window restores its native frame and placement. |
@@ -30,6 +34,6 @@ The report contains executable basenames, Win32 class names, current window and 
 
 An observation such as `higher_target_integrity` or `compositor_sensitive_style` flags a condition worth checking. Win32 metadata cannot establish the rendering backend or determine how a particular IME positions its candidate window. A `null` value means Windows could not supply the metadata. `GetDpiForWindow` reports DPI according to the target window's own awareness. [Microsoft window DPI API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getdpiforwindow)
 
-If embedding leaves a window blank or breaks input, remove it from the workspace and add it as a linked window. If Windows refuses linked actions for a protected target, keep the target outside the workspace. Closing WindowDock normally restores its embedded windows. After a crash, the recovery journal and guardian can restore them if the application and its profile remain available.
+If embedding leaves a window blank or breaks input, choose **Link without docking** from its panel menu. To recover a pending window, choose **Workspaces → Pending windows → Choose open window** and enable **Link without docking**. This retains the saved role and its settings. WindowDock checks known integrity levels before trying to embed a higher-integrity window. Protected windows may also limit actions in linked mode. Closing WindowDock normally restores embedded windows. After a crash, the recovery journal and guardian can restore them if the application and its profile remain available.
 
 Include exact steps, expected behavior, actual behavior, one targeted JSON report, and whether the issue reproduces in linked mode when filing an issue. The display, GPU, and IME sequences require testing on the affected Windows desktop.

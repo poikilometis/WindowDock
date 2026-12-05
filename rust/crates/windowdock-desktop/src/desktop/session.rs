@@ -482,11 +482,20 @@ impl Session {
     }
 
     pub fn attach_saved(&mut self, role: &str, candidate: &WindowCandidate) -> io::Result<()> {
-        self.attach_saved_inner(role, candidate, false)
+        self.attach_saved_inner(role, candidate, false, None)
+    }
+
+    pub fn attach_saved_in_mode(
+        &mut self,
+        role: &str,
+        candidate: &WindowCandidate,
+        linked: bool,
+    ) -> io::Result<()> {
+        self.attach_saved_inner(role, candidate, false, Some(linked))
     }
 
     pub fn replace_saved(&mut self, role: &str, candidate: &WindowCandidate) -> io::Result<()> {
-        self.attach_saved_inner(role, candidate, true)
+        self.attach_saved_inner(role, candidate, true, None)
     }
 
     fn attach_saved_inner(
@@ -494,6 +503,7 @@ impl Session {
         role: &str,
         candidate: &WindowCandidate,
         replace: bool,
+        linked: Option<bool>,
     ) -> io::Result<()> {
         let index = self
             .profile
@@ -510,7 +520,7 @@ impl Session {
             return Err(io::Error::other("The window is already connected."));
         }
         let workspace = panel.workspace_id.clone();
-        let linked = panel.linked;
+        let linked = linked.unwrap_or(panel.linked);
         let slot = if previous.is_some() {
             panel.order
         } else {
@@ -527,6 +537,7 @@ impl Session {
         }
         let panel = &mut self.profile.groups.panels[index];
         panel.order = slot;
+        panel.linked = linked;
         if !is_original_window(
             panel,
             candidate.handle.0 as i64,

@@ -54,6 +54,26 @@ struct SecurityContext {
     integrity_rid: Option<u32>,
 }
 
+impl SecurityContext {
+    fn above(self, other: Self) -> bool {
+        self.integrity_rid
+            .zip(other.integrity_rid)
+            .is_some_and(|(target, reporter)| target > reporter)
+    }
+}
+
+pub(crate) fn require_embedding_access(target_pid: u32) -> io::Result<()> {
+    let target = security_context(target_pid);
+    let reporter = security_context(std::process::id());
+    if target.above(reporter) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Windows protects this window with a higher integrity level. Choose Link without docking to keep it on the desktop.",
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Default)]
 struct ProcessMetadata {
     executable_name: Option<String>,
@@ -279,11 +299,7 @@ fn inspect(
     if start.is_none() {
         metadata.observations.push("process_identity_unavailable");
     }
-    if reporter
-        .integrity_rid
-        .zip(metadata.security.integrity_rid)
-        .is_some_and(|(host, target)| target > host)
-    {
+    if metadata.security.above(reporter) {
         metadata.observations.push("higher_target_integrity");
     } else if reporter.elevated == Some(false) && metadata.security.elevated == Some(true) {
         metadata.observations.push("elevated_target");
@@ -410,6 +426,24 @@ mod tests {
         let security = security_context(std::process::id());
         assert!(security.elevated.is_some());
         assert!(security.integrity_rid.is_some());
+    }
+
+    #[test]
+    fn integrity_preflight_requires_a_known_higher_target() {
+        let standard = SecurityContext {
+            elevated: Some(false),
+            integrity_rid: Some(0x2000),
+        };
+        let elevated = SecurityContext {
+            elevated: Some(true),
+            integrity_rid: Some(0x3000),
+        };
+        let unknown = SecurityContext::default();
+        assert!(elevated.above(standard));
+        assert!(!standard.above(elevated));
+        assert!(!standard.above(standard));
+        assert!(!unknown.above(standard));
+        assert!(!elevated.above(unknown));
     }
 
     #[test]

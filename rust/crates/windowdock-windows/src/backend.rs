@@ -192,6 +192,7 @@ impl DockHost {
                 "The window is busy or full-screen. Keep it linked on the desktop.",
             ));
         }
+        crate::diagnostics::require_embedding_access(candidate.process_id)?;
 
         let record = Docked::snapshot(candidate.clone(), self.host)?;
         if self.guardian.is_some() {

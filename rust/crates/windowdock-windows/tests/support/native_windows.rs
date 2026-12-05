@@ -42,6 +42,10 @@ pub fn run() -> std::io::Result<()> {
             foreign_window_fixture();
             Ok(())
         }
+        [command, output] if command == "--compatibility-fixture" => {
+            compatibility::run(Path::new(output))
+        }
+        [command] if command == "--fixture-compatibility-windows" => compatibility::fixture(),
         [command, kind, title, result] if command == "--fixture-console" => {
             let result = Path::new(result);
             let outcome = console_fixture(kind == "alternate", title.to_str().unwrap(), result);
@@ -351,19 +355,33 @@ impl Drop for OwnWindow {
 }
 
 fn window(title: &str, x: i32, y: i32, width: i32, height: i32, owner: HWND) -> OwnWindow {
+    create_window(
+        title,
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        },
+        owner,
+        0,
+    )
+}
+
+fn create_window(title: &str, bounds: Rect, owner: HWND, extended_style: u32) -> OwnWindow {
     let title: Vec<_> = title.encode_utf16().chain([0]).collect();
     let instance = fixture_class();
     // SAFETY: use the registered fixture class, valid UTF-16 strings, and no create-data pointer.
     let handle = unsafe {
         CreateWindowExW(
-            0,
+            extended_style,
             FIXTURE_CLASS,
             title.as_ptr(),
             WS_OVERLAPPEDWINDOW,
-            x,
-            y,
-            width,
-            height,
+            bounds.x,
+            bounds.y,
+            bounds.width,
+            bounds.height,
             owner,
             null_mut(),
             instance,
@@ -405,12 +423,16 @@ unsafe extern "system" fn fixture_proc(
     // SAFETY: this callback receives only HWNDs of the registered fixture class. The
     // wheel value is an opaque property without memory ownership.
     unsafe {
+        if message == compatibility::CHECK_IME {
+            return compatibility::ime_context_preserved(window);
+        }
         if message == WM_MOUSEWHEEL && wparam != 0 {
             SetPropW(window, WHEEL_RECEIVED, wparam as _);
             return 0;
         }
         if message == WM_NCDESTROY {
             RemovePropW(window, WHEEL_RECEIVED);
+            compatibility::remove_ime_context(window);
         }
         DefWindowProcW(window, message, wparam, lparam)
     }
@@ -893,4 +915,6 @@ fn guardian_restores_after_host_termination() {
     assert_eq!(original_region(foreign.0 as HWND), initial_region);
     assert!(candidate_for(foreign, true).is_some());
 }
+#[path = "native_windows/compatibility.rs"]
+mod compatibility;
 mod terminal_fixture;
