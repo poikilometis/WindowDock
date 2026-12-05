@@ -62,7 +62,7 @@ case "$platform" in
 esac
 if $build_deb; then
     deb_version=${version/-/\~}
-    deb_asset="windowdock_${deb_version}_${deb_arch}.deb"
+    deb_asset="windowdock_${version}_${deb_arch}.deb"
 fi
 for planned in "$asset" ${deb_asset:+"$deb_asset"}; do
     if [[ -e "$output/$planned" || -L "$output/$planned" ||
@@ -206,33 +206,7 @@ else
 </plist>
 PLIST
     plutil -lint "$contents/Info.plist"
-    if [[ $mac_sign_identity == - ]]; then
-        codesign --force --sign - "$app"
-    else
-        codesign --force --options runtime --timestamp --sign "$mac_sign_identity" "$app"
-        # Apple Developer ID CA and Developer ID Application certificate extensions.
-        developer_id_requirement='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13]'
-        codesign --verify --test-requirement "$developer_id_requirement" "$app" \
-            || fail 'Sign WindowDock with a Developer ID Application certificate.'
-    fi
-    codesign --verify --deep --strict "$app"
-    if [[ -n $mac_notary_profile ]]; then
-        ditto -c -k --keepParent "$app" "$work/notarization.zip"
-        notarization_exit=0
-        xcrun notarytool submit "$work/notarization.zip" --wait \
-            --keychain-profile "$mac_notary_profile" --output-format json > "$work/notary.json" \
-            || notarization_exit=$?
-        status="$(plutil -extract status raw -o - "$work/notary.json" 2>/dev/null || true)"
-        if [[ $notarization_exit != 0 || $status != Accepted ]]; then
-            request_id="$(plutil -extract id raw -o - "$work/notary.json" 2>/dev/null || true)"
-            if [[ -n $request_id ]]; then
-                fail "Apple notarization returned ${status:-an error} for request $request_id. Check the request with xcrun notarytool log."
-            fi
-            fail "Apple notarization returned no accepted request (exit status $notarization_exit)."
-        fi
-        xcrun stapler staple "$app"
-        xcrun stapler validate "$app"
-    fi
+    bash "$repo/tools/sign-macos-app.sh" "$app" "$work"
     ditto -c -k --keepParent "$app" "$work/$asset"
 fi
 

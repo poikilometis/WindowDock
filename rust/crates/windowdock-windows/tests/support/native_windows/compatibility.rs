@@ -16,8 +16,11 @@ use windows_sys::Win32::{
 
 use super::{create_window, fixture_class, owner, pump, rect, start_child, styles};
 
+#[path = "composition.rs"]
+mod composition;
 #[path = "integrity.rs"]
 mod integrity;
+pub(super) use composition::{DRAW_COMPOSITION, draw_composition, remove_composition};
 pub(super) use integrity::restricted_attach;
 
 pub(super) const CHECK_IME: u32 = WM_APP + 41;
@@ -73,6 +76,7 @@ pub(super) fn fixture() -> io::Result<()> {
         ShowWindow(compositor.0, SW_SHOWNOACTIVATE);
         (editor, compositor)
     };
+    composition::install(compositor.0)?;
     println!(
         "COMPATIBILITY {} {}",
         editor.0 as isize, compositor.0 as isize
@@ -172,6 +176,7 @@ pub(super) fn run(output: &Path) -> io::Result<()> {
             .any(|flag| flag == "compositor_sensitive_style")
     );
     check_ime(edit);
+    let before_frame = composition::verify(compositor, 0, "before docking")?;
 
     let host = super::window(
         "WindowDock compatibility host",
@@ -209,8 +214,10 @@ pub(super) fn run(output: &Path) -> io::Result<()> {
         ],
     )?;
     check_ime(edit);
+    let docked_frame = composition::verify(compositor, 1, "while docked")?;
     backend.release_all()?;
     check_ime(edit);
+    let restored_frame = composition::verify(compositor, 2, "after restoration")?;
     for (index, window) in [edit, compositor].into_iter().enumerate() {
         let actual = (owner(window), styles(window), rect(window.0 as HWND));
         assert_eq!(actual, original[index]);
@@ -220,6 +227,17 @@ pub(super) fn run(output: &Path) -> io::Result<()> {
     assert_eq!(restored["bounds"], aware["bounds"]);
     println!(
         "PASS mixed DPI awareness, retained native Edit input context, and nonredirected window restoration"
+    );
+    fs::write(
+        output.join("directcomposition-frames.json"),
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "rasterizer": "D3D11 WARP",
+            "verification": "readback from DirectComposition surface and compositor commit completion",
+            "frames": [before_frame, docked_frame, restored_frame],
+        }))?,
+    )?;
+    println!(
+        "PASS DirectComposition surface renders and commits red, green, and blue WARP frames across docking and restoration"
     );
     integrity::run(edit, &unaware)?;
     Ok(())

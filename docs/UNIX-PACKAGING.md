@@ -39,6 +39,22 @@ bash tools/package-unix.sh dist/signed
 
 Omit the profile for a Developer ID-signed build without submission to Apple's service. Keep the certificate's private key and notary credentials in the keychain. If a submission fails and the script returns a request ID, read Apple's report with `xcrun notarytool log <id> --keychain-profile windowdock-notary`.
 
+## GitHub Releases
+
+Release tags build and verify the Linux portable archive and `.deb` on x64 and arm64 alongside the Windows and source archives. GitHub Releases receives one SHA-256 file per package. The Debian package metadata sorts `-rc`, `-beta`, and `-alpha` versions before the corresponding stable version. The download filename keeps the product's SemVer spelling.
+
+The regular macOS CI artifacts are development builds with an ad-hoc signature. To include notarized macOS packages in a tagged release, create a GitHub Actions environment named `macos-distribution` for release tags. Add these environment secrets before enabling the repository variable `WINDOWDOCK_MACOS_DISTRIBUTION` with value `true`:
+
+| Secret | Value |
+| --- | --- |
+| `APPLE_CERTIFICATE_BASE64` | Base64 of a password-protected `.p12` containing one Developer ID Application identity and private key |
+| `APPLE_CERTIFICATE_PASSWORD` | Password for the `.p12` |
+| `APPLE_NOTARY_KEY_BASE64` | Base64 of an App Store Connect team API private key (`.p8`) authorized for notarization |
+| `APPLE_NOTARY_KEY_ID` | Key ID for that team API key |
+| `APPLE_NOTARY_ISSUER_ID` | Issuer ID for the App Store Connect team |
+
+The signing jobs use an ephemeral keychain on the two hosted Mac runners. Each starts from the native package built and tested for that tag. Publication waits for a verified Developer ID signature and a valid stapled Apple ticket on both architectures. [GitHub runner keychain documentation](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications) · [Apple notarization documentation](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow/)
+
 ## Desktop tests
 
 Unix CI compiles and tests the native x64 and arm64 targets and smoke-tests the extracted packages. The Linux jobs run X11 fixtures with Xvfb and Openbox and a Wayland fixture with headless Sway. The macOS jobs verify the bundle signature and architecture and check that an untrusted app exits with an Accessibility error when asked to list windows.

@@ -4,6 +4,11 @@ on:
     branches: [main, feature/platform-roadmap]
   pull_request:
     branches: [main]
+  workflow_call:
+    inputs:
+      notarize_macos:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       macos_desktop:
@@ -57,6 +62,7 @@ jobs:
         run: |
           MACOSX_DEPLOYMENT_TARGET=13.0 xcrun swiftc -swift-version 6 -parse-as-library \
             rust/crates/windowdock-macos/tests/fixtures/package_smoke.swift \
+            rust/crates/windowdock-macos/tests/fixtures/workspace_accessibility.swift \
             -o "$RUNNER_TEMP/windowdock-package-smoke"
       - name: Install Linux build and desktop fixture dependencies
         if: runner.os == 'Linux'
@@ -242,9 +248,64 @@ jobs:
           else
             test "$status" = 0
           fi
+      - name: Test compact macOS workspace names and keyboard navigation
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: |
+          status=0
+          "$RUNNER_TEMP/windowdock-package-smoke" "$RUNNER_TEMP/windowdock-package-test/WindowDock.app" \
+            --workspace-accessibility "$GITHUB_WORKSPACE/rust/crates/windowdock-l10n/locales" || status=$?
+          if [[ $status == 77 ]]; then
+            printf '%s\n' '::notice::macOS workspace Accessibility check skipped because the probe lacks a desktop session or an existing grant.'
+          else
+            test "$status" = 0
+          fi
       - name: Require macOS Accessibility fixture success
         if: runner.os == 'macOS' && steps.macos_accessibility.outcome == 'failure'
         run: exit 1
+
+  notarize-macos:
+    name: Notarize macOS ${{ matrix.arch }}
+    if: inputs.notarize_macos && github.ref_type == 'tag'
+    needs: native
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    environment: macos-distribution
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: macos-15-intel
+          - arch: arm64
+            runner: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-macos-${{ matrix.arch }}
+          path: candidate
+      - name: Sign, notarize and staple the verified package
+        env:
+          PACKAGE_ARCH: ${{ matrix.arch }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          mkdir notarized
+          archive="candidate/WindowDock-${RELEASE_TAG#v}-macos-$PACKAGE_ARCH.zip"
+          bash tools/notarize-macos-release.sh "$archive" notarized
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notarized-macos-${{ matrix.arch }}
+          path: notarized/*
+          if-no-files-found: error
+          retention-days: 14
 
   macos-desktop:
     name: macOS Accessibility fixture

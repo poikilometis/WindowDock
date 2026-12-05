@@ -436,6 +436,9 @@ unsafe extern "system" fn fixture_proc(
         if message == compatibility::CHECK_IME {
             return compatibility::ime_context_preserved(window);
         }
+        if message == compatibility::DRAW_COMPOSITION {
+            return compatibility::draw_composition(window, wparam);
+        }
         if message == WM_MOUSEWHEEL && wparam != 0 {
             SetPropW(window, WHEEL_RECEIVED, wparam as _);
             return 0;
@@ -443,6 +446,7 @@ unsafe extern "system" fn fixture_proc(
         if message == WM_NCDESTROY {
             RemovePropW(window, WHEEL_RECEIVED);
             compatibility::remove_ime_context(window);
+            compatibility::remove_composition(window);
         }
         DefWindowProcW(window, message, wparam, lparam)
     }

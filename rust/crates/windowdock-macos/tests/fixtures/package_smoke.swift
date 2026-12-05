@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 
-private struct SmokeError: LocalizedError {
+struct SmokeError: LocalizedError {
     let reason: String
     var errorDescription: String? { reason }
 }
@@ -25,8 +25,9 @@ struct PackageSmoke {
 
     private static func run() async throws {
         let arguments = CommandLine.arguments
-        guard arguments.count == 2 else {
-            throw SmokeError(reason: "Pass the path to the freshly extracted WindowDock.app.")
+        let testAccessibility = arguments.count == 4 && arguments[2] == "--workspace-accessibility"
+        guard arguments.count == 2 || testAccessibility else {
+            throw SmokeError(reason: "Pass WindowDock.app and optionally --workspace-accessibility CATALOG_DIRECTORY.")
         }
         let bundle = URL(fileURLWithPath: arguments[1], isDirectory: true).resolvingSymlinksInPath()
         let identifier = "io.github.poikilometis.WindowDock"
@@ -39,15 +40,40 @@ struct PackageSmoke {
         guard try onScreenWindows() != nil, CGMainDisplayID() != kCGNullDirectDisplay else {
             throw DesktopUnavailable()
         }
+        if testAccessibility {
+            guard WorkspaceAccessibility.isTrusted else {
+                print("The macOS workspace Accessibility check requires an existing Accessibility grant.")
+                exit(77)
+            }
+            let catalogs = try WorkspaceAccessibility.catalogs(at: URL(fileURLWithPath: arguments[3]))
+            let canPost = WorkspaceAccessibility.canPostKeyboard
+            if !canPost {
+                print("This runner lacks keyboard event posting permission. Checking workspace control names only.")
+            }
+            for catalog in catalogs {
+                try await smoke(bundle, language: catalog.language, activate: canPost) { application in
+                    try await WorkspaceAccessibility.verify(catalog, application: application, keyboard: canPost)
+                }
+            }
+        } else {
+            try await smoke(bundle, language: "en")
+        }
+    }
 
+    private static func smoke(
+        _ bundle: URL,
+        language: String,
+        activate: Bool = false,
+        verify: (@MainActor (NSRunningApplication) async throws -> Void)? = nil
+    ) async throws {
         let files = FileManager.default
         let profile = files.temporaryDirectory.appendingPathComponent("windowdock-smoke-\(UUID())", isDirectory: true)
         try files.createDirectory(at: profile, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? files.removeItem(at: profile) }
 
         let config = NSWorkspace.OpenConfiguration()
-        config.arguments = ["--data-dir", profile.path, "--language", "en"]
-        config.activates = false
+        config.arguments = ["--data-dir", profile.path, "--language", language]
+        config.activates = activate
         config.addsToRecentItems = false
         config.allowsRunningApplicationSubstitution = false
         config.createsNewApplicationInstance = true
@@ -74,6 +100,15 @@ struct PackageSmoke {
             let visible = windows.contains(where: { isMainWindow($0, of: pid) })
             if visible && windowWasVisible {
                 print("WindowServer reported the packaged WindowDock window for PID \(pid).")
+                try await verify?(application)
+                _ = application.forceTerminate()
+                let exitDeadline = clock.now + .seconds(3)
+                while !application.isTerminated && clock.now < exitDeadline {
+                    try await clock.sleep(for: .milliseconds(50))
+                }
+                guard application.isTerminated else {
+                    throw SmokeError(reason: "The launched WindowDock instance did not exit.")
+                }
                 return
             }
             windowWasVisible = visible

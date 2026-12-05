@@ -12,15 +12,19 @@ jobs:
     name: Validate release tag
     runs-on: windows-latest
     timeout-minutes: 5
+    outputs:
+      include_macos: ${{ steps.tag.outputs.include_macos }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
       - name: Require exact product version
+        id: tag
         shell: pwsh
         env:
           RELEASE_TAG: ${{ github.ref_name }}
+          INCLUDE_MACOS: ${{ vars.WINDOWDOCK_MACOS_DISTRIBUTION == 'true' }}
         run: |
           $version = ./tools/Get-WorkspaceVersion.ps1
           if ($env:RELEASE_TAG -cne "v$version") {
@@ -30,6 +34,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw 'The release tag must point to a commit already merged into main.'
           }
+          "include_macos=$env:INCLUDE_MACOS" >> $env:GITHUB_OUTPUT
   checks:
     name: Release checks
     needs: validate
@@ -38,9 +43,15 @@ jobs:
       contents: read
       id-token: write
       attestations: write
+  unix:
+    name: Unix release checks
+    needs: validate
+    uses: ./.github/workflows/unix.yml
+    with:
+      notarize_macos: ${{ needs.validate.outputs.include_macos == 'true' }}
   publish:
     name: Publish GitHub release
-    needs: checks
+    needs: [validate, checks, unix]
     runs-on: windows-latest
     timeout-minutes: 10
     environment:
@@ -59,34 +70,35 @@ jobs:
         with:
           name: release-assets
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-linux-*
+          merge-multiple: true
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.validate.outputs.include_macos == 'true'
+        with:
+          pattern: notarized-macos-*
+          merge-multiple: true
+          path: dist
       - name: Verify assets and checksums
+        env:
+          INCLUDE_MACOS: ${{ needs.validate.outputs.include_macos }}
         run: |
-          $version = ./tools/Get-WorkspaceVersion.ps1
-          foreach ($suffix in @('rust-win-x64', 'source')) {
-            $asset = "WindowDock-$version-$suffix.zip"
-            $path = Join-Path dist $asset
-            $checksum = (Get-Content -LiteralPath "$path.sha256" -Raw).Trim() -split '\s+', 2
-            if ($checksum.Count -ne 2 -or $checksum[0] -cnotmatch '^[0-9a-f]{64}$' -or
-                $checksum[1] -cne $asset -or
-                (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ine $checksum[0]) {
-              throw "Checksum mismatch: $asset"
-            }
-          }
+          ./tools/Get-VerifiedReleaseFiles.ps1 -Directory dist -IncludeMacOS:($env:INCLUDE_MACOS -ceq 'true') |
+            Select-Object Name, Length
           ./tools/Get-ReleaseNotes.ps1 -OutputPath ./artifacts/release-notes.md
       - name: Publish the verified release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
+          INCLUDE_MACOS: ${{ needs.validate.outputs.include_macos }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
-          $version = ./tools/Get-WorkspaceVersion.ps1
           $expected = [ordered]@{}
-          foreach ($suffix in @('rust-win-x64', 'source')) {
-            $zip = Join-Path dist "WindowDock-$version-$suffix.zip"
-            foreach ($asset in (Get-Item -LiteralPath $zip, "$zip.sha256")) {
-              $expected[$asset.Name] = $asset.FullName
-            }
+          foreach ($asset in (./tools/Get-VerifiedReleaseFiles.ps1 -Directory dist -IncludeMacOS:($env:INCLUDE_MACOS -ceq 'true'))) {
+            $expected[$asset.Name] = $asset.FullName
           }
           $files = @($expected.Values)
           $title = "WindowDock $env:RELEASE_TAG"
