@@ -7,7 +7,7 @@ use windows_sys::Win32::{
     UI::Input::KeyboardAndMouse::{SetFocus, VK_END, VK_F2, VK_HOME, VK_LEFT, VK_RIGHT},
 };
 
-use crate::desktop::ui::{Button, scaled};
+use crate::desktop::ui::{Button, redraw, scaled};
 
 use super::{Desktop, FIRST_TAB, MAX_TAB_BUTTONS};
 
@@ -70,9 +70,12 @@ impl Desktop {
         self.tabs.truncate(shown.len());
         let width = wanted.min(available);
         for (index, ((id, button), workspace)) in self.tabs.iter_mut().zip(shown).enumerate() {
+            let rebound = *id != workspace.id;
             id.clone_from(&workspace.id);
             if button.label != workspace.name {
                 button.label(workspace.name.clone());
+            } else if rebound {
+                redraw(button.hwnd);
             }
             button.position(Some(Rect::new(
                 margin + index as i32 * (width + margin),

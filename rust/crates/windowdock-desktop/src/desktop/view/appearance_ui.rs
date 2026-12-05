@@ -306,7 +306,7 @@ impl Desktop {
         }
     }
 
-    fn repaint_surfaces(&self) {
+    pub(super) fn repaint_surfaces(&self) {
         redraw(self.window);
         for button in &self.toolbar {
             redraw(button.hwnd);

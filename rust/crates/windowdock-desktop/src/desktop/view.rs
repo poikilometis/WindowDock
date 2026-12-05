@@ -352,6 +352,8 @@ impl Desktop {
         self.refresh_workspace_windows();
         self.cancel_agent_activation_if_changed();
         self.refresh_agent_controls();
+        // The parent clips child controls, so reused HWNDs need their own invalidation.
+        self.repaint_surfaces();
         Ok(())
     }
 
