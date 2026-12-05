@@ -17,25 +17,34 @@ By default the development build stores profiles in `data-rust` next to the exec
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
+cargo +1.100.0 clippy --locked --workspace --all-targets -- -D warnings
 cargo +1.100.0 test --locked --workspace
 ```
 
 Windows integration tests start their own applications and use temporary profiles. They require a graphical Windows session.
 
+The preview workflow verifies the portable ZIP, then runs the desktop integration suite against its extracted executable with `WINDOWDOCK_TEST_PACKAGED_EXE`. Individual integration tests still accept the Cargo-built executable by default.
+
 Run `./rust/tools/Package-Windows.ps1` to build a standalone Windows x64 ZIP and its SHA-256 file in `dist/rust/`. The packaged app uses the `data/` profile convention. Its migration command preserves the original executable path and the existing profile. [Portable package and migration guide](PORTABLE.md)
+
+Run `./rust/tools/Package-Source.ps1` to export the committed Rust workspace, lockfile, and resources. Extract the source archive and run `cargo check --locked --workspace --all-targets` from its `WindowDock/` directory.
 
 ## Migration status
 
 | Area | Implemented | Remaining for parity |
 |---|---|---|
-| Workspace desktop | Individual and bulk capture, previews and skip reports, overflow tabs, configurable global shortcuts, window search, rule-based capture and exclusions, foreground capture, magnet capture, linked windows, and layout undo. Startup reconnects unique live matches. | Verify physical magnet and foreground capture. Add worktree-specific search, drag panel reordering, and multi-selection. |
-| Layouts and displays | Grid, master, dual, stack, adaptive, saved custom splits, resize dividers, configurable window sizes and tab capacity, and linked-window placement on a chosen display. The main window can move between displays. | Add detached workspace windows with display profiles and virtual desktop controls. Verify physical monitor changes and mixed-DPI setups. |
-| Native window handling | Independent HWND ownership, batch placement, foreground-safe wheel routing, classic console alternate-buffer wheel input and history, and a watchdog that restores native state after a crash. Terminal history, Windows Terminal layout controls, and conditional sleep prevention are available from the UI. | Validate terminal pane routing on the installed Windows Terminal, broaden application compatibility, and wire opacity settings. |
-| Profile data | Version 4 settings and group roundtrip, prior schema migration, atomic writes and backups, selective reset with a normal restart, snapshot comparison and full or single-tab restore, and template file, folder, and display mapping. | Verify migration of display assignments against the full detached workspace UI. |
-| Localization and appearance | Eleven existing locale catalogs, display language selection, localized workspace controls, native dark and light palettes, and an animated pane-header highlight after confirmed navigation. | Localize remaining messages and editors. Port the full theme, background, gradient, and pane-border appearance. |
-| Agent sessions | Six project hook integrations, durable local inbox, confirmed panel routing, a compact inbox popup, opt-in read-only MCP, Copilot and Claude cloud sessions, and a preview for summaries through local Ollama. | Run provider hook diagnostics and cloud flows with real services, verify Windows notification delivery, and polish recovery reports and retry controls. |
-| Projects | Launch saved commands with optional hook setup, reopen Windows shortcuts, verify the expected conversation, and create Git worktrees and inspect their changes in the library. | Wire Git task creation and review into the app, complete project editing and issue lookups. |
-| Delivery | Native ZIP packaging, checksums, scoped uninstall, explicit migration from the .NET package, update prompts, rollback worker, and an active release-notes tab after installation. | Exercise release publication after the rest of the features pass parity checks. |
+| Workspace desktop | Individual, bulk, foreground, and magnet capture. Capture previews, exclusions, overflow tabs, linked windows, and configurable shortcuts. Search finds windows and filters by Git worktree. Drag panels to swap positions, fill an open area, or move a selection into the first free slots of another tab. Drag tabs to reorder them. | Verify physical magnet capture and foreground shortcuts across applications. |
+| Layouts and displays | Grid, master, dual, stack, adaptive, custom splits, dividers, limits, and native detached workspace windows. Display profiles restore panel order, sizes, and tab assignments for a matching monitor topology. A tab can be bound to the current Windows virtual desktop. | Validate physical monitor changes, mixed-DPI arrangements, and navigation across two Explorer virtual desktops. |
+| Native window handling | Independent HWND ownership, batched placement, inactive hover scrolling, opacity for compatible apps, and a watchdog that restores windows after a crash. The layout viewport clips partially visible panels while preserving their assigned native dimensions. Includes terminal text snapshots, Windows Terminal layout controls, and conditional sleep prevention. | Validate real Windows Terminal tab and pane routing and additional applications with IME, elevation, or GPU rendering. |
+| Profile data | Version 4 settings and groups, migration, atomic writes and backups, selective reset, snapshots, and templates with file, folder, and display mapping. | Exercise migration using a saved multi-monitor configuration on the corresponding hardware. |
+| Localization and appearance | Eleven built-in locales, OS display language selection, five themes with live preview, solid/image/GIF/transparent tab backgrounds, and static or flowing gradients for the header, tabs, and panel cards. Confirmed agent navigation highlights the full panel border. | Review the remaining diagnostics and ensure the new dialogs fit all languages at their minimum sizes. |
+| Agent sessions | Six project hook integrations, terminal and live-event diagnostics, optional conversation recall, durable local inbox with project headings and an attention filter, confirmed routing, read-only MCP, Copilot and Claude cloud sessions, and summaries through local Ollama. | Exercise live provider hooks, cloud credentials, and Windows notification clicks across the supported providers. |
+| Projects | Project and launcher editors, launch previews, startup recovery, Windows shortcuts, and reports for verified, mismatched, or unconfirmed conversations. Create a Git worktree from a saved launcher, look up GitHub or Linear issues, review PR checks and changes, and open a diff from the inbox. | Exercise private elevated launchers, live Linear lookups, and editor fallback on a machine with the supported editors. |
+| Delivery | Checked native Windows and Rust-only source archives, checksums, scoped uninstall, explicit migration from the .NET package, and a rollback worker. The updater recognizes stable Rust ZIPs through their `-rust-win-x64.zip` suffix and shows release notes after installation. | Exercise the tagged release workflow and Windows signature once feature and installation checks pass. |
+
+The 11 translation catalogs are UTF-8 JSON files in [windowdock-l10n/locales](crates/windowdock-l10n/locales/). Each preserves the 751 original messages. Cargo verifies matching keys and compiles the translations into the executable. Preserve placeholders such as `{0}` and `{agentId}` when editing translations.
+
+Existing OpenCode callbacks can continue sending status after migration. Run **Set up** for OpenCode in the Rust app before using **Test integration** with a plugin installed by the .NET version.
 
 The Win32 host synchronizes its panes during `WM_WINDOWPOSCHANGED` and keeps foreign HWNDs as owned top-level windows. [Window position message](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-windowposchanged) · [Top-level window owner API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowlongptrw)
 

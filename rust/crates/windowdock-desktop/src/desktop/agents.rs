@@ -1,3 +1,7 @@
+mod diagnostics;
+
+pub(super) use diagnostics::{HookTest, TestMode, TestState, same_project};
+
 use std::{
     io,
     path::{Path, PathBuf},
@@ -13,7 +17,7 @@ use std::{
 use windowdock_agent::{
     ActivityTracker, AgentSignal, HookProcess, Inbox, InboxContext, InboxEntry, InboxMode, Outbox,
     OutboxItem, PanelIdentity, PipeServer, SavedAgentSession, Status, WindowIdentity,
-    current_ticks, resolve_inbox_panel,
+    current_ticks, resolve_inbox_panel, resolve_panel,
 };
 use windowdock_profile::SavedPanel;
 use windows_sys::Win32::{
@@ -46,6 +50,8 @@ enum Request {
 pub(super) struct Agents {
     pub inbox: Inbox,
     pub activity: ActivityTracker,
+    pub activity_version: u64,
+    pub hook_test: Option<HookTest>,
     worker: AgentWorker,
 }
 
@@ -56,10 +62,16 @@ impl Agents {
             worker: AgentWorker::start(window, profile)?,
             inbox,
             activity: ActivityTracker::default(),
+            activity_version: 0,
+            hook_test: None,
         })
     }
 
-    pub fn drain(&mut self, session: &mut Session) -> Vec<InboxEntry> {
+    pub fn drain(
+        &mut self,
+        session: &mut Session,
+        remember_conversation: impl Fn(&str) -> bool,
+    ) -> Vec<InboxEntry> {
         let mut notifications = Vec::new();
         while let Ok(request) = self.worker.requests.try_recv() {
             let now = current_ticks();
@@ -72,7 +84,11 @@ impl Agents {
                     if Instant::now() >= expires {
                         continue;
                     }
-                    let (accepted, notification) = self.observe(session, signal, now);
+                    let (accepted, notification) = if signal.test_id.is_some() {
+                        (Some(self.observe_probe(session, &signal)), None)
+                    } else {
+                        self.observe(session, signal, now, &remember_conversation)
+                    };
                     if let Some(accepted) = accepted {
                         let _ = reply.try_send(accepted);
                     }
@@ -84,7 +100,22 @@ impl Agents {
                 }
             }
         }
+        if let Some(test) = &mut self.hook_test {
+            test.poll_timeout();
+        }
         notifications
+    }
+
+    fn observe_probe(&mut self, session: &Session, signal: &AgentSignal) -> bool {
+        self.hook_test.as_mut().is_some_and(|test| {
+            test.receive_probe(signal, || {
+                let panels = identities(session);
+                resolve_panel(signal, &panels, |panel| {
+                    unique_process_window(session, &panels, panel)
+                })
+                .map(|panel| diagnostics::target(panel, signal))
+            })
+        })
     }
 
     fn observe(
@@ -92,6 +123,7 @@ impl Agents {
         session: &mut Session,
         signal: AgentSignal,
         now: i64,
+        remember_conversation: impl Fn(&str) -> bool,
     ) -> (Option<bool>, Option<InboxEntry>) {
         let identity = identities(session);
         let outcome = self.activity.observe(
@@ -101,10 +133,19 @@ impl Agents {
             &mut self.inbox,
             now,
         );
-        if outcome.changed
-            && let Some(id) = &outcome.panel_id
-        {
-            store_binding(session, id, &signal);
+        if let Some(test) = &mut self.hook_test {
+            test.receive_live(
+                &signal,
+                identity
+                    .iter()
+                    .find(|panel| outcome.panel_id.as_deref() == Some(panel.id) && panel.live),
+            );
+        }
+        if outcome.changed {
+            self.activity_version = self.activity_version.wrapping_add(1);
+            if let Some(id) = &outcome.panel_id {
+                store_binding(session, id, &signal, remember_conversation(id));
+            }
         }
         let notification = outcome
             .inbox_id
@@ -220,7 +261,7 @@ pub(super) fn identities(session: &Session) -> Vec<PanelIdentity<'_>> {
         .collect()
 }
 
-fn unique_process_window(
+pub(super) fn unique_process_window(
     session: &Session,
     identities: &[PanelIdentity<'_>],
     candidate: &PanelIdentity<'_>,
@@ -233,17 +274,19 @@ fn unique_process_window(
         .filter(|panel| panel.live && panel.window.process == Some(process))
         .count()
         == 1
-        && session.catalog().is_ok_and(|windows| {
-            !windows.iter().any(|window| {
-                window.process_id == process.id as u32
-                    && (window.process_start_ticks == 0
-                        || window.process_start_ticks as i64 == process.start_ticks)
+        && session
+            .catalog_including_minimized(true)
+            .is_ok_and(|windows| {
+                !windows.iter().any(|window| {
+                    window.process_id == process.id as u32
+                        && (window.process_start_ticks == 0
+                            || window.process_start_ticks as i64 == process.start_ticks)
+                })
             })
-        })
 }
 
-fn store_binding(session: &mut Session, id: &str, signal: &AgentSignal) {
-    let remember = session.profile.settings.remember_agent_sessions;
+pub(super) fn store_binding(session: &mut Session, id: &str, signal: &AgentSignal, remember: bool) {
+    let remember = remember && session.profile.settings.remember_agent_sessions;
     let Some(panel) = session
         .profile
         .groups

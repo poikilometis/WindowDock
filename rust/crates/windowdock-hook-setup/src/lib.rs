@@ -9,6 +9,7 @@ mod disk;
 mod editor;
 mod installer;
 mod jsonc;
+mod verification;
 
 pub use installer::HookSetup;
 pub use windowdock_agent::Provider;

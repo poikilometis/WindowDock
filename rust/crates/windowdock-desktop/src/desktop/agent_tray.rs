@@ -21,6 +21,7 @@ const MAX_NOTIFICATIONS: usize = 64;
 pub(super) enum TrayAction {
     Open,
     Activate(String),
+    HookTest(String),
     Cloud(Box<Agent>),
 }
 

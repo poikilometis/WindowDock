@@ -219,6 +219,10 @@ impl Desktop {
         Ok(false)
     }
 
+    pub(super) fn saved_terminal_history_exists(&self, id: &str) -> bool {
+        has_history(self.session.path(), id)
+    }
+
     pub(super) fn open_saved_terminal_history(&mut self, id: &str) -> io::Result<()> {
         let panel = self.terminal_panel(id).ok_or_else(terminal_unavailable)?;
         let caption = if panel.alias.is_empty() {

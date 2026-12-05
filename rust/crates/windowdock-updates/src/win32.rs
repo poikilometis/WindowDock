@@ -32,7 +32,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use windows_sys::w;
 
 use crate::archive::{normalized, open_plain};
-use crate::release::{Version, invalid};
+use crate::release::{invalid, package_version};
 
 pub(crate) const LOCK_NAME: &str = ".windowdock-update.lock";
 const READY: *const u16 = w!("WindowDock.PortableUpdateReady");
@@ -445,7 +445,7 @@ pub fn product_version(path: &Path) -> io::Result<String> {
                 .collect::<Vec<_>>();
             if let Ok(value) = String::from_utf16(&utf16) {
                 let version = value.split('+').next().unwrap_or(&value);
-                if Version::parse(version).is_some() {
+                if package_version(version).is_some() {
                     return Ok(version.into());
                 }
             }

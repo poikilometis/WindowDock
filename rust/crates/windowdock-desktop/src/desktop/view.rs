@@ -1,23 +1,33 @@
 mod agent_ui;
+mod appearance_ui;
 mod capture_ui;
+mod dialog_widgets;
 mod display_ui;
 mod divider;
+mod gesture;
 mod hooks_ui;
 mod layout_ui;
 mod profile_ui;
 mod projects_ui;
 mod services_ui;
+mod task_ui;
 mod terminal_ui;
 mod update_ui;
+mod workspace_actions;
 pub(super) use agent_ui::HIGHLIGHT_TIMER;
 use agent_ui::TerminalActivation;
+pub(super) use appearance_ui::THEME_ACTION;
+use appearance_ui::ThemePicker;
 pub(super) use capture_ui::MAGNET_TIMER;
 use capture_ui::Magnet;
-pub(super) use display_ui::DISPLAY_TIMER;
-use display_ui::DisplayUi;
+pub(super) use display_ui::{DISPLAY_TIMER, PRESENTATION_EVENT};
+use display_ui::{DisplayUi, NOTICE_OPEN, NOTICE_RETURN};
 use divider::{ResizeDrag, layout_settings};
+use gesture::{Destination as MoveDestination, DropZone, Gesture, Selection};
 use projects_ui::ProjectsUi;
 use services_ui::ServicesUi;
+pub(super) use task_ui::TASK_EVENTS;
+use task_ui::TaskUi;
 use terminal_ui::TerminalUi;
 use update_ui::{CHECK, CLOSE_NOTES, NOTES, UpdateUi};
 pub(super) use update_ui::{UPDATE_ACTION, UpdateAction};
@@ -42,10 +52,11 @@ use super::{
     agent_card::AgentCard,
     agent_tray::Tray,
     agents::Agents,
+    appearance::{Appearance, Theme},
     dialogs::rename_tab,
     hotkeys::Hotkeys,
     session::Session,
-    ui::{Button, Font, Palette, draw_button, fill, native_rect, popup, redraw, scaled},
+    ui::{Button, Font, Palette, draw_button_surface, fill, native_rect, popup, redraw, scaled},
     window_dpi,
 };
 
@@ -57,6 +68,7 @@ const AGENTS: u16 = 5;
 const FIRST_TAB: u16 = 100;
 const FIRST_PANE: u16 = 1_000;
 const FIRST_LINK: u16 = 2_000;
+const FIRST_PANE_MENU: u16 = 3_000;
 const MAX_TAB_BUTTONS: usize = 32;
 
 const LAYOUTS: [(&str, &str); 6] = [
@@ -74,7 +86,32 @@ struct Pane {
     handle: WindowHandle,
     caption: String,
     header: Button,
+    menu: Button,
     open_link: Option<Button>,
+    outline: Option<Rect>,
+}
+
+#[derive(Clone, Copy)]
+struct ClientPlacement {
+    window: WindowHandle,
+    bounds: Rect,
+    clip: Rect,
+}
+
+impl ClientPlacement {
+    fn on_screen(self, origin: POINT) -> Placement {
+        let screen = |rect: Rect| ScreenRect {
+            x: origin.x.saturating_add(rect.x),
+            y: origin.y.saturating_add(rect.y),
+            width: rect.width,
+            height: rect.height,
+        };
+        Placement {
+            window: self.window,
+            bounds: screen(self.bounds),
+            clip: (self.clip != self.bounds).then(|| screen(self.clip)),
+        }
+    }
 }
 
 pub(super) struct Desktop {
@@ -84,6 +121,11 @@ pub(super) struct Desktop {
     window: HWND,
     locale: Locale,
     palette: Palette,
+    appearance: Appearance,
+    appearance_flow: bool,
+    appearance_timer: bool,
+    preview_theme: Option<Theme>,
+    theme_picker: Option<ThemePicker>,
     font: Font,
     toolbar: [Button; 5],
     tabs: Vec<(String, Button)>,
@@ -92,19 +134,27 @@ pub(super) struct Desktop {
     layout_dirty: bool,
     scroll: i32,
     scroll_limit: i32,
-    placements: Vec<(WindowHandle, Rect)>,
+    scroll_workspace: String,
+    horizontal_scroll: i32,
+    horizontal_limit: i32,
+    placements: Vec<ClientPlacement>,
     dividers: Vec<Divider>,
     divider_drag: Option<ResizeDrag>,
+    gesture: Option<Gesture>,
+    selection: Selection,
+    empty_drop_zones: Vec<DropZone>,
     status: String,
     normal_bounds: Option<RECT>,
     agents: Option<Agents>,
     card: Option<AgentCard>,
+    waiting_agents_only: bool,
     tray: Option<Tray>,
     highlight: Option<(String, Instant)>,
     terminal_activation: Option<TerminalActivation>,
     projects: ProjectsUi,
     terminal_ui: TerminalUi,
     services: ServicesUi,
+    tasks: TaskUi,
     displays: DisplayUi,
     wakefulness: Wakefulness,
     hotkeys: Hotkeys,
@@ -140,6 +190,11 @@ impl Desktop {
             window,
             locale,
             palette,
+            appearance: Appearance::new(),
+            appearance_flow: false,
+            appearance_timer: false,
+            preview_theme: None,
+            theme_picker: None,
             font: Font::new(dpi),
             toolbar: [
                 Button::create(window, ADD, locale.get("MainWindow.AddWindows"))?,
@@ -158,19 +213,27 @@ impl Desktop {
             layout_dirty: true,
             scroll: 0,
             scroll_limit: 0,
+            scroll_workspace: String::new(),
+            horizontal_scroll: 0,
+            horizontal_limit: 0,
             placements: Vec::new(),
             dividers: Vec::new(),
             divider_drag: None,
+            gesture: None,
+            selection: Selection::default(),
+            empty_drop_zones: Vec::new(),
             status,
             normal_bounds: None,
             agents,
             card: None,
+            waiting_agents_only: false,
             tray,
             highlight: None,
             terminal_activation: None,
             projects: ProjectsUi::default(),
             terminal_ui: TerminalUi::default(),
             services: ServicesUi::default(),
+            tasks: TaskUi::default(),
             displays: DisplayUi::default(),
             wakefulness: Wakefulness::default(),
             hotkeys,
@@ -199,6 +262,7 @@ impl Desktop {
     }
 
     pub fn set_dpi(&mut self, dpi: u32) {
+        self.cancel_gesture();
         self.dpi = dpi.max(96);
         self.card.take();
         self.update.hide_card();
@@ -207,6 +271,7 @@ impl Desktop {
     }
 
     pub fn rebuild(&mut self) -> io::Result<()> {
+        self.cancel_gesture();
         self.reconcile_custom_layout()?;
         let current = &self.session.profile.settings.selected_workspace;
         let workspaces = &self.session.profile.settings.workspaces;
@@ -244,6 +309,12 @@ impl Desktop {
                     handle: self.session.live[&panel.id],
                     caption: caption.clone(),
                     header: Button::create(self.window, FIRST_PANE + index as u16, caption)?,
+                    menu: Button::create(
+                        self.window,
+                        FIRST_PANE_MENU + index as u16,
+                        self.locale.get("PanelCard.WindowActions"),
+                    )?,
+                    outline: None,
                     open_link: if panel.linked {
                         Some(Button::create(
                             self.window,
@@ -259,11 +330,15 @@ impl Desktop {
         self.tabs = tabs;
         self.panes = panes;
         self.layout_dirty = true;
+        self.refresh_appearance();
+        self.apply_window_opacity();
+        self.refresh_workspace_windows();
         self.refresh_agent_controls();
         Ok(())
     }
 
     pub fn sync(&mut self) {
+        self.update_appearance_timer();
         let mut client = RECT::default();
         let mut origin = POINT::default();
         let mut bounds = RECT::default();
@@ -293,15 +368,7 @@ impl Desktop {
         let native: Vec<_> = self
             .placements
             .iter()
-            .map(|(window, rect)| Placement {
-                window: *window,
-                bounds: ScreenRect {
-                    x: origin.x.saturating_add(rect.x),
-                    y: origin.y.saturating_add(rect.y),
-                    width: rect.width,
-                    height: rect.height,
-                },
-            })
+            .map(|placement| placement.on_screen(origin))
             .collect();
         if let Err(error) = self.session.host.synchronize(true, &native) {
             self.set_status(format!("Could not arrange a window. {error}"));
@@ -374,6 +441,16 @@ impl Desktop {
 
     fn layout_panes(&mut self) {
         self.dividers.clear();
+        self.empty_drop_zones.clear();
+        let current = &self.session.profile.settings.selected_workspace;
+        if self.scroll_workspace != *current {
+            self.scroll_workspace.clone_from(current);
+            self.scroll = 0;
+            self.horizontal_scroll = 0;
+        }
+        for pane in &mut self.panes {
+            pane.outline = None;
+        }
         let top = scaled(self.dpi, 39);
         let footer = if self.status.is_empty() {
             0
@@ -396,10 +473,32 @@ impl Desktop {
                 self.placements.clear();
                 for pane in &mut self.panes {
                     pane.header.position(None);
+                    pane.menu.position(None);
+                    if let Some(button) = &mut pane.open_link {
+                        button.position(None);
+                    }
                 }
                 self.scroll_limit = 0;
+                self.horizontal_limit = 0;
+                self.show_detached_notice(false, bounds);
                 return;
             }
+        }
+        let detached =
+            self.workspace_is_detached(&self.session.profile.settings.selected_workspace);
+        self.show_detached_notice(detached, Rect::new(0, top, viewport.width, viewport.height));
+        if detached {
+            self.placements.clear();
+            for pane in &mut self.panes {
+                pane.header.position(None);
+                pane.menu.position(None);
+                if let Some(button) = &mut pane.open_link {
+                    button.position(None);
+                }
+            }
+            self.scroll_limit = 0;
+            self.horizontal_limit = 0;
+            return;
         }
         let settings = &self.session.profile.settings;
         let metrics = LayoutMetrics::new(
@@ -427,6 +526,15 @@ impl Desktop {
             .as_ref()
             .and_then(|split| plan_custom(split, metrics))
         {
+            self.empty_drop_zones.extend(
+                plan.tiles
+                    .iter()
+                    .filter(|tile| tile.panel_id.is_none())
+                    .map(|tile| DropZone {
+                        destination: MoveDestination::Area(tile.path),
+                        bounds: tile.bounds,
+                    }),
+            );
             (
                 plan.extent,
                 plan.tiles
@@ -449,6 +557,15 @@ impl Desktop {
                 slot_for(tab.pinned_panel_id.as_deref()),
                 zoomed,
             );
+            self.empty_drop_zones.extend(
+                plan.tiles
+                    .iter()
+                    .filter(|tile| !slots.contains(&tile.slot))
+                    .map(|tile| DropZone {
+                        destination: MoveDestination::Slot(tile.slot),
+                        bounds: tile.bounds,
+                    }),
+            );
             (
                 plan.extent,
                 plan.tiles
@@ -460,11 +577,25 @@ impl Desktop {
         };
         self.scroll_limit = extent.height.saturating_sub(viewport.height).max(0);
         self.scroll = self.scroll.min(self.scroll_limit);
+        self.horizontal_limit = extent.width.saturating_sub(viewport.width).max(0);
+        self.horizontal_scroll = self.horizontal_scroll.min(self.horizontal_limit);
         self.placements.clear();
         let header = scaled(self.dpi, 25);
+        let edge = scaled(self.dpi, 2);
         let clip = Rect::new(0, top, viewport.width, viewport.height);
+        self.empty_drop_zones.retain_mut(|zone| {
+            zone.bounds.x -= self.horizontal_scroll;
+            zone.bounds.y += top - self.scroll;
+            if let Some(visible) = zone.bounds.intersection(clip) {
+                zone.bounds = visible;
+                true
+            } else {
+                false
+            }
+        });
         self.dividers
             .extend(dividers.into_iter().filter_map(|mut divider| {
+                divider.bounds.x -= self.horizontal_scroll;
                 divider.bounds.y += top - self.scroll;
                 divider.bounds = divider.bounds.intersection(clip)?;
                 Some(divider)
@@ -472,19 +603,34 @@ impl Desktop {
         for pane in &mut self.panes {
             let Some((_, tile)) = tiles.iter().find(|(slot, _)| *slot == pane.slot) else {
                 pane.header.position(None);
+                pane.menu.position(None);
                 if let Some(button) = &mut pane.open_link {
                     button.position(None);
                 }
                 continue;
             };
+            let tile_x = tile.x - self.horizontal_scroll;
             let tile_y = top + tile.y - self.scroll;
-            pane.header
-                .position(Rect::new(tile.x, tile_y, tile.width, header).intersection(clip));
+            let outer = Rect::new(tile_x, tile_y, tile.width, tile.height);
+            pane.outline = outer.intersection(clip);
+            let inner = Rect::new(
+                tile_x + edge,
+                tile_y + edge,
+                tile.width - 2 * edge,
+                tile.height - 2 * edge,
+            );
+            let menu = scaled(self.dpi, 31).min(inner.width / 2);
+            pane.header.position(
+                Rect::new(inner.x, inner.y, inner.width - menu, header).intersection(clip),
+            );
+            pane.menu.position(
+                Rect::new(inner.right() - menu, inner.y, menu, header).intersection(clip),
+            );
             let content = Rect::new(
-                tile.x,
-                tile_y + header,
-                tile.width,
-                tile.height.saturating_sub(header),
+                inner.x,
+                inner.y + header,
+                inner.width,
+                inner.height.saturating_sub(header),
             );
             if let Some(button) = &mut pane.open_link {
                 let width = scaled(self.dpi, 190).min(content.width);
@@ -496,20 +642,29 @@ impl Desktop {
                     height,
                 );
                 button.position(center.intersection(clip));
-            } else if let Some(bounds) = content.intersection(clip) {
-                self.placements.push((pane.handle, bounds));
+            } else if let Some(clip) = content.intersection(clip) {
+                self.placements.push(ClientPlacement {
+                    window: pane.handle,
+                    bounds: content,
+                    clip,
+                });
             }
         }
     }
 
-    pub fn scroll(&mut self, delta: i32) -> bool {
-        if self.scroll_limit == 0 {
+    pub fn scroll(&mut self, delta: i32, horizontal: bool) -> bool {
+        let (position, limit, direction) = if horizontal {
+            (&mut self.horizontal_scroll, self.horizontal_limit, 1)
+        } else {
+            (&mut self.scroll, self.scroll_limit, -1)
+        };
+        if limit == 0 {
             return false;
         }
         let amount = delta * scaled(self.dpi, 72) / 120;
-        let target = (self.scroll - amount).clamp(0, self.scroll_limit);
-        if target != self.scroll {
-            self.scroll = target;
+        let target = (*position + direction * amount).clamp(0, limit);
+        if target != *position {
+            *position = target;
             self.layout_dirty = true;
             self.sync();
         }
@@ -525,24 +680,30 @@ impl Desktop {
         } else if self.layout_dirty {
             self.sync();
         }
+        self.record_display_geometry();
         if let Err(error) = self.session.save() {
             self.set_status(format!("Could not save your workspace. {error}"));
         }
         self.update_agent_events();
         self.poll_projects();
+        self.poll_tasks();
         if self.poll_capture() {
             self.update_controls();
         }
         self.poll_services();
+        self.poll_workspace_windows();
         self.update_sleep_request();
         self.poll_updates();
     }
 
     pub fn save_and_close(&mut self) -> io::Result<()> {
+        self.cancel_gesture();
         self.end_divider_resize(true);
         if let Some(agents) = &mut self.agents {
             agents.flush();
         }
+        self.record_display_geometry();
+        let maximized = self.last_visible_maximized();
         let settings = &mut self.session.profile.settings;
         if let Some(bounds) = self.normal_bounds {
             settings.window_x = bounds.left;
@@ -550,8 +711,7 @@ impl Desktop {
             settings.window_width = bounds.right - bounds.left;
             settings.window_height = bounds.bottom - bounds.top;
         }
-        // SAFETY: The host is still live on its creation thread until WM_CLOSE returns.
-        settings.maximized = unsafe { IsZoomed(self.window) != 0 };
+        settings.maximized = maximized;
         self.session.changed();
         self.session.save()?;
         self.session.host.release_all()
@@ -564,20 +724,36 @@ impl Desktop {
         self.sync();
     }
 
-    pub fn paint(&self, dc: HDC, area: &RECT) {
-        fill(dc, area, self.palette.background);
+    pub fn paint(&mut self, dc: HDC, _area: &RECT) {
+        self.appearance
+            .paint(dc, Rect::new(0, 0, self.client.width, self.client.height));
         let chrome = scaled(self.dpi, 39);
-        fill(
-            dc,
-            &native_rect(Rect::new(0, 0, self.client.width, chrome)),
-            self.palette.chrome,
-        );
+        self.paint_toolbar(dc, Rect::new(0, 0, self.client.width, chrome));
         fill(
             dc,
             &native_rect(Rect::new(0, chrome - 1, self.client.width, 1)),
             self.palette.border,
         );
-        if self.panes.is_empty() && !self.update.notes.as_ref().is_some_and(|notes| notes.active) {
+        let detached =
+            self.workspace_is_detached(&self.session.profile.settings.selected_workspace);
+        if let Some((id, start)) = &self.highlight
+            && let Some(bounds) = self
+                .panes
+                .iter()
+                .find(|pane| &pane.id == id)
+                .and_then(|pane| pane.outline)
+        {
+            self.appearance.notification(
+                dc,
+                bounds,
+                scaled(self.dpi, 2),
+                start.elapsed().as_secs_f32(),
+            );
+        }
+        self.draw_drag_indicators(dc);
+        if (self.panes.is_empty() || detached)
+            && !self.update.notes.as_ref().is_some_and(|notes| notes.active)
+        {
             let pending = self
                 .session
                 .profile
@@ -588,7 +764,9 @@ impl Desktop {
                     panel.workspace_id == self.session.profile.settings.selected_workspace
                 })
                 .count();
-            let text = if pending == 0 {
+            let text = if detached {
+                self.locale.get("Presentation.SeparateWindow").to_owned()
+            } else if pending == 0 {
                 self.locale.get("MainWindow.AddWindowsToThisTab").to_owned()
             } else {
                 self.locale
@@ -635,6 +813,9 @@ impl Desktop {
     pub fn paint_button(&self, item: &DRAWITEMSTRUCT) {
         let selected_tab = self.session.profile.settings.current();
         let button = match item.CtlID as u16 {
+            id @ (NOTICE_OPEN | NOTICE_RETURN) => self
+                .detached_notice_button(id)
+                .map(|button| (button, false, self.palette)),
             id @ ADD..=AGENTS => self
                 .toolbar
                 .get(usize::from(id - ADD))
@@ -651,6 +832,17 @@ impl Desktop {
                     self.palette,
                 )
             }),
+            id if id >= FIRST_PANE_MENU => {
+                self.panes
+                    .get(usize::from(id - FIRST_PANE_MENU))
+                    .map(|pane| {
+                        (
+                            &pane.menu,
+                            self.selection.contains(&pane.id),
+                            self.highlight_palette(&pane.id),
+                        )
+                    })
+            }
             id if id >= FIRST_LINK => self
                 .panes
                 .get(usize::from(id - FIRST_LINK))
@@ -659,7 +851,8 @@ impl Desktop {
             id if id >= FIRST_PANE => self.panes.get(usize::from(id - FIRST_PANE)).map(|pane| {
                 (
                     &pane.header,
-                    selected_tab.active_panel_id.as_ref() == Some(&pane.id),
+                    selected_tab.active_panel_id.as_ref() == Some(&pane.id)
+                        || self.selection.contains(&pane.id),
                     self.highlight_palette(&pane.id),
                 )
             }),
@@ -667,23 +860,54 @@ impl Desktop {
                 self.tabs
                     .get(usize::from(id - FIRST_TAB))
                     .map(|(tab, button)| {
+                        let mut palette = self.drag_tab_palette(tab);
+                        if self.workspace_needs_attention(tab) {
+                            palette.border = palette.focus;
+                        }
                         (
                             button,
                             &selected_tab.id == tab
                                 && !self.update.notes.as_ref().is_some_and(|notes| notes.active),
-                            self.palette,
+                            palette,
                         )
                     })
             }
             _ => None,
         };
         if let Some((button, selected, palette)) = button {
-            draw_button(item, &button.label, &self.font, palette, selected, self.dpi);
+            let style = self.paint_button_style(item.CtlID as u16);
+            let palette = self.title_palette(palette, style.as_ref());
+            let label = if item.CtlID as u16 >= FIRST_PANE_MENU {
+                "…"
+            } else {
+                &button.label
+            };
+            draw_button_surface(
+                item,
+                label,
+                &self.font,
+                palette,
+                selected,
+                self.dpi,
+                |dc, bounds| {
+                    self.paint_styled_button(dc, bounds, style.as_ref(), palette, selected);
+                },
+            );
         }
     }
 
     pub fn command(&mut self, id: u16, anchor: HWND) {
+        self.cancel_gesture();
         let result = match id {
+            NOTICE_OPEN => {
+                let id = self.session.profile.settings.selected_workspace.clone();
+                self.open_detached_workspace(&id, None);
+                Ok(false)
+            }
+            NOTICE_RETURN => {
+                let id = self.session.profile.settings.selected_workspace.clone();
+                self.return_workspace(&id)
+            }
             ADD => self.pick_window(anchor),
             COLLECT => self.collect_windows(),
             NEW_TAB => {
@@ -710,6 +934,12 @@ impl Desktop {
             CLOSE_NOTES => {
                 self.update.notes.take();
                 Ok(true)
+            }
+            id if id >= FIRST_PANE_MENU => {
+                match self.panes.get(usize::from(id - FIRST_PANE_MENU)) {
+                    Some(pane) => self.panel_menu(anchor, pane.id.clone(), pane.handle),
+                    None => Ok(false),
+                }
             }
             id if id >= FIRST_LINK => {
                 if let Some(pane) = self.panes.get(usize::from(id - FIRST_LINK)) {
@@ -812,7 +1042,7 @@ impl Desktop {
             ),
             (
                 self.locale.get("MainWindowCommands.Projects").to_owned(),
-                !settings.projects.is_empty(),
+                true,
             ),
             (
                 self.locale
@@ -840,6 +1070,32 @@ impl Desktop {
             ),
             (self.locale.get("Power.PreventSleep").to_owned(), true),
             (self.locale.get("AgentServices.Title").to_owned(), true),
+            (
+                self.locale.get("MainWindowCommands.Appearance").to_owned(),
+                true,
+            ),
+            (
+                self.locale
+                    .get("MainWindowCommands.Selection")
+                    .replace("{0}", &self.selected_panels(None).len().to_string()),
+                !self.panes.is_empty() || !self.selected_panels(None).is_empty(),
+            ),
+            (
+                format!(
+                    "{}{}",
+                    if settings.hover_scroll { "✓ " } else { "" },
+                    self.locale.get("MainWindowCommands.ScrollOnHover")
+                ),
+                true,
+            ),
+            (
+                format!(
+                    "{}{}",
+                    if settings.restore_groups { "✓ " } else { "" },
+                    self.locale.get("MainWindowCommands.RestoreOnStartup")
+                ),
+                true,
+            ),
         ];
         let action_count = actions.len();
         let labels = tabs
@@ -863,35 +1119,10 @@ impl Desktop {
         }
         let action = index - settings.workspaces.len();
         if action == 0 {
-            let connected = self.session.reconnect()?;
-            self.set_status(if connected == 0 {
-                "No saved window matched a running window.".to_owned()
-            } else {
-                format!("Reconnected {connected} windows.")
-            });
-            return Ok(connected > 0);
+            return self.restore_available_windows();
         }
         if action == 1 {
-            let id = current.id.clone();
-            let frame = self
-                .session
-                .checkpoint(self.locale.get("WorkspaceSession.TabName"));
-            if let Some(name) = rename_tab(
-                self.window,
-                self.locale.get("MainWindowCommands.RenameTab"),
-                self.locale.get("WorkspaceSession.TabName"),
-                &current.name,
-                self.locale.get("BackgroundWindow.Save"),
-                self.locale.get("EditorWindow.Cancel"),
-            )? && let Some(tab) = self.session.profile.settings.workspace_mut(&id)
-                && tab.name != name
-            {
-                tab.name = name;
-                self.session.changed();
-                self.session.record(frame);
-                return Ok(true);
-            }
-            return Ok(false);
+            return self.rename_workspace(self.window, &current.id.clone());
         }
         if action == 2 || action == 3 {
             let settings = &mut self.session.profile.settings;
@@ -921,6 +1152,18 @@ impl Desktop {
         }
         if action == 9 {
             return self.services_menu(anchor);
+        }
+        if action == 10 {
+            return self.appearance_menu(anchor);
+        }
+        if action == 11 {
+            return self.selection_menu(anchor);
+        }
+        if action == 12 {
+            return self.set_hover_scroll(!settings.hover_scroll);
+        }
+        if action == 13 {
+            return self.set_restore_on_startup(!settings.restore_groups);
         }
         let index = action - action_count;
         if index == LAYOUTS.len() {
@@ -996,17 +1239,22 @@ impl Desktop {
         }
     }
 
+    pub(in crate::desktop) fn context_panel(&mut self, anchor: HWND) -> bool {
+        let Some(index) = self
+            .panes
+            .iter()
+            .position(|pane| pane.header.hwnd == anchor || pane.menu.hwnd == anchor)
+        else {
+            return false;
+        };
+        self.command(FIRST_PANE_MENU + index as u16, anchor);
+        true
+    }
+
     fn panel_menu(&mut self, anchor: HWND, id: String, handle: WindowHandle) -> io::Result<bool> {
         let zoomed = self.session.zoomed.as_ref() == Some(&id);
         let linked = self.session.linked.contains_key(&handle);
-        let move_targets = self
-            .session
-            .profile
-            .settings
-            .workspaces
-            .iter()
-            .filter(|tab| tab.id != self.session.profile.settings.selected_workspace)
-            .count();
+        let selected = self.selected_panels(Some(&id));
         let actions = [
             (
                 self.locale.get(if linked {
@@ -1024,23 +1272,59 @@ impl Desktop {
                 }),
                 true,
             ),
-            (
-                self.locale.get("MainWindowCommands.MoveToTab"),
-                move_targets > 0,
-            ),
+            (self.locale.get("MainWindowCommands.MoveToTab"), true),
             (
                 self.locale.get("PanelDragPreview.SwapPanels"),
                 self.panes.len() > 1,
             ),
-            (self.locale.get("MainWindowCommands.Undock"), true),
+            (
+                self.locale.get(if selected.len() > 1 {
+                    "MainWindowCommands.UndockSelected"
+                } else {
+                    "MainWindowCommands.Undock"
+                }),
+                true,
+            ),
             (self.locale.get("ForegroundCapture.Link"), !linked),
             (self.locale.get("Workflow.RuleFromWindow"), true),
             (self.locale.get("Workflow.ExcludeWindow"), true),
             (self.locale.get("CustomLayout.Split"), true),
+            (self.locale.get("Surface.Colors"), true),
+            (
+                self.locale.get("Workflow.LinkProjectRole"),
+                !self.session.profile.settings.projects.is_empty(),
+            ),
+            (self.locale.get("Recovery.Shortcut"), true),
         ];
+        let panel_commands = [
+            (
+                self.locale.get("MainWindowCommands.Rename").to_owned(),
+                true,
+            ),
+            (
+                self.locale
+                    .get("MainWindowCommands.ClearAttention")
+                    .to_owned(),
+                self.panel_needs_attention(&id),
+            ),
+            (
+                format!(
+                    "{}{}",
+                    if self.panel_is_pinned(&id) {
+                        "✓ "
+                    } else {
+                        ""
+                    },
+                    self.locale.get("Workflow.PinPanel")
+                ),
+                true,
+            ),
+        ];
+        let terminal_start = actions.len() + panel_commands.len();
         let options = actions
             .into_iter()
             .map(|(label, enabled)| (label.to_owned(), enabled))
+            .chain(panel_commands)
             .chain(self.terminal_panel_entries(&id));
         match popup(self.window, anchor, options) {
             Some(0) => self.activate_window(&id),
@@ -1049,17 +1333,9 @@ impl Desktop {
                 self.scroll = 0;
                 Ok(true)
             }
-            Some(2) => self.move_menu(anchor, &id),
+            Some(2) => self.move_menu(anchor, &selected),
             Some(3) => self.swap_menu(anchor, &id),
-            Some(4) => {
-                let frame = self
-                    .session
-                    .checkpoint(self.locale.get("WorkspaceSession.UndockWindows"));
-                self.session.release(&id)?;
-                self.session.record(frame);
-                self.set_status(String::new());
-                Ok(true)
-            }
+            Some(4) => self.release_selection(&selected),
             Some(5) => {
                 let frame = self
                     .session
@@ -1071,34 +1347,117 @@ impl Desktop {
             Some(6) => self.rule_from_panel(&id, false),
             Some(7) => self.rule_from_panel(&id, true),
             Some(8) => self.split_panel_area(anchor, &id),
-            Some(index) if index >= actions.len() => {
-                self.run_terminal_panel_entry(anchor, &id, index - actions.len())
+            Some(9) => self.edit_panel_surface(&id),
+            Some(10) => self.link_project_role(anchor, &id),
+            Some(11) => self.panel_recovery_shortcut(&id),
+            Some(12) => self.rename_panel(self.window, &id),
+            Some(13) => {
+                self.clear_panel_attention(&id);
+                Ok(false)
+            }
+            Some(14) => self.toggle_pinned_panel(&id),
+            Some(index) if index >= terminal_start => {
+                self.run_terminal_panel_entry(anchor, &id, index - terminal_start)
             }
             _ => Ok(false),
         }
     }
 
-    fn move_menu(&mut self, anchor: HWND, id: &str) -> io::Result<bool> {
+    fn selection_menu(&mut self, anchor: HWND) -> io::Result<bool> {
+        let ids = self.selected_panels(None);
+        let entries = [
+            ("MainWindowCommands.SelectAllPanels", !self.panes.is_empty()),
+            ("MainWindowCommands.ClearSelection", !ids.is_empty()),
+            ("MainWindowCommands.MoveToTab", !ids.is_empty()),
+            ("MainWindowCommands.UndockSelected", !ids.is_empty()),
+        ]
+        .map(|(key, enabled)| (self.locale.get(key).to_owned(), enabled));
+        match popup(self.window, anchor, entries) {
+            Some(0) => {
+                self.select_all_panels();
+                Ok(false)
+            }
+            Some(1) => {
+                self.clear_panel_selection();
+                Ok(false)
+            }
+            Some(2) => self.move_menu(anchor, &ids),
+            Some(3) => self.release_selection(&ids),
+            _ => Ok(false),
+        }
+    }
+
+    fn release_selection(&mut self, ids: &[String]) -> io::Result<bool> {
+        let frame = self
+            .session
+            .checkpoint(self.locale.get("WorkspaceSession.UndockWindows"));
+        let mut released = false;
+        for id in ids {
+            if let Err(error) = self.session.release(id) {
+                if released {
+                    self.session.record(frame);
+                }
+                return Err(error);
+            }
+            released = true;
+        }
+        if released {
+            self.session.record(frame);
+            self.set_status(String::new());
+        }
+        Ok(released)
+    }
+
+    fn move_menu(&mut self, anchor: HWND, ids: &[String]) -> io::Result<bool> {
         let settings = &self.session.profile.settings;
         let tabs: Vec<_> = settings
             .workspaces
             .iter()
             .filter(|tab| tab.id != settings.selected_workspace)
             .collect();
-        let choices = tabs.iter().map(|tab| {
-            (
-                tab.name.clone(),
-                self.session.available_slot(&tab.id, None).is_some(),
-            )
-        });
+        let capacity = settings.current().capacity;
+        let choices = tabs
+            .iter()
+            .map(|tab| (tab.name.clone(), self.session.can_move_panels(ids, &tab.id)))
+            .chain([(
+                self.locale
+                    .get("MainWindowCommands.MoveToNewTab")
+                    .to_owned(),
+                !ids.is_empty() && ids.len() <= capacity,
+            )]);
         if let Some(index) = popup(self.window, anchor, choices) {
-            let target = tabs[index].id.clone();
             let frame = self
                 .session
                 .checkpoint(self.locale.get("WorkspaceSession.MoveWindows"));
-            self.session.move_panel(id, &target)?;
-            self.session.record(frame);
-            return Ok(true);
+            let (target, created) = if let Some(tab) = tabs.get(index) {
+                (tab.id.clone(), false)
+            } else {
+                let Some(name) = rename_tab(
+                    self.window,
+                    self.locale.get("MainWindowCommands.MoveToNewTab"),
+                    self.locale.get("WorkspaceSession.TabName"),
+                    "",
+                    self.locale.get("BackgroundWindow.Save"),
+                    self.locale.get("EditorWindow.Cancel"),
+                )?
+                else {
+                    return Ok(false);
+                };
+                let tab = self.session.profile.settings.new_workspace(name);
+                tab.capacity = capacity;
+                (tab.id.clone(), true)
+            };
+            let moved = self.move_selected(ids, &target);
+            if matches!(moved, Ok(true)) {
+                self.session.record(frame);
+            } else if created {
+                self.session
+                    .profile
+                    .settings
+                    .workspaces
+                    .retain(|tab| tab.id != target);
+            }
+            return moved;
         }
         Ok(false)
     }

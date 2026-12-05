@@ -27,8 +27,8 @@ fn fixture(caption: &str) -> App {
     )
 }
 
-fn dialog(owner: HWND, caption: &str, control: i32) -> HWND {
-    let caption = title(caption);
+pub(super) fn dialog(owner: HWND, caption: &str, control: i32) -> HWND {
+    let caption_utf16 = title(caption);
     let mut found = null_mut();
     assert!(
         wait_for(|| {
@@ -38,7 +38,7 @@ fn dialog(owner: HWND, caption: &str, control: i32) -> HWND {
                 // host. The class and caption strings are NUL-terminated.
                 unsafe {
                     candidate =
-                        FindWindowExW(null_mut(), candidate, w!("#32770"), caption.as_ptr());
+                        FindWindowExW(null_mut(), candidate, w!("#32770"), caption_utf16.as_ptr());
                     if candidate.is_null() {
                         break;
                     }
@@ -53,12 +53,12 @@ fn dialog(owner: HWND, caption: &str, control: i32) -> HWND {
             }
             false
         }),
-        "the test host did not open its window picker"
+        "the test host did not open {caption:?}"
     );
     found
 }
 
-fn hotkey(window: HWND, id: usize, key: u32) {
+pub(super) fn hotkey(window: HWND, id: usize, key: u32) {
     let modifiers = MOD_ALT | MOD_CONTROL | MOD_SHIFT;
     // SAFETY: this targets the isolated host HWND. The payload matches the
     // registered Windows message and contains no pointers.
@@ -129,9 +129,9 @@ fn automatic_rules_and_global_search_operate_on_real_windows() {
         {"Key":129,"Value":"Ctrl+Alt+Shift+F21"}
     ]));
     store.save(&profile).unwrap();
-    let exe = env!("CARGO_BIN_EXE_windowdock");
+    let exe = super::test_executable();
     let host = start(
-        Command::new(exe)
+        Command::new(&exe)
             .arg("--data-dir")
             .arg(store.path())
             .args(["--language", "en"]),

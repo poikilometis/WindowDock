@@ -2,7 +2,6 @@ mod keys;
 mod lists;
 mod magnet;
 mod rules;
-mod widgets;
 
 pub(in crate::desktop) use magnet::{MAGNET_TIMER, Magnet};
 
@@ -15,6 +14,7 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::{IsIconic, SW_MINIMIZE, SetForegroundWindow, ShowWindow},
 };
 
+use super::dialog_widgets as widgets;
 use super::{ADD, Desktop};
 use crate::desktop::{
     hotkeys,
@@ -134,6 +134,18 @@ impl Desktop {
     }
 
     pub(super) fn pick_window(&mut self, _anchor: HWND) -> io::Result<bool> {
+        let workspace = self.session.profile.settings.selected_workspace.clone();
+        self.pick_window_into(self.window, &workspace)
+    }
+
+    pub(in crate::desktop::view) fn pick_window_into(
+        &mut self,
+        owner: HWND,
+        workspace: &str,
+    ) -> io::Result<bool> {
+        let Some(tab) = self.session.profile.settings.workspace(workspace) else {
+            return Ok(false);
+        };
         let windows = self.session.catalog_including_minimized(true)?;
         let signals = self.capture_signals();
         let directories = windows
@@ -145,13 +157,16 @@ impl Desktop {
             .zip(&directories)
             .map(|(window, directory)| self.desktop_search_row(window, directory.as_deref()))
             .collect::<Vec<_>>();
-        let tab = self.session.profile.settings.current();
-        let capacity = tab.capacity.saturating_sub(self.session.panels().len());
-        let Some((selected, link)) = lists::pick(self.window, self.locale, &rows, Some(capacity))?
+        let used = self
+            .session
+            .live_panels()
+            .filter(|panel| panel.workspace_id == workspace)
+            .count();
+        let capacity = tab.capacity.saturating_sub(used);
+        let Some((selected, link)) = lists::pick(owner, self.locale, &rows, Some(capacity), None)?
         else {
             return Ok(false);
         };
-        let workspace = tab.id.clone();
         let frame = self
             .session
             .checkpoint(self.locale.get("WorkspaceSession.AddWindow"));
@@ -160,7 +175,7 @@ impl Desktop {
         for index in selected {
             match self.session.attach_with(
                 &windows[index],
-                &workspace,
+                workspace,
                 Destination::Exact,
                 link,
                 directories[index].clone(),
@@ -262,6 +277,7 @@ impl Desktop {
             searchable: format!("{} {detail} {}", window.title, window.executable_path),
             detail,
             desktop: true,
+            directory: directory.map(str::to_owned),
         }
     }
 
@@ -338,6 +354,7 @@ impl Desktop {
                     searchable: format!("{caption} {} {detail} {exe}", panel.title),
                     detail,
                     desktop: false,
+                    directory: (!folder.is_empty()).then(|| folder.to_owned()),
                 }
             })
             .collect::<Vec<_>>();
@@ -347,7 +364,14 @@ impl Desktop {
                 .zip(&folders)
                 .map(|(window, folder)| self.desktop_search_row(window, folder.as_deref())),
         );
-        let Some((selected, link)) = lists::pick(self.window, self.locale, &rows, None)? else {
+        let Some((selected, link)) = lists::pick(
+            self.window,
+            self.locale,
+            &rows,
+            None,
+            Some(&self.tasks.git_index),
+        )?
+        else {
             return Ok(false);
         };
         let Some(&index) = selected.first() else {
@@ -388,9 +412,16 @@ impl Desktop {
         };
         let workspace = panel.workspace_id.clone();
         let linked = panel.linked;
-        self.show_workspace();
         self.session.select(&workspace);
         self.session.remember_activation(id);
+        if self.workspace_is_detached(&workspace) {
+            if self.open_detached_workspace(&workspace, (!linked).then_some((id, handle))) {
+                self.update_controls();
+                self.session.activate(handle)?;
+            }
+            return Ok(false);
+        }
+        self.show_workspace();
         if self
             .session
             .zoomed
@@ -400,7 +431,12 @@ impl Desktop {
             self.session.zoomed = None;
         }
         self.update_controls();
-        if !linked && !self.placements.iter().any(|(window, _)| *window == handle) {
+        if !linked
+            && !self
+                .placements
+                .iter()
+                .any(|placement| placement.window == handle)
+        {
             self.session.zoomed = Some(id.to_owned());
             self.layout_dirty = true;
             self.sync();
@@ -666,6 +702,10 @@ impl Desktop {
                 self.session.record(frame);
                 self.scroll = 0;
                 Ok(true)
+            }
+            3 => {
+                self.select_all_panels();
+                Ok(false)
             }
             _ => self.run_shortcut(id),
         };

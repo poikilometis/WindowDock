@@ -129,7 +129,11 @@ pub(crate) fn run_hook(args: &[OsString]) {
         context,
     ) && let (Ok(install), Ok(profile)) = (install_dir(), profile_store(None))
     {
-        let _ = deliver_hook(&install, profile.path(), &signal);
+        if signal.test_id.is_some() {
+            let _ = windowdock_agent::send_signal(&install, profile.path(), &signal);
+        } else {
+            let _ = deliver_hook(&install, profile.path(), &signal);
+        }
     }
 }
 
@@ -271,3 +275,6 @@ fn console_for(chain: &[HookProcess]) -> i64 {
     }
     0
 }
+mod hook_test;
+
+pub(crate) use hook_test::test_hook;

@@ -8,6 +8,10 @@ on:
       - Cargo.lock
       - rust-toolchain.toml
       - rust/**
+      - app.ico
+      - app.manifest
+      - WindowDock.integration.json
+      - agent-status.ps1
       - .github/workflows/rust-ci.yml
   workflow_dispatch:
 permissions:
@@ -20,6 +24,8 @@ jobs:
     name: Rust Windows x64 checks
     runs-on: windows-latest
     timeout-minutes: 25
+    env:
+      RUST_TEST_THREADS: '1'
     defaults:
       run:
         shell: pwsh
@@ -35,14 +41,31 @@ jobs:
         run: |
           cargo fmt --all -- --check
           cargo clippy --locked --workspace --all-targets -- -D warnings
-          cargo test --locked --workspace
+          cargo test --locked --workspace --exclude windowdock-desktop
+          cargo test --locked -p windowdock-desktop --bin windowdock
           cargo +1.100.0 clippy --locked --workspace --all-targets -- -D warnings
-          cargo +1.100.0 test --locked --workspace
+          cargo +1.100.0 test --locked --workspace --exclude windowdock-desktop
+          cargo +1.100.0 test --locked -p windowdock-desktop --bin windowdock
       - name: Build and verify native Windows package
         run: |
           ./rust/tools/Package-Windows.ps1
-          $archive = Get-ChildItem -LiteralPath dist/rust -File -Filter 'WindowDock-*-win-x64.zip'
+          $archive = Get-ChildItem -LiteralPath dist/rust -File -Filter 'WindowDock-*-rust-win-x64.zip'
           ./rust/tools/Test-Portable.ps1 -Archive $archive.FullName
+          $metadata = cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
+          $packageTool = Join-Path $metadata.target_directory 'x86_64-pc-windows-msvc/release/windowdock-package.exe'
+          $fixture = Join-Path $env:RUNNER_TEMP 'windowdock-native-fixture'
+          & $packageTool verify $archive.FullName $fixture
+          $env:WINDOWDOCK_TEST_PACKAGED_EXE = Join-Path $fixture 'WindowDock.exe'
+          cargo test --locked -p windowdock-desktop --test desktop
+          cargo +1.100.0 test --locked -p windowdock-desktop --test desktop
+      - name: Export and check Rust source archive
+        run: |
+          $source = ./rust/tools/Package-Source.ps1
+          $extract = Join-Path $env:RUNNER_TEMP 'windowdock-rust-source'
+          Expand-Archive -LiteralPath $source -DestinationPath $extract
+          Push-Location (Join-Path $extract 'WindowDock')
+          try { cargo check --locked --workspace --all-targets }
+          finally { Pop-Location }
       - name: Upload verified preview package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

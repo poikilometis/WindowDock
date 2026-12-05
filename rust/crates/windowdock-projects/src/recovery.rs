@@ -204,6 +204,24 @@ pub fn find_shortcut<'a>(
         })
 }
 
+/// A shortcut can share its executable and title with a regular terminal.
+/// Only an original window or an explicitly configured output title can be reused.
+pub fn shortcut_allows_reattach(
+    role: &SavedPanel,
+    shortcut: &RecoveryShortcut,
+    window: &WindowObservation,
+) -> bool {
+    role.handle == window.handle
+        && role.process_id == window.process.pid
+        && role.process_start_ticks > 0
+        && role.process_start_ticks == window.process.start_ticks
+        || shortcut
+            .launch_title
+            .as_ref()
+            .is_some_and(|title| !title.trim().is_empty())
+            && matches_output(shortcut, window)
+}
+
 /// Review an already-authorized shortcut before asking the shell to start it.
 pub fn shortcut_plan(
     shortcut: &RecoveryShortcut,
@@ -330,6 +348,17 @@ pub fn plan_project(
     windows: &[WindowObservation],
     starting: &HashSet<String>,
 ) -> Vec<ProjectRole> {
+    plan_project_with_shortcuts(project, roles, live, windows, starting, &[])
+}
+
+pub fn plan_project_with_shortcuts(
+    project: &ProjectProfile,
+    roles: &[SavedPanel],
+    live: &HashSet<String>,
+    windows: &[WindowObservation],
+    starting: &HashSet<String>,
+    shortcuts: &[RecoveryShortcut],
+) -> Vec<ProjectRole> {
     let claimed = roles
         .iter()
         .filter(|role| {
@@ -356,16 +385,28 @@ pub fn plan_project(
             .filter(belongs)
             .filter(|role| live.contains(&role.id))
             .collect::<Vec<_>>();
-        let saved = roles
+        let pending = roles
             .iter()
             .filter(belongs)
-            .find(|role| !live.contains(&role.id));
+            .filter(|role| !live.contains(&role.id))
+            .collect::<Vec<_>>();
+        let saved = match pending.as_slice() {
+            [saved] => Some(*saved),
+            _ => None,
+        };
         let saved_role_id = saved.map(|role| role.id.clone());
         let (state, handle, count) = match open.as_slice() {
             [role] => (ProjectState::Open, Some(role.handle), 1),
             [] if starting.contains(&command.id) => (ProjectState::Starting, None, 0),
+            [] if pending.len() > 1 => (ProjectState::Ambiguous, None, pending.len()),
             [] => {
-                let mut matches = best_for(saved, &windows);
+                let shortcut = saved.and_then(|role| find_shortcut(role, shortcuts));
+                let allowed = |window: &&WindowObservation| {
+                    saved.zip(shortcut).is_none_or(|(role, shortcut)| {
+                        shortcut_allows_reattach(role, shortcut, window)
+                    })
+                };
+                let mut matches = best_for(saved, windows.iter().copied().filter(allowed));
                 if matches.is_empty()
                     && !command.reuse_process.is_empty()
                     && !command.reuse_title.is_empty()
@@ -383,6 +424,7 @@ pub fn plan_project(
                     matches = windows
                         .iter()
                         .copied()
+                        .filter(allowed)
                         .filter(|window| {
                             pattern_matches(process_pattern, &window.process_name)
                                 && pattern_matches(&command.reuse_title, &window.title)
@@ -451,14 +493,14 @@ pub fn plan_project(
 
 fn best_for<'a>(
     saved: Option<&SavedPanel>,
-    windows: &[&'a WindowObservation],
+    windows: impl Iterator<Item = &'a WindowObservation>,
 ) -> Vec<&'a WindowObservation> {
     let Some(saved) = saved else {
         return Vec::new();
     };
     let mut highest = 0;
     let mut matches = Vec::new();
-    for &window in windows {
+    for window in windows {
         let score = window_score(saved, window);
         if score > highest {
             highest = score;

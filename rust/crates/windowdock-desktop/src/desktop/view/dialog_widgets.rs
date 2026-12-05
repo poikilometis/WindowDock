@@ -29,6 +29,19 @@ pub(super) fn input(template: &mut DialogTemplate, id: u16, rect: [u16; 4]) {
     );
 }
 
+pub(super) fn multiline(template: &mut DialogTemplate, id: u16, rect: [u16; 4]) {
+    template.item(
+        0x81,
+        id,
+        rect,
+        WS_BORDER
+            | WS_TABSTOP
+            | WS_VSCROLL
+            | (ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN) as u32,
+        "",
+    );
+}
+
 pub(super) fn list(template: &mut DialogTemplate, id: u16, rect: [u16; 4], multi: bool) {
     let style = LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | if multi { LBS_EXTENDEDSEL } else { 0 };
     template.item(
@@ -93,7 +106,9 @@ impl Dialog {
     }
 
     pub fn text(self, id: u16, limit: usize) -> String {
-        let mut text = vec![0_u16; limit + 1];
+        // SAFETY: The control belongs to the current thread's active modal dialog.
+        let length = unsafe { GetWindowTextLengthW(self.control(id)) }.max(0) as usize;
+        let mut text = vec![0_u16; limit.min(length) + 1];
         // SAFETY: the live dialog owns the control and the buffer accepts up to limit + 1 units.
         let length =
             unsafe { GetDlgItemTextW(self.0, i32::from(id), text.as_mut_ptr(), text.len() as i32) };
@@ -181,6 +196,11 @@ impl Dialog {
         unsafe { EndDialog(self.0, 1) };
     }
 
+    pub fn tick(self, milliseconds: u32) {
+        // SAFETY: The timer is owned by this live dialog and removed with it.
+        unsafe { SetTimer(self.0, 1, milliseconds, None) };
+    }
+
     fn control(self, id: u16) -> HWND {
         // SAFETY: the live modal dialog owns all controls queried by their registered ids.
         unsafe { GetDlgItem(self.0, i32::from(id)) }
@@ -197,6 +217,7 @@ impl Dialog {
 pub(super) enum Event {
     Init,
     Command { id: u16, code: u16 },
+    Tick,
 }
 
 struct Callback<'a>(&'a dyn Fn(Dialog, Event));
@@ -230,14 +251,18 @@ unsafe extern "system" fn dialog_proc(
             EndDialog(dialog, 0);
             return 1;
         }
-        if message == WM_COMMAND {
+        if message == WM_COMMAND || (message == WM_TIMER && wparam == 1) {
             let callback = GetWindowLongPtrW(dialog, GWLP_USERDATA) as *const Callback<'_>;
             if let Some(callback) = callback.as_ref() {
                 (callback.0)(
                     Dialog(dialog),
-                    Event::Command {
-                        id: wparam as u16,
-                        code: (wparam >> 16) as u16,
+                    if message == WM_TIMER {
+                        Event::Tick
+                    } else {
+                        Event::Command {
+                            id: wparam as u16,
+                            code: (wparam >> 16) as u16,
+                        }
                     },
                 );
                 return 1;

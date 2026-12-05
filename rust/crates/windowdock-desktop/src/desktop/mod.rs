@@ -1,6 +1,7 @@
 mod agent_card;
 mod agent_tray;
 mod agents;
+mod appearance;
 mod dialogs;
 mod hotkeys;
 mod session;
@@ -19,9 +20,8 @@ use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME},
-        Graphics::{
-            Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
-            Gdi::{BeginPaint, EndPaint, MONITOR_DEFAULTTONULL, MonitorFromRect, PAINTSTRUCT},
+        Graphics::Gdi::{
+            BeginPaint, EndPaint, MONITOR_DEFAULTTONULL, MonitorFromRect, PAINTSTRUCT,
         },
         System::LibraryLoader::GetModuleHandleW,
         UI::{
@@ -43,9 +43,13 @@ use windowdock_windows::WindowHandle;
 use self::{
     agent_card::{AGENT_CARD_ACTION, Action},
     agents::AGENT_EVENTS,
+    appearance::{APPEARANCE_TIMER, WALLPAPER_READY},
     session::Session,
     ui::{report, scaled},
-    view::{DISPLAY_TIMER, Desktop, HIGHLIGHT_TIMER, MAGNET_TIMER, UPDATE_ACTION, UpdateAction},
+    view::{
+        DISPLAY_TIMER, Desktop, HIGHLIGHT_TIMER, MAGNET_TIMER, PRESENTATION_EVENT, TASK_EVENTS,
+        THEME_ACTION, UPDATE_ACTION, UpdateAction,
+    },
 };
 
 const CLASS: *const u16 = w!("WindowDock.Rust.Desktop");
@@ -55,6 +59,7 @@ const SHELL_SHORTCUT: u32 = WM_APP + 62;
 struct State {
     desktop: RefCell<Option<Desktop>>,
     restart: Cell<bool>,
+    display_changed: Cell<bool>,
 }
 
 pub(super) fn run(options: crate::LaunchOptions) -> io::Result<()> {
@@ -70,30 +75,21 @@ pub(super) fn run(options: crate::LaunchOptions) -> io::Result<()> {
         Session::open(WindowHandle(window.0 as _), store)?,
         locale,
     )?;
+    let restored = desktop.initialize_workspace_displays();
     let settings = &desktop.session.profile.settings;
-    let maximized = settings.maximized;
-    let background = i32::from(settings.theme_id != "light");
-    let width = settings.window_width;
-    let height = settings.window_height;
-    let start_position = startup_position(&desktop);
-    if settings.restore_groups {
-        if let Err(error) = desktop.session.reconnect() {
-            desktop.set_status(error.to_string());
-        }
-        desktop.rebuild()?;
-    }
-    desktop.reopen_projects_at_startup();
-    desktop.reopen_terminal_at_startup();
-    let agents_ready = desktop.agent_listener_ready();
-    state.desktop.replace(Some(desktop));
-    // SAFETY: The live HWND and state are owned by this thread for the entire message loop.
+    let maximized = restored.map_or(settings.maximized, |(_, maximized)| maximized);
+    let width = restored.map_or(settings.window_width, |(bounds, _)| bounds.width);
+    let height = restored.map_or(settings.window_height, |(bounds, _)| bounds.height);
+    let start_position = restored
+        .map(|(bounds, _)| POINT {
+            x: bounds.x,
+            y: bounds.y,
+        })
+        .or_else(|| startup_position(&desktop));
+    let restore_groups = settings.restore_groups;
+    // SAFETY: The live HWND belongs to this thread. Position it before installing
+    // Desktop so a reentrant DPI change cannot rescale already-calculated bounds.
     unsafe {
-        DwmSetWindowAttribute(
-            window.0,
-            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
-            (&raw const background).cast(),
-            size_of::<i32>() as u32,
-        );
         if let Some(position) = start_position {
             SetWindowPos(
                 window.0,
@@ -115,6 +111,21 @@ pub(super) fn run(options: crate::LaunchOptions) -> io::Result<()> {
                 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
         }
+    }
+    desktop.set_dpi(window_dpi(window.0));
+    if restore_groups {
+        if let Err(error) = desktop.reconnect_saved_windows() {
+            desktop.set_status(error.to_string());
+        }
+        desktop.rebuild()?;
+    }
+    desktop.reopen_projects_at_startup();
+    desktop.reopen_terminal_at_startup();
+    desktop.start_workspace_windows();
+    let agents_ready = desktop.agent_listener_ready();
+    state.desktop.replace(Some(desktop));
+    // SAFETY: The live HWND and state are owned by this thread for the entire message loop.
+    unsafe {
         ShowWindow(
             window.0,
             if maximized {
@@ -266,9 +277,25 @@ fn message_loop(window: HWND, state: &State) -> io::Result<()> {
                 -1 => return Err(io::Error::last_os_error()),
                 0 => return Ok(()),
                 _ => {
+                    if matches!(message.message, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK)
+                        && let Ok(mut slot) = state.desktop.try_borrow_mut()
+                        && let Some(desktop) = slot.as_mut()
+                        && desktop.pointer_down(
+                            message.message,
+                            message.hwnd,
+                            message.wParam,
+                            message.lParam,
+                        )
+                    {
+                        continue;
+                    }
                     let card_message = state.desktop.try_borrow().ok().and_then(|state| {
                         let desktop = state.as_ref()?;
-                        let cards = [desktop.agent_card_window(), desktop.update_card_window()];
+                        let cards = [
+                            desktop.theme_picker_window(),
+                            desktop.agent_card_window(),
+                            desktop.update_card_window(),
+                        ];
                         let root = (!message.hwnd.is_null())
                             .then(|| GetAncestor(message.hwnd, GA_ROOT))?;
                         cards.into_iter().flatten().find(|&card| root == card)
@@ -294,6 +321,7 @@ fn message_loop(window: HWND, state: &State) -> io::Result<()> {
                         let command = match key {
                             VK_ESCAPE => Some(1),
                             0x4e if control && !alt => Some(2),
+                            0x41 if control && !alt => Some(3),
                             0x4b if control && !alt => Some(hotkeys::FIND),
                             0x5a if control && !alt => Some(hotkeys::UNDO),
                             _ => None,
@@ -303,7 +331,17 @@ fn message_loop(window: HWND, state: &State) -> io::Result<()> {
                             continue;
                         }
                     }
-                    if IsDialogMessageW(card_message.unwrap_or(window), &message) == 0 {
+                    let workspace = (!message.hwnd.is_null())
+                        .then(|| GetAncestor(message.hwnd, GA_ROOT))
+                        .filter(|&root| {
+                            state.desktop.try_borrow().is_ok_and(|state| {
+                                state
+                                    .as_ref()
+                                    .is_some_and(|desktop| desktop.is_workspace_window(root))
+                            })
+                        });
+                    if IsDialogMessageW(card_message.or(workspace).unwrap_or(window), &message) == 0
+                    {
                         TranslateMessage(&message);
                         DispatchMessageW(&message);
                     }
@@ -346,9 +384,18 @@ unsafe extern "system" fn window_proc(
     // SAFETY: The only installed value was the stable State pointer assigned at WM_NCCREATE.
     let state = unsafe { (GetWindowLongPtrW(window, GWLP_USERDATA) as *const State).as_ref() };
     if let Some(state) = state
+        && (matches!(message, WM_DISPLAYCHANGE | WM_DEVICECHANGE)
+            || message == WM_SETTINGCHANGE && wparam == SPI_SETWORKAREA as usize)
+    {
+        state.display_changed.set(true);
+    }
+    if let Some(state) = state
         && let Ok(mut slot) = state.desktop.try_borrow_mut()
         && let Some(desktop) = slot.as_mut()
     {
+        if state.display_changed.replace(false) {
+            desktop.update_workspace_displays();
+        }
         if desktop.tray_message(message, lparam) {
             return 0;
         }
@@ -357,6 +404,10 @@ unsafe extern "system" fn window_proc(
             AGENT_EVENTS => {
                 desktop.update_agent_events();
                 desktop.poll_updates();
+                return 0;
+            }
+            TASK_EVENTS => {
+                desktop.poll_tasks();
                 return 0;
             }
             AGENT_CARD_ACTION => {
@@ -370,6 +421,18 @@ unsafe extern "system" fn window_proc(
                     desktop.update_action(action);
                 }
                 return 0;
+            }
+            THEME_ACTION => {
+                desktop.process_theme_picker(lparam as HWND, wparam);
+                return 0;
+            }
+            WALLPAPER_READY => {
+                desktop.wallpaper_ready();
+                return 0;
+            }
+            WM_DWMCOMPOSITIONCHANGED => desktop.refresh_material(),
+            PRESENTATION_EVENT => {
+                return isize::from(desktop.workspace_event(wparam, lparam as HWND));
             }
             WM_ERASEBKGND => return 1,
             WM_PAINT => {
@@ -425,27 +488,38 @@ unsafe extern "system" fn window_proc(
                 return 0;
             }
             SHELL_SHORTCUT => {
-                if wparam == 1 && desktop.end_divider_resize(false) {
+                if wparam == 1 && (desktop.cancel_gesture() || desktop.end_divider_resize(false)) {
                     return 0;
                 }
                 desktop.shell_shortcut(wparam as i32);
                 return 0;
             }
-            WM_CONTEXTMENU if desktop.collect_context(wparam as HWND) => return 0,
+            WM_CONTEXTMENU
+                if desktop.collect_context(wparam as HWND)
+                    || desktop.context_workspace(wparam as HWND)
+                    || desktop.context_panel(wparam as HWND) =>
+            {
+                return 0;
+            }
             WM_SETCURSOR if lparam as u16 == HTCLIENT as u16 && desktop.set_divider_cursor() => {
                 return 1;
             }
             WM_LBUTTONDOWN if desktop.begin_divider_resize(lparam) => return 0,
+            WM_MOUSEMOVE if desktop.pointer_move(lparam) => return 0,
             WM_MOUSEMOVE if desktop.resize_divider(lparam) => return 0,
+            WM_LBUTTONUP if desktop.pointer_up(lparam) => return 0,
             WM_LBUTTONUP if desktop.resize_divider(lparam) => {
                 desktop.end_divider_resize(true);
                 return 0;
             }
-            WM_CAPTURECHANGED | WM_CANCELMODE if desktop.end_divider_resize(false) => return 0,
+            WM_CAPTURECHANGED | WM_CANCELMODE
+                if desktop.cancel_gesture() || desktop.end_divider_resize(false) =>
+            {
+                return 0;
+            }
             WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
                 if desktop.session.host.forward_wheel(message, wparam, lparam)
-                    || (message == WM_MOUSEWHEEL
-                        && desktop.scroll(i32::from((wparam >> 16) as i16)))
+                    || desktop.scroll(i32::from((wparam >> 16) as i16), message == WM_MOUSEHWHEEL)
                 {
                     return 0;
                 }
@@ -458,18 +532,22 @@ unsafe extern "system" fn window_proc(
                 desktop.tick_highlight();
                 return 0;
             }
+            WM_TIMER if wparam == APPEARANCE_TIMER => {
+                desktop.tick_appearance();
+                return 0;
+            }
             WM_TIMER if wparam == DISPLAY_TIMER => {
                 desktop.tick_external_layout();
                 return 0;
-            }
-            WM_DISPLAYCHANGE => {
-                desktop.cancel_external_layout();
             }
             WM_TIMER if wparam == MAGNET_TIMER => {
                 desktop.poll_magnet();
                 return 0;
             }
             WM_CLOSE => {
+                if desktop.defer_close_for_task() {
+                    return 0;
+                }
                 if let Err(error) = desktop.save_and_close() {
                     desktop.cancel_prepared_update();
                     if std::mem::take(&mut desktop.restart_for_reset) {

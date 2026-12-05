@@ -171,7 +171,12 @@ fn activities_choose_a_unique_live_target_and_keep_stale_events_from_realerting(
             .observe(out_of_order, &[target], |_| true, &mut inbox, now + 3)
             .changed
     );
-    assert_eq!(activity.panel("primary").unwrap().status, Status::Waiting);
+    assert!(activity.panel("primary").unwrap().is_attention_badge());
+    assert!(activity.clear_panel_attention("primary"));
+    assert!(!activity.clear_panel_attention("primary"));
+    let panel = activity.panel("primary").unwrap();
+    assert!(!panel.is_attention_badge());
+    assert_eq!(panel.status, Status::Waiting);
     assert_eq!(inbox.unread(now + 3).count(), 1);
 
     let entry = inbox.unread(now + 3).next().unwrap();

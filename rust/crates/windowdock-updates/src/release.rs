@@ -39,6 +39,35 @@ impl fmt::Display for Version {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Channel {
+    Alpha(u32),
+    Beta(u32),
+    Rc(u32),
+    Stable,
+}
+
+pub(crate) fn package_version(text: &str) -> Option<(Version, Channel)> {
+    let Some((core, prerelease)) = text.split_once('-') else {
+        return Version::parse(text).map(|version| (version, Channel::Stable));
+    };
+    let (label, sequence) = prerelease.split_once('.')?;
+    if sequence.is_empty()
+        || (sequence.starts_with('0') && sequence.len() > 1)
+        || !sequence.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    let sequence = sequence.parse().ok()?;
+    let channel = match label {
+        "alpha" => Channel::Alpha(sequence),
+        "beta" => Channel::Beta(sequence),
+        "rc" => Channel::Rc(sequence),
+        _ => return None,
+    };
+    Some((Version::parse(core)?, channel))
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct UpdateNotes {
@@ -48,7 +77,7 @@ pub struct UpdateNotes {
 
 impl UpdateNotes {
     pub(crate) fn valid(&self) -> bool {
-        Version::parse(&self.version).is_some()
+        package_version(&self.version).is_some()
             && self.notes.encode_utf16().count() <= MAX_NOTES_UNITS
     }
 }
@@ -72,12 +101,10 @@ impl ReleaseOffer {
         let Some(offered) = release.tag_name.strip_prefix('v').and_then(Version::parse) else {
             return Ok(None);
         };
-        let prerelease = current_version.split_once('-');
-        let Some(current) = Version::parse(prerelease.map_or(current_version, |(core, _)| core))
-        else {
+        let Some(current) = package_version(current_version) else {
             return Ok(None);
         };
-        if offered < current || (offered == current && prerelease.is_none()) {
+        if (offered, Channel::Stable) <= current {
             return Ok(None);
         }
 
@@ -134,6 +161,7 @@ impl ReleaseOffer {
 
     pub(crate) fn validate(&self) -> io::Result<()> {
         if !self.notes.valid()
+            || Version::parse(&self.notes.version).is_none()
             || !(1..=MAX_ARCHIVE_BYTES).contains(&self.package_length)
             || self
                 .published_digest
@@ -278,7 +306,7 @@ pub(crate) fn copy_hashed(
 }
 
 pub(crate) fn package_name(version: &str) -> String {
-    format!("WindowDock-{version}-win-x64.zip")
+    format!("WindowDock-{version}-rust-win-x64.zip")
 }
 
 pub(crate) fn is_digest(value: &str) -> bool {

@@ -9,8 +9,10 @@ The default workspace profile is `data/` next to the executable. Use `--data-dir
 Compare the ZIP's SHA-256 with the value in its accompanying `.sha256` file before extracting it.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\WindowDock-*-win-x64.zip
+Get-FileHash -Algorithm SHA256 .\WindowDock-*-rust-win-x64.zip
 ```
+
+The in-app updater checks GitHub Releases for stable packages with the Rust ZIP filename.
 
 ## Migrate a .NET portable installation
 

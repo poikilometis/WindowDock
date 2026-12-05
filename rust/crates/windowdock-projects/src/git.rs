@@ -5,6 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
+use crate::issue::{parse_issue_link, valid_github_name};
 use crate::launch::expand_environment;
 use crate::models::is_commit_id;
 use crate::{ProjectCommand, ProjectProfile};
@@ -104,7 +105,9 @@ impl TaskCheckout {
         command.reuse_title.clear();
         command.resume_arguments.clear();
         command.resume_session_key = None;
-        command.task_issue_url = issue.filter(|url| is_issue_url(url)).map(str::to_owned);
+        command.task_issue_url = issue
+            .and_then(parse_issue_link)
+            .map(|issue| issue.url.to_string());
         command.task_base_commit = Some(self.base_commit.clone());
         project.commands.push(command);
         project
@@ -127,11 +130,19 @@ pub struct DiffPreview {
 }
 
 pub fn find_git() -> Option<PathBuf> {
+    find_program("git")
+}
+
+pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
-    let program = if cfg!(windows) { "git.exe" } else { "git" };
+    let program = if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_owned()
+    };
     std::env::split_paths(&path)
         .filter(|path| path.is_absolute())
-        .map(|path| path.join(program))
+        .map(|path| path.join(&program))
         .find(|path| path.is_file())
 }
 
@@ -156,6 +167,22 @@ pub fn propose_task_branch(name: &str) -> String {
 }
 
 impl GitRepository {
+    pub fn contains_commit(&self, commit: &str) -> bool {
+        is_commit_id(commit)
+            && read(
+                &self.git,
+                &self.root,
+                ["rev-parse", "--verify", &format!("{commit}^{{commit}}")],
+            )
+            .is_ok_and(|found| found.trim().eq_ignore_ascii_case(commit))
+    }
+
+    pub(crate) fn github_remote(&self, name: &str) -> Option<String> {
+        read(&self.git, &self.root, ["remote", "get-url", "--", name])
+            .ok()
+            .and_then(|remote| github_repo(remote.trim()))
+    }
+
     pub fn inspect(folder: &Path) -> io::Result<Self> {
         let git = find_git().ok_or_else(|| not_found("Git was not found on PATH."))?;
         let input = PathBuf::from(expand_environment(&folder.to_string_lossy()));
@@ -574,7 +601,7 @@ fn nested_in(root: &Path, path: &Path) -> bool {
     }
 }
 
-fn working_path(directory: &Path, relative: &str) -> io::Result<PathBuf> {
+pub(crate) fn working_path(directory: &Path, relative: &str) -> io::Result<PathBuf> {
     if relative.is_empty()
         || relative.split('/').any(|part| {
             matches!(part, "" | "." | "..")
@@ -598,49 +625,35 @@ fn working_path(directory: &Path, relative: &str) -> io::Result<PathBuf> {
 }
 
 fn github_repo(remote: &str) -> Option<String> {
-    let repo = remote
-        .strip_prefix("https://github.com/")
-        .or_else(|| remote.strip_prefix("git@github.com:"))
-        .or_else(|| remote.strip_prefix("ssh://git@github.com/"))?;
-    let repo = repo.strip_suffix(".git").unwrap_or(repo);
-    let (owner, name) = repo.split_once('/')?;
-    let valid = |component: &str| {
-        !matches!(component, "" | "." | "..")
-            && component
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
-    };
-    (valid(owner) && valid(name)).then(|| repo.into())
-}
-
-fn is_issue_url(url: &str) -> bool {
-    if let Some((repo, number)) = url
-        .strip_prefix("https://github.com/")
-        .and_then(|path| path.split_once("/issues/"))
+    let url = url::Url::parse(remote).ok();
+    let repository = if let Some(prefix) = remote.get(..15)
+        && prefix.eq_ignore_ascii_case("git@github.com:")
     {
-        return github_repo(&format!("https://github.com/{repo}")).is_some()
-            && number.parse::<u32>().is_ok_and(|number| number > 0);
-    }
-    if let Some(path) = url.strip_prefix("https://linear.app/") {
-        let parts = path.split('/').collect::<Vec<_>>();
-        return parts.len() >= 3
-            && parts.len() <= 4
-            && parts[1] == "issue"
-            && parts.iter().all(|part| {
-                !part.is_empty()
-                    && part
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-            });
-    }
-    false
+        &remote[15..]
+    } else {
+        let url = url.as_ref()?;
+        if !matches!(url.scheme(), "https" | "ssh")
+            || !url
+                .host_str()
+                .is_some_and(|host| host.eq_ignore_ascii_case("github.com"))
+            || url.port().is_some()
+            || url.password().is_some()
+            || !(url.username().is_empty() || url.scheme() == "ssh" && url.username() == "git")
+        {
+            return None;
+        }
+        url.path().trim_matches('/')
+    };
+    let (owner, name) = repository.trim_end_matches('/').split_once('/')?;
+    let name = name.strip_suffix(".git").unwrap_or(name);
+    (valid_github_name(owner) && valid_github_name(name)).then(|| format!("{owner}/{name}"))
 }
 
-struct Output {
-    status: ExitStatus,
-    stdout: Vec<u8>,
+pub(crate) struct Output {
+    pub status: ExitStatus,
+    pub stdout: Vec<u8>,
     stderr: Vec<u8>,
-    truncated: bool,
+    pub truncated: bool,
 }
 
 fn read(
@@ -694,17 +707,7 @@ fn run(
         return Err(not_found("The worktree folder is unavailable."));
     }
     let mut command = Command::new(git);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        use windows::Win32::System::Threading::CREATE_NO_WINDOW;
-        command.creation_flags(CREATE_NO_WINDOW.0);
-    }
-    command
-        .current_dir(directory)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    command.current_dir(directory);
     command.args(["-c", "core.fsmonitor=false", "--no-pager"]);
     for variable in GIT_ENVIRONMENT {
         command.env_remove(variable);
@@ -716,6 +719,24 @@ fn run(
         command.env("GIT_OPTIONAL_LOCKS", "0");
     }
     command.args(args);
+    bounded_output(&mut command, limit, time)
+}
+
+pub(crate) fn bounded_output(
+    command: &mut Command,
+    limit: usize,
+    time: Duration,
+) -> io::Result<Output> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+        command.creation_flags(CREATE_NO_WINDOW.0);
+    }
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     let mut child = command.spawn()?;
     let result = collect(&mut child, limit, Instant::now() + time);
     if result.is_err() && child.try_wait().ok().flatten().is_none() {
@@ -752,7 +773,7 @@ fn collect(child: &mut Child, limit: usize, deadline: Instant) -> io::Result<Out
         if Instant::now() >= deadline {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                "The Git operation timed out.",
+                "The background command timed out.",
             ));
         }
         if !out_pending && !err_pending {
@@ -806,7 +827,7 @@ fn collect(child: &mut Child, limit: usize, deadline: Instant) -> io::Result<Out
     }
     let stdout = reader(child.stdout.take().expect("Git stdout is piped"), limit);
     let stderr = reader(child.stderr.take().expect("Git stderr is piped"), 4096);
-    let elapsed = || io::Error::new(io::ErrorKind::TimedOut, "The Git operation timed out.");
+    let elapsed = || io::Error::new(io::ErrorKind::TimedOut, "The background command timed out.");
     loop {
         if let Some(status) = child.try_wait()? {
             let stdout = stdout

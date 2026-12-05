@@ -31,7 +31,7 @@ impl Desktop {
         };
         let tab = self.session.profile.settings.current();
         let id = tab.id.clone();
-        let (live, pending) = self.split_roles(&id);
+        let (live, pending) = self.session.layout_roles(&id);
         let Some(mut tree) = tab.split_area().or_else(|| SplitArea::from_panels(&live)) else {
             return Ok(false);
         };
@@ -57,40 +57,8 @@ impl Desktop {
     }
 
     pub(super) fn reconcile_custom_layout(&mut self) -> io::Result<()> {
-        let tab = self.session.profile.settings.current();
-        if tab.layout != "custom" {
-            return Ok(());
-        }
-        let Some(before) = tab.split_area() else {
-            return Ok(());
-        };
-        let mut tree = before.clone();
-        let id = tab.id.clone();
-        let (live, pending) = self.split_roles(&id);
-        if tree.reconcile(&live, &pending)
-            && tree != before
-            && let Some(tab) = self.session.profile.settings.workspace_mut(&id)
-        {
-            tab.set_split_area(Some(&tree)).map_err(io::Error::other)?;
-            self.session.changed();
-        }
-        Ok(())
-    }
-
-    fn split_roles(&self, workspace: &str) -> (Vec<String>, Vec<String>) {
-        let mut roles = self
-            .session
-            .profile
-            .groups
-            .panels
-            .iter()
-            .filter(|panel| panel.workspace_id == workspace)
-            .collect::<Vec<_>>();
-        roles.sort_by_key(|panel| panel.order);
-        roles
-            .into_iter()
-            .map(|panel| panel.id.clone())
-            .partition(|id| self.session.live.contains_key(id))
+        let id = self.session.profile.settings.selected_workspace.clone();
+        self.session.reconcile_workspace_layout(&id)
     }
 
     pub(super) fn layout_actions(&self) -> impl Iterator<Item = (String, bool)> {

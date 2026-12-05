@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $zip = (Get-Item -LiteralPath $Archive).FullName
-$version = [regex]::Match([IO.Path]::GetFileName($zip), '^WindowDock-(.+)-win-x64\.zip$').Groups[1].Value
+$version = [regex]::Match([IO.Path]::GetFileName($zip), '^WindowDock-(.+)-rust-win-x64\.zip$').Groups[1].Value
 if (!$version) { throw 'Expected a WindowDock Windows x64 archive.' }
 if (!$PackageTool) {
     Push-Location -LiteralPath $repo

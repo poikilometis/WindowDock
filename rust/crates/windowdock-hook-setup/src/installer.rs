@@ -51,6 +51,33 @@ impl HookSetup {
         }
     }
 
+    /// Returns only a built-in PowerShell adapter matching the callback installed
+    /// for this executable and profile. Project-provided command text is never run.
+    pub fn verification_command(&self, provider: Provider) -> Result<Option<String>, HookError> {
+        crate::verification::configured_callback(&self.project, &self.target, provider)
+    }
+
+    pub fn verification_terminal_command(
+        &self,
+        provider: Provider,
+        test_id: &str,
+    ) -> Result<String, HookError> {
+        use crate::commands::{path_text, powershell_string};
+        if Uuid::try_parse(test_id)
+            .ok()
+            .is_none_or(|id| id.is_nil() || id.simple().to_string() != test_id)
+        {
+            return Err(HookError::new(None, "The hook test ID is invalid"));
+        }
+        Ok(format!(
+            "& {} --test-agent-hook {} {} {test_id} --data-dir {} | Out-Host",
+            powershell_string(self.target.executable()),
+            provider.as_str(),
+            powershell_string(&path_text(&self.project)?),
+            powershell_string(self.target.profile()),
+        ))
+    }
+
     /// Applies setup to the selected providers and returns the number of changed settings files.
     pub fn apply(&self, providers: &[Provider], action: HookAction) -> Result<usize, HookError> {
         if providers.is_empty() {
@@ -373,7 +400,7 @@ fn read_record(
     Ok(Some(record))
 }
 
-fn decode(bytes: &[u8], path: &Path) -> Result<(Encoding, String), HookError> {
+pub(crate) fn decode(bytes: &[u8], path: &Path) -> Result<(Encoding, String), HookError> {
     Encoding::read(bytes).map_err(|error| HookError::new(Some(path), error))
 }
 

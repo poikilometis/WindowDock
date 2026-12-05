@@ -263,6 +263,7 @@ fn classic_console_access() {
                 true,
                 &[Placement {
                     window: target,
+                    clip: None,
                     bounds: Rect {
                         x: 100,
                         y: 120,
@@ -585,10 +586,12 @@ fn catalog_batch_layout_visibility_and_drop_restore_real_windows() {
         Placement {
             window: first,
             bounds: left,
+            clip: None,
         },
         Placement {
             window: second,
             bounds: right,
+            clip: None,
         },
     ];
     backend.synchronize(true, &layout).unwrap();
@@ -596,6 +599,38 @@ fn catalog_batch_layout_visibility_and_drop_restore_real_windows() {
     assert_eq!(rect(second.0 as HWND), right);
     assert!(visible(first));
     verify_hover(&mut backend, &host, first, left);
+    let crop = Rect {
+        x: left.x + 40,
+        y: left.y + 20,
+        width: left.width - 60,
+        height: left.height - 25,
+    };
+    backend
+        .synchronize(
+            true,
+            &[
+                Placement {
+                    clip: Some(crop),
+                    ..layout[0]
+                },
+                layout[1],
+            ],
+        )
+        .unwrap();
+    assert_eq!(
+        rect(first.0 as HWND),
+        left,
+        "viewport clipping must preserve the application's size"
+    );
+    assert_eq!(
+        original_region(first.0 as HWND),
+        (40, 20, left.width - 20, left.height - 5)
+    );
+    backend.synchronize(true, &layout).unwrap();
+    assert_eq!(
+        original_region(first.0 as HWND),
+        (0, 0, left.width, left.height)
+    );
     assert!(backend.supports_opacity(first));
     assert!(backend.set_opacity(first, 65).unwrap());
     assert_ne!(styles(first).1 as u32 & WS_EX_LAYERED, 0);
@@ -645,7 +680,7 @@ fn catalog_batch_layout_visibility_and_drop_restore_real_windows() {
     assert!(candidate_for(first, true).is_some());
 
     let primary = screens.iter().find(|monitor| monitor.primary).unwrap();
-    assert!(primary.scale_percent >= 100);
+    assert!(primary.dpi >= 72);
     let area = primary.work_area;
     let tile = Rect {
         x: area.x + 32,
@@ -800,6 +835,7 @@ fn dock_fixture(profile: &Path, pane: WindowHandle) {
             true,
             &[Placement {
                 window: pane,
+                clip: None,
                 bounds: Rect {
                     x: 122,
                     y: 145,

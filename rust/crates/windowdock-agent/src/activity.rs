@@ -38,11 +38,12 @@ pub struct PanelActivity {
     pub message: Option<String>,
     pub directory: Option<String>,
     pub latest_event_ticks: i64,
+    attention: bool,
 }
 
 impl PanelActivity {
     pub fn is_attention_badge(&self) -> bool {
-        self.status.goes_in_inbox()
+        self.attention
     }
 }
 
@@ -159,6 +160,12 @@ impl ActivityTracker {
     }
     pub fn panel(&self, panel_id: &str) -> Option<&PanelActivity> {
         self.panel_state.get(panel_id)
+    }
+
+    pub fn clear_panel_attention(&mut self, panel_id: &str) -> bool {
+        self.panel_state
+            .get_mut(panel_id)
+            .is_some_and(|panel| std::mem::take(&mut panel.attention))
     }
 
     pub fn has_working_hook_session(&self, panels: &[PanelIdentity<'_>]) -> bool {
@@ -317,6 +324,7 @@ impl ActivityTracker {
             state.latest_event_ticks = state.latest_event_ticks.max(signal.event_utc_ticks);
             state.status = signal.status;
             state.message.clone_from(&signal.message);
+            state.attention = signal.status.goes_in_inbox();
         }
     }
 }

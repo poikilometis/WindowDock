@@ -220,9 +220,9 @@ fn migrate(executable: &Path) -> io::Result<PathBuf> {
 }
 
 fn supported_migration_version(old: &Path, new: &Path) -> io::Result<bool> {
-    use crate::Version;
-    let old = Version::parse(&product_version(old)?);
-    let new = Version::parse(&product_version(new)?);
+    use crate::release::package_version;
+    let old = package_version(&product_version(old)?);
+    let new = package_version(&product_version(new)?);
     Ok(old.zip(new).is_some_and(|(old, new)| old <= new))
 }
 

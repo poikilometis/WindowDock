@@ -1,5 +1,7 @@
 use std::ffi::c_void;
+use std::fmt;
 use std::ptr::{NonNull, null, null_mut};
+use std::str::FromStr;
 
 use windows_sys::Win32::Foundation::{HWND, RPC_E_CHANGED_MODE};
 use windows_sys::Win32::System::Com::{
@@ -15,6 +17,20 @@ const MANAGER_IID: GUID = GUID::from_u128(0xa5cd92ff_29be_454c_8d04_d82879fb3f1b
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct VirtualDesktopId(pub u128);
+
+impl fmt::Display for VirtualDesktopId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        uuid::Uuid::from_u128(self.0).hyphenated().fmt(formatter)
+    }
+}
+
+impl FromStr for VirtualDesktopId {
+    type Err = uuid::Error;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        uuid::Uuid::parse_str(value.trim()).map(|id| Self(id.as_u128()))
+    }
+}
 
 impl From<GUID> for VirtualDesktopId {
     fn from(guid: GUID) -> Self {
@@ -145,4 +161,20 @@ pub fn move_host_to_desktop(host: WindowHandle, desktop: VirtualDesktopId) -> bo
     // SAFETY: the interface reference and GUID are valid. Only an HWND owned by our
     // process is eligible, and the shell enforces the desktop membership operation.
     unsafe { (manager.vtable().move_window)(manager.interface.as_ptr(), host.hwnd(), &guid) >= 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_binding_uses_the_released_guid_representation() {
+        let binding = VirtualDesktopId::from(MANAGER_IID);
+        assert_eq!(binding.to_string(), "a5cd92ff-29be-454c-8d04-d82879fb3f1b");
+        assert_eq!(
+            "{A5CD92FF-29BE-454C-8D04-D82879FB3F1B}".parse::<VirtualDesktopId>(),
+            Ok(binding)
+        );
+        assert!("display-1".parse::<VirtualDesktopId>().is_err());
+    }
 }

@@ -7,8 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [build-dependencies]
-quick-xml = { version = "0.42.0", features = ["serialize"] }
 serde.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

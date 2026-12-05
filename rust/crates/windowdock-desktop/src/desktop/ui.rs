@@ -50,27 +50,40 @@ impl Palette {
     pub fn from_theme(theme: &str) -> Self {
         if theme == "light" {
             return Self {
-                background: rgb(236, 239, 244),
-                chrome: rgb(248, 249, 253),
-                border: rgb(197, 205, 217),
-                control: rgb(233, 237, 244),
-                selected: rgb(206, 225, 251),
-                pressed: rgb(188, 213, 246),
-                text: rgb(22, 32, 46),
-                secondary: rgb(63, 81, 103),
-                focus: rgb(32, 96, 182),
+                background: rgb(239, 240, 243),
+                chrome: rgb(249, 249, 251),
+                border: rgb(210, 212, 218),
+                control: rgb(255, 255, 255),
+                selected: rgb(220, 232, 250),
+                pressed: rgb(199, 222, 251),
+                text: rgb(29, 29, 31),
+                secondary: rgb(100, 101, 109),
+                focus: rgb(0, 100, 220),
+            };
+        }
+        if theme == "beams" {
+            return Self {
+                background: rgb(9, 12, 21),
+                chrome: rgb(23, 29, 44),
+                border: rgb(52, 66, 95),
+                control: rgb(35, 48, 73),
+                selected: rgb(42, 62, 99),
+                pressed: rgb(48, 71, 115),
+                text: rgb(243, 246, 255),
+                secondary: rgb(173, 186, 210),
+                focus: rgb(160, 197, 255),
             };
         }
         Self {
-            background: rgb(20, 23, 30),
-            chrome: rgb(27, 31, 40),
-            border: rgb(52, 60, 74),
-            control: rgb(38, 44, 56),
-            selected: rgb(44, 67, 102),
-            pressed: rgb(52, 77, 116),
-            text: rgb(234, 239, 248),
-            secondary: rgb(177, 191, 212),
-            focus: rgb(132, 183, 252),
+            background: rgb(24, 25, 29),
+            chrome: rgb(34, 35, 40),
+            border: rgb(64, 65, 74),
+            control: rgb(46, 47, 54),
+            selected: rgb(50, 65, 87),
+            pressed: rgb(56, 76, 105),
+            text: rgb(244, 244, 247),
+            secondary: rgb(170, 171, 181),
+            focus: rgb(139, 188, 255),
         }
     }
 }
@@ -96,6 +109,10 @@ pub(super) struct Button {
 }
 
 impl Button {
+    pub fn bounds(&self) -> Option<Rect> {
+        self.bounds
+    }
+
     pub fn create(window: HWND, id: u16, label: impl Into<String>) -> io::Result<Self> {
         let label = label.into();
         let caption = wide(&label);
@@ -267,6 +284,18 @@ pub(super) fn draw_button(
     selected: bool,
     dpi: u32,
 ) {
+    draw_button_surface(item, label, font, palette, selected, dpi, |_, _| {});
+}
+
+pub(super) fn draw_button_surface(
+    item: &DRAWITEMSTRUCT,
+    label: &str,
+    font: &Font,
+    palette: Palette,
+    selected: bool,
+    dpi: u32,
+    surface: impl FnOnce(HDC, &RECT),
+) {
     let background = if item.itemState & ODS_SELECTED != 0 {
         palette.pressed
     } else if selected {
@@ -281,6 +310,7 @@ pub(super) fn draw_button(
     };
     let rect = item.rcItem;
     fill(item.hDC, &rect, background);
+    surface(item.hDC, &rect);
     paint_brush(item.hDC, &rect, border, true);
     let padding = scaled(dpi, 8).min((rect.right - rect.left).max(0) / 2);
     font.text(

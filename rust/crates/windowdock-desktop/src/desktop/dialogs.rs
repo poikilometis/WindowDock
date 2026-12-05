@@ -264,18 +264,42 @@ impl DialogTemplate {
         );
     }
 
-    /// The callback data must be valid for every call made during the modal dialog.
-    pub unsafe fn show(mut self, owner: HWND, proc: DLGPROC, context: LPARAM) -> io::Result<isize> {
+    fn aligned(mut self) -> Vec<u32> {
         if !self.0.len().is_multiple_of(2) {
             self.0.push(0);
         }
-        let aligned: Vec<u32> = self
-            .0
+        self.0
             .as_chunks::<2>()
             .0
             .iter()
             .map(|pair| u32::from(pair[0]) | (u32::from(pair[1]) << 16))
-            .collect();
+            .collect()
+    }
+
+    /// The callback data must stay valid for the modeless dialog's lifetime.
+    pub unsafe fn modeless(self, owner: HWND, proc: DLGPROC, context: LPARAM) -> io::Result<HWND> {
+        let aligned = self.aligned();
+        // SAFETY: The aligned template lasts through creation. The caller owns the
+        // callback context until the resulting HWND is destroyed on this thread.
+        let window = unsafe {
+            CreateDialogIndirectParamW(
+                GetModuleHandleW(null()),
+                aligned.as_ptr().cast(),
+                owner,
+                proc,
+                context,
+            )
+        };
+        if window.is_null() {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(window)
+        }
+    }
+
+    /// The callback data must be valid for every call made during the modal dialog.
+    pub unsafe fn show(self, owner: HWND, proc: DLGPROC, context: LPARAM) -> io::Result<isize> {
+        let aligned = self.aligned();
         // SAFETY: The template is DWORD-aligned and held throughout the modal call.
         // The caller guarantees the callback context is valid until the dialog ends.
         let result = unsafe {

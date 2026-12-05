@@ -43,10 +43,9 @@ impl Locale {
     }
 
     pub fn get(self, key: &str) -> &str {
-        let catalog = CATALOGS[self.0].1;
-        catalog
-            .binary_search_by_key(&key, |(key, _)| *key)
-            .map_or(key, |index| catalog[index].1)
+        MESSAGE_KEYS
+            .binary_search(&key)
+            .map_or(key, |index| CATALOGS[self.0].1[index])
     }
 }
 

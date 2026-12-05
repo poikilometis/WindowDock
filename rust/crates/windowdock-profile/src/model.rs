@@ -12,7 +12,7 @@ pub const MAX_CAPACITY: usize = 25;
 /// A saved role without a reserved slot, stored by earlier versions as -1.
 pub const UNASSIGNED_SLOT: usize = usize::MAX;
 
-const DEFAULT_BACKGROUND: i32 = 0xff13_161b_u32 as i32;
+pub const DEFAULT_BACKGROUND: i32 = 0xff13_161b_u32 as i32;
 const UNIX_EPOCH_TICKS: i64 = 621_355_968_000_000_000;
 const RETENTION_TICKS: i64 = 30 * 24 * 60 * 60 * 10_000_000;
 
@@ -511,7 +511,7 @@ fn duration_ticks(duration: Duration) -> i64 {
     i64::try_from(duration.as_nanos() / 100).unwrap_or(i64::MAX)
 }
 
-fn null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+pub(crate) fn null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
     T: Default + Deserialize<'de>,

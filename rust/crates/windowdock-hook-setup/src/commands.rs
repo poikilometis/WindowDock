@@ -6,7 +6,8 @@ use windowdock_agent::{HOOK_MANIFEST, HOOK_PROTOCOL};
 
 use crate::{HookError, Provider};
 
-const COMMAND_PREFIX: &str = "powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ";
+pub(crate) const COMMAND_PREFIX: &str =
+    "powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ";
 const COMMAND_MARKER: &str = "# WindowDock managed hook v1";
 pub(crate) const PLUGIN_MARKER: &str = "// WindowDock managed OpenCode v2 bridge";
 const CLAUDE_PERMISSION_MATCHER: &str = "permission_prompt|elicitation_dialog";
@@ -32,6 +33,10 @@ impl Target {
 
     pub fn executable(&self) -> &str {
         &self.executable
+    }
+
+    pub fn profile(&self) -> &str {
+        &self.profile
     }
 
     pub fn event(&self, provider: Provider, name: &str) -> String {
@@ -63,10 +68,51 @@ impl Target {
         group.to_string()
     }
 
-    fn command(&self, provider: Provider, name: &str) -> String {
-        let script = self.script(provider, name);
-        let bytes: Vec<_> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        format!("{COMMAND_PREFIX}{}", STANDARD.encode(bytes))
+    pub fn command(&self, provider: Provider, name: &str) -> String {
+        encoded_command(&self.script(provider, name))
+    }
+
+    pub fn released_command(&self, provider: Provider, name: &str, legacy: bool) -> String {
+        const READER: &str = "$reader=[IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.UTF8Encoding]::new($false),$true); ";
+        let payload = if legacy {
+            format!("{READER}$payload=$reader.ReadToEnd(); $reader.Dispose()\n")
+        } else {
+            format!(
+                "{READER}$buffer=[char[]]::new(4096); $payload=[Text.StringBuilder]::new()\n\
+                 try {{ while(($n=$reader.Read($buffer,0,$buffer.Length)) -gt 0){{ if($payload.Length+$n -gt {}) {{ [Console]::Out.Write('{{}}');exit 0 }}; [void]$payload.Append($buffer,0,$n) }} }} finally {{ $reader.Dispose() }}\n",
+                2 * 1024 * 1024,
+            )
+        };
+        let profile = if legacy {
+            String::new()
+        } else {
+            format!(
+                "if([string]::IsNullOrWhiteSpace($env:WINDOWDOCK_DATA_DIR)){{$p.StartInfo.EnvironmentVariables['WINDOWDOCK_DATA_DIR']={}}}\n",
+                powershell_string(&self.profile)
+            )
+        };
+        let script = render(
+            &include_str!("released_adapter.ps1").replace("\r\n", "\n"),
+            &[
+                ("marker", COMMAND_MARKER),
+                ("provider", provider.as_str()),
+                ("event", name),
+                ("protocol", &HOOK_PROTOCOL.to_string()),
+                ("executable", &powershell_string(&self.executable)),
+                ("manifest", &powershell_string(&self.manifest)),
+                ("readPayload", &payload),
+                ("profile", &profile),
+                (
+                    "payload",
+                    if legacy {
+                        "$payload"
+                    } else {
+                        "$payload.ToString()"
+                    },
+                ),
+            ],
+        );
+        encoded_command(&script)
     }
 
     pub fn script(&self, provider: Provider, name: &str) -> String {
@@ -98,7 +144,16 @@ impl Target {
     }
 }
 
-fn path_text(path: &Path) -> Result<String, HookError> {
+fn encoded_command(script: &str) -> String {
+    format!("{COMMAND_PREFIX}{}", encoded_utf16(script))
+}
+
+fn encoded_utf16(value: &str) -> String {
+    let bytes: Vec<_> = value.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    STANDARD.encode(bytes)
+}
+
+pub(crate) fn path_text(path: &Path) -> Result<String, HookError> {
     path.to_str()
         .filter(|value| !value.chars().any(char::is_control))
         .map(str::to_owned)
@@ -110,7 +165,14 @@ fn path_text(path: &Path) -> Result<String, HookError> {
         })
 }
 
-fn powershell_string(text: &str) -> String {
+pub(crate) fn powershell_string(text: &str) -> String {
+    // PowerShell also recognizes typographic single quotes as delimiters.
+    if text.contains(['\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}']) {
+        return format!(
+            "([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{}')))",
+            encoded_utf16(text),
+        );
+    }
     format!("'{}'", text.replace('\'', "''"))
 }
 

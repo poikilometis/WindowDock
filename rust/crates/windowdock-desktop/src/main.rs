@@ -55,6 +55,8 @@ fn run() -> io::Result<u8> {
             Ok(0)
         }
         #[cfg(windows)]
+        [option, rest @ ..] if option == "--test-agent-hook" => Ok(agent_cli::test_hook(rest)),
+        #[cfg(windows)]
         [option, rest @ ..] if option == "--workspace-mcp" || option == "--mcp" => {
             mcp_cli::run(rest)
         }

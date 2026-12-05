@@ -9,8 +9,9 @@ use windowdock_profile::{Profile, SavedPanel, new_id};
 use windowdock_projects::{
     LaunchContext, LaunchMatch, ProcessIdentity, ProjectCommand, ProjectProfile, ProjectState,
     RecoveryShortcut, ResumeChoice, ShortcutState, WindowObservation, find_shortcut,
-    match_running_roles, plan_project, prepare_launch, read_projects, read_shortcuts,
-    shortcut_plan, start_launch, write_projects, write_shortcuts,
+    match_running_roles, plan_project, plan_project_with_shortcuts, prepare_launch, read_projects,
+    read_shortcuts, shortcut_allows_reattach, shortcut_plan, start_launch, write_projects,
+    write_shortcuts,
 };
 
 struct Scratch(PathBuf);
@@ -152,6 +153,69 @@ fn running_and_project_recovery_never_reuse_contested_windows() {
             .iter()
             .all(|role| role.state == ProjectState::Ambiguous && role.handle.is_none())
     );
+}
+
+#[test]
+fn private_shortcut_recovery_requires_the_original_identity_or_a_configured_title() {
+    let fixture = Scratch::new();
+    let command = ProjectCommand {
+        reuse_process: "terminal".into(),
+        reuse_title: "*terminal".into(),
+        ..ProjectCommand::new()
+    };
+    let project = ProjectProfile {
+        commands: vec![command.clone()],
+        ..ProjectProfile::new("tab")
+    };
+    let mut shortcut = RecoveryShortcut {
+        id: "private".into(),
+        process_name: "terminal".into(),
+        class_name: "CASCADIA".into(),
+        path: fixture.join("private.lnk").to_string_lossy().into(),
+        ..RecoveryShortcut::default()
+    };
+    let role = SavedPanel {
+        id: "role".into(),
+        title: "Regular terminal".into(),
+        process_name: "terminal".into(),
+        class_name: "CASCADIA".into(),
+        handle: 800,
+        process_id: 200,
+        process_start_ticks: 1000,
+        project_id: Some(project.id.clone()),
+        command_id: Some(command.id),
+        recovery_shortcut_id: Some(shortcut.id.clone()),
+        ..SavedPanel::default()
+    };
+    let mut window = WindowObservation {
+        title: role.title.clone(),
+        process_name: role.process_name.clone(),
+        class_name: role.class_name.clone(),
+        process: ProcessIdentity {
+            pid: 200,
+            start_ticks: 1100,
+        },
+        handle: 800,
+        ..WindowObservation::default()
+    };
+    assert!(!shortcut_allows_reattach(&role, &shortcut, &window));
+    let restored = plan_project_with_shortcuts(
+        &project,
+        std::slice::from_ref(&role),
+        &HashSet::new(),
+        std::slice::from_ref(&window),
+        &HashSet::new(),
+        std::slice::from_ref(&shortcut),
+    );
+    assert_eq!(restored[0].state, ProjectState::Missing);
+    window.process.start_ticks = 1000;
+    assert!(shortcut_allows_reattach(&role, &shortcut, &window));
+    shortcut.launch_title = Some("Private terminal".into());
+    window.title = "Private terminal".into();
+    window.handle = 801;
+    assert!(shortcut_allows_reattach(&role, &shortcut, &window));
+    window.title = "Regular terminal".into();
+    assert!(!shortcut_allows_reattach(&role, &shortcut, &window));
 }
 
 #[test]

@@ -8,12 +8,14 @@ use std::{
 use windowdock_layout::{MAX_CAPACITY, choose_layout_slot};
 use windowdock_profile::{Profile, ProfileStore, SavedPanel, new_id, now_utc_ticks};
 use windowdock_projects::{
-    ProcessIdentity, WindowObservation, match_running_roles_where, read_shortcuts,
+    ProcessIdentity, WindowObservation, find_shortcut, match_running_roles_where, read_shortcuts,
+    shortcut_allows_reattach,
 };
 use windowdock_windows::{
     DockHost, WindowCandidate, WindowHandle, activate_external, candidate_for, enumerate_windows,
 };
 
+mod arrangement;
 mod capture;
 mod undo;
 pub(super) use capture::{
@@ -25,6 +27,12 @@ pub(super) use undo::UndoFrame;
 pub(super) enum Destination {
     Exact,
     Overflow { create: bool },
+}
+
+pub(super) struct SavedWindowMatch<'a> {
+    pub id: String,
+    pub candidate: Option<&'a WindowCandidate>,
+    pub count: usize,
 }
 
 pub(super) struct Session {
@@ -93,14 +101,13 @@ impl Session {
 
     pub fn save(&mut self) -> io::Result<()> {
         if self.dirty {
+            self.profile
+                .capture_current_display_layout()
+                .map_err(io::Error::other)?;
             self.store.save(&self.profile).map_err(io::Error::other)?;
             self.dirty = false;
         }
         Ok(())
-    }
-
-    pub fn catalog(&self) -> io::Result<Vec<WindowCandidate>> {
-        self.catalog_including_minimized(false)
     }
 
     pub fn catalog_including_minimized(
@@ -397,45 +404,15 @@ impl Session {
     }
 
     pub fn reconnect_scoped(&mut self, roles: Option<&HashSet<String>>) -> io::Result<usize> {
-        let candidates = self.catalog()?;
-        let restorable: Vec<_> = self
-            .profile
-            .restorable_panels(now_utc_ticks())
-            .filter(|panel| !self.live.contains_key(&panel.id))
-            .cloned()
-            .collect();
-        let observations = candidates.iter().map(observe_window).collect::<Vec<_>>();
+        let candidates = self.catalog_including_minimized(true)?;
         let mut attached = 0;
         let mut first_error = None;
-        let shortcuts = read_shortcuts(&self.profile).map_err(io::Error::other)?;
-        let matches = match_running_roles_where(&restorable, &observations, |role, candidate| {
-            let Some(shortcut_id) = &role.recovery_shortcut_id else {
-                return true;
-            };
-            if role.handle == candidate.handle
-                && role.process_id == candidate.process.pid
-                && role.process_start_ticks > 0
-                && role.process_start_ticks == candidate.process.start_ticks
-            {
-                return true;
-            }
-            // A privately launched terminal can share its title, class, and image with a regular
-            // terminal. A shortcut's explicit launch title is the only title hint trusted here.
-            shortcuts
-                .iter()
-                .find(|shortcut| &shortcut.id == shortcut_id)
-                .and_then(|shortcut| shortcut.launch_title.as_deref())
-                .is_some_and(|title| !title.trim().is_empty() && title == candidate.title)
-        });
-        for matched in matches {
-            if roles.is_some_and(|roles| !roles.contains(matched.role_id)) {
+        for matched in self.saved_window_matches(&candidates)? {
+            if roles.is_some_and(|roles| !roles.contains(&matched.id)) {
                 continue;
             }
-            if let Some(candidate) = candidates
-                .iter()
-                .find(|candidate| Some(candidate.handle.0 as i64) == matched.handle)
-            {
-                match self.attach_saved(matched.role_id, candidate) {
+            if let Some(candidate) = matched.candidate {
+                match self.attach_saved(&matched.id, candidate) {
                     Ok(()) => attached += 1,
                     Err(error) => {
                         first_error.get_or_insert(error);
@@ -446,7 +423,60 @@ impl Session {
         first_error.map_or(Ok(attached), Err)
     }
 
+    pub fn saved_window_matches<'a>(
+        &self,
+        candidates: &'a [WindowCandidate],
+    ) -> io::Result<Vec<SavedWindowMatch<'a>>> {
+        let restorable: Vec<_> = self
+            .profile
+            .restorable_panels(now_utc_ticks())
+            .filter(|panel| !self.live.contains_key(&panel.id))
+            .cloned()
+            .collect();
+        let suppressed = self
+            .profile
+            .groups
+            .suppressed
+            .iter()
+            .collect::<HashSet<_>>();
+        let observations = candidates
+            .iter()
+            .filter(|candidate| !suppressed.contains(&capture::identity(candidate)))
+            .map(observe_window)
+            .collect::<Vec<_>>();
+        let shortcuts = read_shortcuts(&self.profile).map_err(io::Error::other)?;
+        let matches = match_running_roles_where(&restorable, &observations, |role, candidate| {
+            find_shortcut(role, &shortcuts)
+                .is_none_or(|shortcut| shortcut_allows_reattach(role, shortcut, candidate))
+        });
+        Ok(matches
+            .into_iter()
+            .map(|matched| SavedWindowMatch {
+                id: matched.role_id.to_owned(),
+                candidate: matched.handle.and_then(|handle| {
+                    candidates
+                        .iter()
+                        .find(|candidate| candidate.handle.0 as i64 == handle)
+                }),
+                count: matched.candidate_count,
+            })
+            .collect())
+    }
+
     pub fn attach_saved(&mut self, role: &str, candidate: &WindowCandidate) -> io::Result<()> {
+        self.attach_saved_inner(role, candidate, false)
+    }
+
+    pub fn replace_saved(&mut self, role: &str, candidate: &WindowCandidate) -> io::Result<()> {
+        self.attach_saved_inner(role, candidate, true)
+    }
+
+    fn attach_saved_inner(
+        &mut self,
+        role: &str,
+        candidate: &WindowCandidate,
+        replace: bool,
+    ) -> io::Result<()> {
         let index = self
             .profile
             .groups
@@ -455,33 +485,102 @@ impl Session {
             .position(|panel| panel.id == role)
             .ok_or_else(|| io::Error::other("The saved window no longer exists."))?;
         let panel = &self.profile.groups.panels[index];
-        if self.live.contains_key(role)
+        let previous = self.live.get(role).copied();
+        if previous.is_some() && !replace
             || self.live.values().any(|handle| *handle == candidate.handle)
         {
             return Err(io::Error::other("The window is already connected."));
         }
         let workspace = panel.workspace_id.clone();
         let linked = panel.linked;
-        let slot = self
-            .available_slot(&workspace, Some(panel.order))
-            .ok_or_else(|| io::Error::other("The saved window's tab has no free slots."))?;
+        let slot = if previous.is_some() {
+            panel.order
+        } else {
+            self.available_slot(&workspace, Some(panel.order))
+                .ok_or_else(|| io::Error::other("The saved window's tab has no free slots."))?
+        };
         self.claim_candidate(candidate, linked)?;
+        if let Some(previous) = previous {
+            if let Err(error) = self.unclaim(previous) {
+                let _ = self.unclaim(candidate.handle);
+                return Err(error);
+            }
+            self.suppress(index);
+        }
         let panel = &mut self.profile.groups.panels[index];
         panel.order = slot;
-        panel.handle = candidate.handle.0 as i64;
-        panel.process_id = candidate.process_id;
-        panel.process_start_ticks = candidate.process_start_ticks as i64;
-        panel.last_seen_utc = now_utc_ticks();
-        panel.title.clone_from(&candidate.title);
-        panel.class_name.clone_from(&candidate.class_name);
-        panel.process_name.clone_from(&candidate.process_name);
-        if !candidate.executable_path.is_empty() {
-            panel.executable_path = Some(candidate.executable_path.clone());
+        if !is_original_window(panel, candidate) {
+            panel.agent_id = None;
         }
+        identify_panel(panel, candidate);
         self.live.insert(role.to_owned(), candidate.handle);
+        let identity = capture::identity(candidate);
+        self.profile
+            .groups
+            .suppressed
+            .retain(|value| *value != identity);
         if let Some(tab) = self.profile.settings.workspace_mut(&workspace) {
             tab.layout_slot_count = tab.layout_slot_count.max(slot + 1);
         }
+        self.changed();
+        Ok(())
+    }
+
+    pub fn bind_saved_panel(&mut self, role: &str, live: &str) -> io::Result<()> {
+        let panels = &self.profile.groups.panels;
+        let pending = panels
+            .iter()
+            .position(|panel| panel.id == role)
+            .filter(|_| !self.live.contains_key(role))
+            .ok_or_else(|| io::Error::other("The saved window is no longer pending."))?;
+        let current = panels
+            .iter()
+            .position(|panel| panel.id == live)
+            .ok_or_else(|| io::Error::other("The selected window is no longer connected."))?;
+        let handle = self
+            .live
+            .get(live)
+            .copied()
+            .filter(|handle| self.native_alive(*handle))
+            .ok_or_else(|| io::Error::other("The selected window is no longer connected."))?;
+        let workspace = panels[pending].workspace_id.clone();
+        let preferred = panels[pending].order;
+        let slot = self
+            .available_slot(&workspace, Some(preferred))
+            .or_else(|| {
+                (panels[current].workspace_id == workspace).then_some(panels[current].order)
+            })
+            .ok_or_else(|| io::Error::other("The saved window's tab has no free slots."))?;
+        let current = self.profile.groups.panels[current].clone();
+        let target = &mut self.profile.groups.panels[pending];
+        target.order = slot;
+        target.handle = current.handle;
+        target.process_id = current.process_id;
+        target.process_start_ticks = current.process_start_ticks;
+        target.last_seen_utc = now_utc_ticks();
+        target.title = current.title;
+        target.class_name = current.class_name;
+        target.process_name = current.process_name;
+        target.executable_path = current.executable_path;
+        target.linked = current.linked;
+        target.agent_id = current.agent_id;
+        target.hook_sessions = current.hook_sessions;
+        target.terminal_targets = current.terminal_targets;
+        if target.project_directory.is_none() {
+            target.project_directory = current.project_directory;
+        }
+        for conversation in current.agent_sessions {
+            if !target.agent_sessions.contains(&conversation) {
+                target.agent_sessions.push(conversation);
+            }
+        }
+        self.profile.groups.panels.retain(|panel| panel.id != live);
+        self.live.remove(live);
+        self.live.insert(role.to_owned(), handle);
+        if self.zoomed.as_deref() == Some(live) {
+            self.zoomed = None;
+        }
+        self.set_active(&workspace, role.to_owned(), slot);
         self.changed();
         Ok(())
     }
@@ -505,33 +604,14 @@ impl Session {
     }
 
     pub fn move_panel(&mut self, id: &str, workspace: &str) -> io::Result<()> {
-        let slot = self
-            .available_slot(workspace, None)
-            .ok_or_else(|| io::Error::other("The selected tab has no free slots."))?;
-        let panel = self
-            .profile
-            .groups
-            .panels
-            .iter_mut()
-            .find(|panel| panel.id == id)
-            .ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::NotFound,
-                    "The window is no longer available.",
-                )
-            })?;
-        panel.workspace_id = workspace.to_owned();
-        panel.order = slot;
-        self.set_active(workspace, id.to_owned(), slot);
-        self.zoomed = None;
-        self.changed();
-        Ok(())
+        self.move_panels(&[id.to_owned()], workspace).map(|_| ())
     }
 
     pub fn swap_panels(&mut self, first: &str, second: &str) -> io::Result<()> {
         let workspace_id = self.profile.settings.selected_workspace.clone();
         if first != second
             && let Some(tab) = self.profile.settings.workspace_mut(&workspace_id)
+            && tab.layout == "custom"
             && let Some(mut tree) = tab.split_area()
         {
             let a = tree
@@ -544,6 +624,8 @@ impl Session {
                 && tree.swap(a, b)
             {
                 tab.set_split_area(Some(&tree)).map_err(io::Error::other)?;
+                self.changed();
+                return Ok(());
             }
         }
         let first = self
@@ -569,22 +651,16 @@ impl Session {
 
     pub fn release(&mut self, id: &str) -> io::Result<()> {
         if let Some(&handle) = self.live.get(id) {
-            if self.linked.remove(&handle).is_none() {
-                self.host.release(handle)?;
-            }
+            self.unclaim(handle)?;
             self.live.remove(id);
-            if let Some(panel) = self.profile.groups.panels.iter().find(|role| role.id == id) {
-                let identity = format!(
-                    "{}:{}:{}",
-                    panel.process_id, panel.process_start_ticks, panel.handle
-                );
-                let suppressed = &mut self.profile.groups.suppressed;
-                if !suppressed.contains(&identity) {
-                    suppressed.push(identity);
-                }
-                if suppressed.len() > 1000 {
-                    suppressed.drain(..suppressed.len() - 1000);
-                }
+            if let Some(index) = self
+                .profile
+                .groups
+                .panels
+                .iter()
+                .position(|role| role.id == id)
+            {
+                self.suppress(index);
             }
         }
         self.profile.groups.panels.retain(|panel| panel.id != id);
@@ -593,6 +669,28 @@ impl Session {
         }
         self.changed();
         Ok(())
+    }
+
+    fn unclaim(&mut self, handle: WindowHandle) -> io::Result<()> {
+        if self.linked.remove(&handle).is_none() {
+            self.host.release(handle)?;
+        }
+        Ok(())
+    }
+
+    fn suppress(&mut self, index: usize) {
+        let panel = &self.profile.groups.panels[index];
+        let identity = format!(
+            "{}:{}:{}",
+            panel.process_id, panel.process_start_ticks, panel.handle
+        );
+        let suppressed = &mut self.profile.groups.suppressed;
+        if !suppressed.contains(&identity) {
+            suppressed.push(identity);
+        }
+        if suppressed.len() > 1000 {
+            suppressed.drain(..suppressed.len() - 1000);
+        }
     }
 
     pub fn live_panels(&self) -> impl Iterator<Item = &SavedPanel> {
@@ -612,6 +710,26 @@ impl Session {
         panes.sort_by_key(|panel| panel.order);
         panes
     }
+}
+
+fn identify_panel(panel: &mut SavedPanel, candidate: &WindowCandidate) {
+    panel.handle = candidate.handle.0 as i64;
+    panel.process_id = candidate.process_id;
+    panel.process_start_ticks = candidate.process_start_ticks as i64;
+    panel.last_seen_utc = now_utc_ticks();
+    panel.title.clone_from(&candidate.title);
+    panel.class_name.clone_from(&candidate.class_name);
+    panel.process_name.clone_from(&candidate.process_name);
+    if !candidate.executable_path.is_empty() {
+        panel.executable_path = Some(candidate.executable_path.clone());
+    }
+}
+
+fn is_original_window(panel: &SavedPanel, candidate: &WindowCandidate) -> bool {
+    panel.handle == candidate.handle.0 as i64
+        && panel.process_id == candidate.process_id
+        && panel.process_start_ticks > 0
+        && panel.process_start_ticks == candidate.process_start_ticks as i64
 }
 
 pub(super) fn observe_window(candidate: &WindowCandidate) -> WindowObservation {

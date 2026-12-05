@@ -93,10 +93,12 @@ fn old_and_new_installers_restore_each_others_settings_and_journals() {
     let original = b"\xef\xbb\xbf{\r\n  // Retain original JSONC data\r\n  \"number\": 9223372036854775807,\r\n}\r\n";
     fs::write(&path, original).unwrap();
     run_old_installer(&exe, root, &profile, "Install");
+    assert!(setup.verification_command(provider).unwrap().is_some());
     assert_eq!(setup.apply(&[provider], HookAction::Remove).unwrap(), 1);
     assert_eq!(fs::read(&path).unwrap(), original);
 
     assert_eq!(setup.apply(&[provider], HookAction::Install).unwrap(), 1);
+    assert!(setup.verification_command(provider).unwrap().is_some());
     run_old_installer(&exe, root, &profile, "Uninstall");
     assert_eq!(fs::read(&path).unwrap(), original);
 }

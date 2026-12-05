@@ -18,7 +18,7 @@ fn digest(data: &[u8]) -> String {
 
 #[test]
 fn stable_offers_require_a_new_canonical_version_and_exact_asset_pair() {
-    let package = "WindowDock-0.4.0-win-x64.zip";
+    let package = "WindowDock-0.4.0-rust-win-x64.zip";
     let hash = "ab".repeat(32);
     let mut payload = json!({
         "tag_name": "v0.4.0", "draft": false, "prerelease": false,
@@ -42,6 +42,13 @@ fn stable_offers_require_a_new_canonical_version_and_exact_asset_pair() {
     assert_eq!(offer.package_name(), package);
     assert!(parse(&payload, "0.4.0").is_none());
     assert!(parse(&payload, "0.4.0-rc.2").is_some());
+    assert!(parse(&payload, "0.4.0-nightly.1").is_none());
+    assert!(parse(&payload, "0.4.0-rc.02").is_none());
+
+    let mut legacy = payload.clone();
+    legacy["assets"][0]["name"] = json!("WindowDock-0.4.0-win-x64.zip");
+    legacy["assets"][1]["name"] = json!("WindowDock-0.4.0-win-x64.zip.sha256");
+    assert!(parse(&legacy, "0.3.0").is_none());
 
     payload["assets"][0]["size"] = json!(MAX_ARCHIVE_BYTES + 1);
     assert!(parse(&payload, "0.3.0").is_none());

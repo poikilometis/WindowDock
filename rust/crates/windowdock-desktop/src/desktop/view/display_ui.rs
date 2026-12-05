@@ -1,3 +1,8 @@
+mod presentation;
+mod profiles;
+mod topology;
+mod workspace_host;
+
 use std::io;
 
 use windowdock_l10n::Locale;
@@ -15,7 +20,11 @@ use windows_sys::Win32::{
 };
 
 use super::{Desktop, terminal_ui::show_readonly_text};
-use crate::desktop::{ui::popup, window_dpi};
+use crate::desktop::ui::popup;
+pub(in crate::desktop) use presentation::PRESENTATION_EVENT;
+use presentation::Presentations;
+pub(super) use presentation::{NOTICE_OPEN, NOTICE_RETURN};
+use topology::{Topology, monitor_scale};
 
 pub(in crate::desktop) const DISPLAY_TIMER: usize = 6;
 const TIMER_MS: u32 = 40;
@@ -25,6 +34,8 @@ const MOVE_HOST: &str = "Workflow.MoveToDisplay";
 #[derive(Default)]
 pub(super) struct DisplayUi {
     arrangement: Option<Arrangement>,
+    presentations: Presentations,
+    topology: Topology,
 }
 
 struct Arrangement {
@@ -58,6 +69,14 @@ impl Desktop {
         [
             (self.locale.get(ARRANGE).to_owned(), arrange),
             (self.locale.get(MOVE_HOST).to_owned(), true),
+            (
+                self.locale.get("Presentation.OpenOnDisplay").to_owned(),
+                true,
+            ),
+            (
+                self.locale.get("DisplayProfiles.Title").to_owned(),
+                self.displays.topology.ready(),
+            ),
         ]
         .into_iter()
     }
@@ -66,6 +85,11 @@ impl Desktop {
         match index {
             0 => self.arrange_linked(anchor),
             1 => self.move_to_display(anchor),
+            2 => {
+                let id = self.session.profile.settings.selected_workspace.clone();
+                self.presentation_menu(anchor, &id)
+            }
+            3 => self.edit_display_profiles(),
             _ => Ok(false),
         }
     }
@@ -245,52 +269,30 @@ impl Desktop {
             return Err(io::Error::last_os_error());
         }
         let bounds = self.normal_bounds.unwrap_or(bounds);
-        let factor = f64::from(monitor.scale_percent) / 100.0;
+        let factor = monitor_scale(&monitor);
         let old_to_new = factor * 96.0 / f64::from(self.dpi.max(96));
         let inset = scale(24, factor);
         let width = scale(bounds.right - bounds.left, old_to_new).min(area.width);
         let height = scale(bounds.bottom - bounds.top, old_to_new).min(area.height);
         let x = area.x + inset.min(area.width - width);
         let y = area.y + inset.min(area.height - height);
-        // SAFETY: Mutations apply to our own shell. Position and size are bounded in
-        // the selected work area. Restoring a maximized shell keeps its normal geometry.
-        unsafe {
-            let maximized = IsZoomed(self.window) != 0;
-            if maximized {
-                ShowWindow(self.window, SW_SHOWNORMAL);
-            }
-            let placed = SetWindowPos(
-                self.window,
-                std::ptr::null_mut(),
-                x,
-                y,
-                width,
-                height,
-                SWP_NOZORDER | SWP_NOACTIVATE,
-            );
-            if maximized {
-                ShowWindow(self.window, SW_SHOWMAXIMIZED);
-            }
-            if placed == 0 {
-                return Err(io::Error::last_os_error());
-            }
-        }
-        self.normal_bounds = Some(RECT {
-            left: x,
-            top: y,
-            right: x + width,
-            bottom: y + height,
-        });
-        self.set_dpi(window_dpi(self.window));
-        self.session.changed();
+        self.position_main_for_display(
+            Rect::new(x, y, width, height),
+            self.last_visible_maximized(),
+        )?;
+        self.record_display_geometry();
         Ok(true)
     }
 }
 
 fn display_label(locale: Locale, index: usize, monitor: &Monitor) -> String {
-    let name = locale
-        .get("Workflow.DisplayNumber")
-        .replace("{0}", &(index + 1).to_string());
+    let name = if monitor.name.is_empty() {
+        locale
+            .get("Workflow.DisplayNumber")
+            .replace("{0}", &(index + 1).to_string())
+    } else {
+        monitor.name.clone()
+    };
     format!(
         "{name} · {} × {}",
         monitor.bounds.width, monitor.bounds.height
@@ -309,7 +311,7 @@ fn planned_tiles<'a>(
 ) -> Vec<(&'a SavedPanel, Option<ScreenRect>)> {
     let screen = monitor.work_area;
     let area = Rect::new(screen.x, screen.y, screen.width, screen.height);
-    let factor = f64::from(monitor.scale_percent) / 100.0;
+    let factor = monitor_scale(monitor);
     let metrics = LayoutMetrics::new(
         Size::new(area.width, area.height),
         Size::new(
@@ -411,10 +413,11 @@ mod tests {
         };
         let monitor = Monitor {
             device: String::from("fixture"),
+            name: String::new(),
             bounds: work_area,
             work_area,
             primary: false,
-            scale_percent: 150,
+            dpi: 144,
         };
         let right = SavedPanel {
             id: "right".into(),

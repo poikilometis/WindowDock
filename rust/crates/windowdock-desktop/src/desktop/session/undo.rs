@@ -14,9 +14,22 @@ pub(in crate::desktop) struct UndoFrame {
     panels: Vec<SavedPanel>,
     live: HashMap<String, WindowHandle>,
     rules: Option<Vec<serde_json::Value>>,
+    display_layouts: Option<Vec<serde_json::Value>>,
 }
 
 impl Session {
+    pub fn forget_conversation_ids(&mut self) {
+        for panel in &mut self.profile.groups.panels {
+            panel.agent_sessions.clear();
+        }
+        for frame in &mut self.undo {
+            for panel in &mut frame.panels {
+                panel.agent_sessions.clear();
+            }
+        }
+        self.changed();
+    }
+
     pub fn checkpoint(&self, name: &str) -> UndoFrame {
         UndoFrame {
             name: name.to_owned(),
@@ -25,12 +38,19 @@ impl Session {
             panels: self.profile.groups.panels.clone(),
             live: self.live.clone(),
             rules: None,
+            display_layouts: None,
         }
     }
 
     pub fn checkpoint_with_rules(&self, name: &str) -> UndoFrame {
         let mut frame = self.checkpoint(name);
         frame.rules = Some(self.profile.settings.rules.clone());
+        frame
+    }
+
+    pub fn checkpoint_with_display_layouts(&self, name: &str) -> UndoFrame {
+        let mut frame = self.checkpoint(name);
+        frame.display_layouts = Some(self.profile.settings.display_layout_profiles.clone());
         frame
     }
 
@@ -103,6 +123,9 @@ impl Session {
         self.profile.groups.panels = frame.panels;
         if let Some(rules) = frame.rules {
             self.profile.settings.rules = rules;
+        }
+        if let Some(layouts) = frame.display_layouts {
+            self.profile.settings.display_layout_profiles = layouts;
         }
         for panel in &mut self.profile.groups.panels {
             if let Some(handle) = self.live.get(&panel.id) {

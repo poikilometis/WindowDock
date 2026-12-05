@@ -4,6 +4,7 @@ use std::{
     env,
     io::Write as _,
     os::windows::fs::OpenOptionsExt as _,
+    path::PathBuf,
     process::{Child, Command, Stdio},
     ptr::{null, null_mut},
     thread,
@@ -18,6 +19,7 @@ use windowdock_windows::{WindowHandle, candidate_for, enumerate_windows};
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
+        Graphics::Gdi::{COLOR_WINDOW, GetSysColorBrush},
         System::LibraryLoader::GetModuleHandleW,
         UI::WindowsAndMessaging::*,
     },
@@ -26,10 +28,29 @@ use windows_sys::{
 
 const FIXTURE_CLASS: *const u16 = w!("WindowDock.Rust.TestFixture");
 const TITLE_VARIABLE: &str = "WINDOWDOCK_DESKTOP_TEST_TITLE";
+const WHEEL_MARKER: *const u16 = w!("WindowDock.Rust.FixtureWheel");
 const WAIT: Duration = Duration::from_secs(8);
 
 #[path = "desktop/capture.rs"]
 mod capture;
+#[path = "desktop/gesture.rs"]
+mod gesture;
+#[path = "desktop/hooks.rs"]
+mod hooks;
+#[path = "desktop/inbox.rs"]
+mod inbox;
+#[path = "desktop/presentation.rs"]
+mod presentation;
+#[path = "desktop/projects.rs"]
+mod projects;
+
+fn test_executable() -> PathBuf {
+    env::var_os("WINDOWDOCK_TEST_PACKAGED_EXE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_windowdock")))
+}
+#[path = "desktop/task.rs"]
+mod task;
 
 struct App {
     process: Child,
@@ -340,7 +361,7 @@ fn desktop_reconnects_moves_hides_and_returns_live_windows() {
     let install = directory.path().join("install");
     std::fs::create_dir(&install).unwrap();
     let executable = install.join("WindowDock.exe");
-    std::fs::copy(env!("CARGO_BIN_EXE_windowdock"), &executable).unwrap();
+    std::fs::copy(test_executable(), &executable).unwrap();
     let disabled = mcp_query(&executable, directory.path(), "--mcp", "list_workspaces");
     assert_eq!(
         disabled["isError"], true,
@@ -597,6 +618,13 @@ fn desktop_reconnects_moves_hides_and_returns_live_windows() {
 #[ignore = "spawned only by the desktop integration test"]
 fn fixture_window() {
     let name = title(&env::var(TITLE_VARIABLE).unwrap());
+    if let Some(probe) = env::var_os(task::WORKDIR_PROBE) {
+        std::fs::write(
+            probe,
+            env::current_dir().unwrap().to_string_lossy().as_bytes(),
+        )
+        .unwrap();
+    }
     // SAFETY: The class and window caption are NUL-terminated. The test owns its class and message loop.
     unsafe {
         let instance = GetModuleHandleW(null());
@@ -604,6 +632,7 @@ fn fixture_window() {
             hInstance: instance,
             lpszClassName: FIXTURE_CLASS,
             lpfnWndProc: Some(fixture_proc),
+            hbrBackground: GetSysColorBrush(COLOR_WINDOW),
             ..WNDCLASSW::default()
         };
         assert_ne!(RegisterClassW(&class), 0);
@@ -640,6 +669,10 @@ unsafe extern "system" fn fixture_proc(
     unsafe {
         if message == WM_DESTROY {
             PostQuitMessage(0);
+            return 0;
+        }
+        if message == WM_MOUSEWHEEL {
+            SetPropW(window, WHEEL_MARKER, wp as _);
             return 0;
         }
         DefWindowProcW(window, message, wp, lp)

@@ -356,21 +356,8 @@ fn resume_arguments(
         return Ok((arguments.clone(), None, false));
     }
 
-    let mut matched = HashSet::new();
-    let mut sessions = raw
-        .iter()
-        .filter_map(|value| serde_json::from_value::<SavedAgentSession>(value.clone()).ok())
-        .filter_map(|mut session| {
-            session.id = session.provider.conversation_id(&session.id)?;
-            (valid_session_key(&session.key, session.provider)
-                && selected_key.is_none_or(|key| key == session.key)
-                && direct
-                    .or(integration)
-                    .is_none_or(|provider| session.provider == provider)
-                && same_directory(directory, Path::new(&session.directory))
-                && matched.insert((session.provider, session.id.clone())))
-            .then_some(session)
-        });
+    let mut sessions =
+        matching_sessions(raw, directory, direct.or(integration), selected_key).into_iter();
     let expected = sessions
         .next()
         .filter(|_| sessions.next().is_none())
@@ -396,6 +383,45 @@ fn resume_arguments(
         template.replace("{sessionId}", &expected.id)
     };
     Ok((arguments, Some(expected), generated))
+}
+
+/// Conversations suitable for this launcher before choosing its resume arguments.
+pub fn saved_conversations(command: &ProjectCommand, saved: &SavedPanel) -> Vec<SavedAgentSession> {
+    let directory = expand_environment(&command.directory);
+    let folder = if directory.trim().is_empty() {
+        std::env::current_dir().unwrap_or_default()
+    } else {
+        PathBuf::from(directory)
+    };
+    matching_sessions(
+        &saved.agent_sessions,
+        &folder,
+        command
+            .direct_provider()
+            .or_else(|| command.hook_provider()),
+        None,
+    )
+}
+
+fn matching_sessions(
+    raw: &[serde_json::Value],
+    directory: &Path,
+    provider: Option<Provider>,
+    selected_key: Option<&str>,
+) -> Vec<SavedAgentSession> {
+    let mut matched = HashSet::new();
+    raw.iter()
+        .filter_map(|value| {
+            let mut session = serde_json::from_value::<SavedAgentSession>(value.clone()).ok()?;
+            session.id = session.provider.conversation_id(&session.id)?;
+            (valid_session_key(&session.key, session.provider)
+                && selected_key.is_none_or(|key| key == session.key)
+                && provider.is_none_or(|provider| provider == session.provider)
+                && same_directory(directory, Path::new(&session.directory))
+                && matched.insert((session.provider, session.id.clone())))
+            .then_some(session)
+        })
+        .collect()
 }
 
 fn is_opencode_standalone(arguments: &str) -> bool {

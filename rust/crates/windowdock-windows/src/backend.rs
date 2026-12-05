@@ -32,6 +32,22 @@ static NEXT_CLAIM: AtomicUsize = AtomicUsize::new(1);
 pub struct Placement {
     pub window: WindowHandle,
     pub bounds: Rect,
+    /// Optional viewport in screen pixels. Clipping preserves the window's layout size.
+    pub clip: Option<Rect>,
+}
+
+impl Placement {
+    fn visible_area(self) -> Option<Rect> {
+        let visible = self
+            .clip
+            .unwrap_or(self.bounds)
+            .local_intersection(self.bounds)?;
+        Some(Rect {
+            x: self.bounds.x + visible.x,
+            y: self.bounds.y + visible.y,
+            ..visible
+        })
+    }
 }
 
 /// Owns the restoration record for each foreign window attached to one UI host.
@@ -145,6 +161,10 @@ impl DockHost {
         record.fit = None;
         self.update_hover();
         Ok(())
+    }
+
+    pub fn workspace_host(&self, window: WindowHandle) -> Option<WindowHandle> {
+        self.windows.get(&window).map(|record| record.dock_host)
     }
 
     fn has_host(&self, host: WindowHandle) -> bool {
@@ -326,7 +346,11 @@ impl DockHost {
                             window: record.candidate.handle,
                             host: record.dock_host,
                             claim: record.token,
-                            bounds: fit.requested,
+                            bounds: Rect {
+                                x: fit.actual.x + fit.clip.x,
+                                y: fit.actual.y + fit.clip.y,
+                                ..fit.clip
+                            },
                             console: record.candidate.class_name == "ConsoleWindowClass",
                             terminal: record.candidate.class_name
                                 == "CASCADIA_HOSTING_WINDOW_CLASS",
@@ -414,11 +438,10 @@ impl DockHost {
         let mut first_error = None;
         // SAFETY: these visibility checks query the host HWND from the current UI thread.
         if host_visible && unsafe { IsWindowVisible(host) != 0 && IsIconic(host) == 0 } {
-            for placement in placements
-                .iter()
-                .copied()
-                .filter(|placement| placement.bounds.valid())
-            {
+            for &placement in placements {
+                let Some(visible_area) = placement.visible_area() else {
+                    continue;
+                };
                 let Some(record) = self.windows.get(&placement.window) else {
                     continue;
                 };
@@ -442,8 +465,14 @@ impl DockHost {
                 if needs_move {
                     moves.push(placement);
                 }
-                if needs_move || !is_visible || audit {
-                    visible.push((placement, is_visible, needs_move));
+                if needs_move
+                    || !is_visible
+                    || audit
+                    || record
+                        .fit
+                        .is_none_or(|fit| fit.visible_area != visible_area)
+                {
+                    visible.push((placement, visible_area, is_visible, needs_move));
                 }
             }
         }
@@ -465,7 +494,7 @@ impl DockHost {
         }
 
         let failed = position_windows(&moves, |placement| self.is_alive(placement.window));
-        for (placement, was_visible, moved) in visible {
+        for (placement, visible_area, was_visible, moved) in visible {
             let record = &mut self
                 .windows
                 .get_mut(&placement.window)
@@ -475,7 +504,14 @@ impl DockHost {
                     "Windows did not position a docked application.",
                 ))
             } else if record.owned_by(host) {
-                record.fit(placement.bounds, host, was_visible, moved, audit)
+                record.fit(
+                    placement.bounds,
+                    visible_area,
+                    host,
+                    was_visible,
+                    moved,
+                    audit,
+                )
             } else {
                 continue;
             };
@@ -503,6 +539,7 @@ impl Drop for DockHost {
 #[derive(Clone, Copy)]
 struct Fit {
     requested: Rect,
+    visible_area: Rect,
     actual: Rect,
     clip: Rect,
 }
@@ -708,6 +745,7 @@ impl Docked {
     fn fit(
         &mut self,
         requested: Rect,
+        visible_area: Rect,
         host: HWND,
         was_visible: bool,
         moved: bool,
@@ -715,7 +753,7 @@ impl Docked {
     ) -> io::Result<()> {
         let window = self.candidate.handle.hwnd();
         let actual = window_rect(window)?;
-        let clip = requested
+        let clip = visible_area
             .local_intersection(actual)
             .ok_or_else(|| io::Error::other("The application did not fit inside the workspace."))?;
         let clip_changed =
@@ -743,6 +781,7 @@ impl Docked {
         }
         self.fit = Some(Fit {
             requested,
+            visible_area,
             actual,
             clip,
         });

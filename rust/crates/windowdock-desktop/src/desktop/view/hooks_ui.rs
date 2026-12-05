@@ -1,3 +1,5 @@
+mod diagnostics;
+
 use std::{io, path::PathBuf};
 
 use windowdock_hook_setup::{HookAction, HookSetup, Provider};
@@ -6,7 +8,7 @@ use windows_sys::Win32::Foundation::HWND;
 use super::{Desktop, terminal_ui::show_readonly_text};
 use crate::{
     agent_cli::ensure_hook_manifest,
-    desktop::{dialogs::pick_directory, ui::popup},
+    desktop::{agents::store_binding, dialogs::pick_directory, ui::popup},
 };
 
 impl Desktop {
@@ -20,21 +22,20 @@ impl Desktop {
             .map(PathBuf::from)
             .filter(|path| path.is_dir());
         let folder_label = self.locale.get("AgentIntegrations.SelectAProjectFolder");
-        let project = if let Some(last) = last {
-            match popup(
-                self.window,
-                anchor,
-                [
-                    (last.display().to_string(), true),
-                    (folder_label.into(), true),
-                ],
-            ) {
-                Some(0) => Some(last),
-                Some(1) => pick_directory(self.window, folder_label)?,
-                _ => None,
-            }
-        } else {
-            pick_directory(self.window, folder_label)?
+        let remember = self.session.profile.settings.remember_agent_sessions;
+        let remember_label = self.locale.get("Recovery.RememberAgentSessions");
+        let entries = [(
+            format!("{}{remember_label}", if remember { "✓ " } else { "" }),
+            true,
+        )]
+        .into_iter()
+        .chain(last.iter().map(|path| (path.display().to_string(), true)))
+        .chain([(folder_label.to_owned(), true)]);
+        let project = match popup(self.window, anchor, entries) {
+            Some(0) => return self.remember_agent_conversations(!remember),
+            Some(1) if last.is_some() => last,
+            Some(_) => pick_directory(self.window, folder_label)?,
+            None => None,
         };
         let Some(project) = project else {
             return Ok(false);
@@ -55,11 +56,12 @@ impl Desktop {
             "SessionDialogs.SetUp",
             "SessionDialogs.RemoveSetup",
             "SessionDialogs.Preview",
+            "HookTest.Title",
         ];
         let labels = actions.map(|key| {
             (
                 format!("{} · {}", provider.name(), self.locale.get(key)),
-                true,
+                key != "HookTest.Title" || self.agents.is_some(),
             )
         });
         match popup(self.window, anchor, labels) {
@@ -106,11 +108,40 @@ impl Desktop {
                     &text,
                 )?;
             }
+            Some(3) => self.hook_test_dialog(&setup, &project, provider)?,
             _ => return Ok(false),
         }
         self.session.profile.settings.last_hook_project =
             Some(project.to_string_lossy().into_owned());
         self.session.changed();
+        Ok(false)
+    }
+
+    fn remember_agent_conversations(&mut self, enabled: bool) -> io::Result<bool> {
+        self.session.profile.settings.remember_agent_sessions = enabled;
+        if enabled {
+            let candidates: Vec<_> = self
+                .agents
+                .iter()
+                .flat_map(|agents| {
+                    agents.activity.signals().filter_map(|signal| {
+                        signal.conversation_id.as_ref()?;
+                        let key = signal.session_key.as_deref()?;
+                        let panel = agents.activity.activity(key)?.panel_id.as_ref()?;
+                        (self.session.live.contains_key(panel)
+                            && !self.projects.checking_conversation(panel))
+                        .then(|| (panel.clone(), signal.clone()))
+                    })
+                })
+                .collect();
+            for (panel, signal) in candidates {
+                store_binding(&mut self.session, &panel, &signal, true);
+            }
+            self.session.changed();
+        } else {
+            self.session.forget_conversation_ids();
+        }
+        self.session.save()?;
         Ok(false)
     }
 }

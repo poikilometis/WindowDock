@@ -1,17 +1,18 @@
-use std::{cell::RefCell, io};
+use std::{cell::RefCell, collections::BTreeMap, io};
 
 use windowdock_agent::AgentSignal;
 use windowdock_l10n::Locale;
 use windowdock_windows::WindowCandidate;
 use windows_sys::Win32::{
     Foundation::HWND,
-    UI::WindowsAndMessaging::{BN_CLICKED, EN_CHANGE, LBN_DBLCLK, LBN_SELCHANGE},
+    UI::WindowsAndMessaging::{BN_CLICKED, CBN_SELCHANGE, EN_CHANGE, LBN_DBLCLK, LBN_SELCHANGE},
 };
 
 use super::widgets::{self, Dialog, Event, OK};
 use crate::desktop::{
     dialogs::DialogTemplate,
     session::{CaptureOptions, CaptureResult, CaptureState, Session, matches_query},
+    view::task_ui::git_index::{GitIndex, normalize},
 };
 
 const QUERY: u16 = 330;
@@ -20,12 +21,14 @@ const LINK: u16 = 332;
 const TERMINALS: u16 = 333;
 const MINIMIZED: u16 = 334;
 const USE_RULES: u16 = 335;
+const WORKTREE: u16 = 336;
 
 pub(super) struct SearchRow {
     pub title: String,
     pub detail: String,
     pub searchable: String,
     pub desktop: bool,
+    pub directory: Option<String>,
 }
 
 pub(super) fn pick(
@@ -33,6 +36,7 @@ pub(super) fn pick(
     locale: Locale,
     rows: &[SearchRow],
     capacity: Option<usize>,
+    git: Option<&RefCell<GitIndex>>,
 ) -> io::Result<Option<(Vec<usize>, bool)>> {
     let adding = capacity.is_some();
     let mut template = DialogTemplate::new(
@@ -50,7 +54,17 @@ pub(super) fn pick(
     });
     widgets::label(&mut template, [10, 8, 444, 12], search_note);
     widgets::input(&mut template, QUERY, [10, 22, 444, 15]);
-    widgets::list(&mut template, RESULTS, [10, 44, 444, 148], adding);
+    if git.is_some() {
+        widgets::label(
+            &mut template,
+            [10, 46, 126, 14],
+            locale.get("Git.FilterWorktree"),
+        );
+        widgets::combo(&mut template, WORKTREE, [141, 43, 313, 122]);
+        widgets::list(&mut template, RESULTS, [10, 69, 444, 123], adding);
+    } else {
+        widgets::list(&mut template, RESULTS, [10, 44, 444, 148], adding);
+    }
     widgets::check(
         &mut template,
         LINK,
@@ -74,6 +88,7 @@ pub(super) fn pick(
         }),
     );
     let indices: RefCell<Vec<usize>> = RefCell::new(Vec::new());
+    let paths = RefCell::new(Vec::<String>::new());
     let answer = RefCell::new(None);
     let selected = |dialog: Dialog| {
         let list = indices.borrow();
@@ -96,8 +111,31 @@ pub(super) fn pick(
     };
     let filter = |dialog: Dialog| {
         let query = dialog.text(QUERY, 1024);
-        let mut visible: Vec<_> = (0..rows.len())
-            .filter(|&index| matches_query(&rows[index].searchable, &query))
+        let prior = selected(dialog).first().copied();
+        let selected_path = dialog.choice(WORKTREE).and_then(|index| {
+            index
+                .checked_sub(1)
+                .and_then(|index| paths.borrow().get(index).cloned())
+        });
+        let git = git.map(RefCell::borrow);
+        let detail = |row: &SearchRow| git.as_ref()?.lookup(row.directory.as_deref()?);
+        let mut visible: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| {
+                let checkout = detail(row);
+                if selected_path.as_ref().is_some_and(|path| {
+                    checkout.is_none_or(|checkout| normalize(&checkout.root) != *path)
+                }) {
+                    return false;
+                }
+                if let Some(checkout) = checkout {
+                    matches_query(&format!("{} {}", row.searchable, checkout.detail), &query)
+                } else {
+                    matches_query(&row.searchable, &query)
+                }
+            })
+            .map(|(index, _)| index)
             .collect();
         let query = query.trim().to_lowercase();
         if !query.is_empty() && !adding {
@@ -112,19 +150,86 @@ pub(super) fn pick(
             .iter()
             .map(|&index| {
                 let row = &rows[index];
-                format!("{} · {}", row.title, row.detail)
+                let mut text = format!("{} · {}", row.title, row.detail);
+                if let Some(checkout) = detail(row) {
+                    text.push_str(" · ");
+                    text.push_str(&checkout.detail);
+                }
+                text
             })
             .collect::<Vec<_>>();
+        let reselect = prior.and_then(|prior| visible.iter().position(|&index| index == prior));
+        drop(git);
         indices.replace(visible);
         dialog.rows(RESULTS, labels, adding);
+        if !adding && let Some(index) = reselect {
+            dialog.select(RESULTS, index);
+        }
         refresh(dialog);
+    };
+    let update_worktrees = |dialog: Dialog| {
+        let Some(git) = git else { return };
+        let prior = dialog.choice(WORKTREE).and_then(|index| {
+            index
+                .checked_sub(1)
+                .and_then(|index| paths.borrow().get(index).cloned())
+        });
+        let entries: BTreeMap<_, _> = {
+            let git = git.borrow();
+            rows.iter()
+                .filter_map(|row| {
+                    let checkout = git.lookup(row.directory.as_deref()?)?;
+                    Some((
+                        normalize(&checkout.root),
+                        format!("{} · {}", checkout.detail, checkout.root.display()),
+                    ))
+                })
+                .collect()
+        };
+        let selected = prior
+            .and_then(|prior| entries.keys().position(|key| key == &prior))
+            .map_or(0, |index| index + 1);
+        paths.replace(entries.keys().cloned().collect());
+        dialog.options(
+            WORKTREE,
+            [locale.get("Git.AllWorktrees")]
+                .into_iter()
+                .chain(entries.values().map(String::as_str)),
+            selected,
+        );
+        dialog.enable(WORKTREE, !entries.is_empty());
+    };
+    let request_worktrees = || {
+        if let Some(git) = git {
+            let mut git = git.borrow_mut();
+            for directory in rows
+                .iter()
+                .filter_map(|row| row.directory.as_deref())
+                .take(96)
+            {
+                git.request(None, directory);
+            }
+        }
     };
     widgets::show(owner, template, &|dialog, event| match event {
         Event::Init => {
             dialog.edit(QUERY, "", 1024);
+            update_worktrees(dialog);
             filter(dialog);
+            if git.is_some() {
+                request_worktrees();
+                dialog.tick(65);
+            }
             dialog.focus(QUERY);
         }
+        Event::Tick => {
+            if git.is_some_and(|git| git.borrow_mut().poll()) {
+                update_worktrees(dialog);
+                filter(dialog);
+            }
+            request_worktrees();
+        }
+        Event::Command { id: WORKTREE, code } if u32::from(code) == CBN_SELCHANGE => filter(dialog),
         Event::Command { id: QUERY, code } if u32::from(code) == EN_CHANGE => filter(dialog),
         Event::Command { id: RESULTS, code } if u32::from(code) == LBN_SELCHANGE => refresh(dialog),
         Event::Command { id, code }
