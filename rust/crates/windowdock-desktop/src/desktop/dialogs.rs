@@ -1,0 +1,164 @@
+use std::{io, ptr::null};
+
+use windows_sys::Win32::{
+    Foundation::{HWND, LPARAM, WPARAM},
+    System::LibraryLoader::GetModuleHandleW,
+    UI::{
+        Controls::{EM_SETLIMITTEXT, EM_SETSEL},
+        Input::KeyboardAndMouse::SetFocus,
+        WindowsAndMessaging::*,
+    },
+};
+
+use super::ui::wide;
+
+const EDIT: i32 = 200;
+const MAX_LEN: usize = 48;
+
+struct RenameDialog {
+    initial: Vec<u16>,
+    output: Option<String>,
+}
+
+pub(super) fn rename_tab(
+    owner: HWND,
+    title: &str,
+    label: &str,
+    initial: &str,
+    save: &str,
+    cancel: &str,
+) -> io::Result<Option<String>> {
+    let style =
+        WS_POPUP | WS_CAPTION | WS_SYSMENU | (DS_SETFONT | DS_MODALFRAME | DS_CENTER) as u32;
+    let mut template = Vec::new();
+    dword(&mut template, style);
+    dword(&mut template, 0);
+    template.extend([4, 0, 0, 196, 74, 0, 0]);
+    template.extend(wide(title));
+    template.push(9);
+    template.extend(wide("Segoe UI"));
+    control(
+        &mut template,
+        WS_CHILD | WS_VISIBLE,
+        [9, 8, 177, 10],
+        u16::MAX,
+        0x0082,
+        label,
+    );
+    control(
+        &mut template,
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL as u32,
+        [9, 20, 177, 14],
+        EDIT as u16,
+        0x0081,
+        "",
+    );
+    control(
+        &mut template,
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON as u32,
+        [82, 48, 50, 16],
+        IDOK as u16,
+        0x0080,
+        save,
+    );
+    control(
+        &mut template,
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON as u32,
+        [136, 48, 50, 16],
+        IDCANCEL as u16,
+        0x0080,
+        cancel,
+    );
+    if !template.len().is_multiple_of(2) {
+        template.push(0);
+    }
+    let aligned: Vec<u32> = template
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u32::from(pair[0]) | (u32::from(pair[1]) << 16))
+        .collect();
+    let mut editor = RenameDialog {
+        initial: wide(initial),
+        output: None,
+    };
+    // SAFETY: The DWORD-aligned template and editor live through the synchronous dialog call.
+    // Item headers use DWORD alignment, and every encoded string has a trailing NUL.
+    let result = unsafe {
+        DialogBoxIndirectParamW(
+            GetModuleHandleW(null()),
+            aligned.as_ptr().cast(),
+            owner,
+            Some(edit_proc),
+            (&raw mut editor) as LPARAM,
+        )
+    };
+    if result == -1 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(editor.output)
+    }
+}
+
+fn dword(words: &mut Vec<u16>, value: u32) {
+    words.extend([value as u16, (value >> 16) as u16]);
+}
+
+fn control(words: &mut Vec<u16>, style: u32, bounds: [u16; 4], id: u16, class: u16, label: &str) {
+    if !words.len().is_multiple_of(2) {
+        words.push(0);
+    }
+    dword(words, style);
+    dword(words, 0);
+    words.extend(bounds);
+    words.extend([id, u16::MAX, class]);
+    words.extend(wide(label));
+    words.push(0);
+}
+
+unsafe extern "system" fn edit_proc(
+    dialog: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> isize {
+    // SAFETY: Modal lifetime guarantees editor and control handles remain valid until EndDialog.
+    // The UTF-16 buffers passed to user32 live through the synchronous calls.
+    unsafe {
+        match msg {
+            WM_INITDIALOG => {
+                let editor = &*(lparam as *const RenameDialog);
+                SetWindowLongPtrW(dialog, GWLP_USERDATA, lparam);
+                let input = GetDlgItem(dialog, EDIT);
+                SendMessageW(input, EM_SETLIMITTEXT, MAX_LEN, 0);
+                SetDlgItemTextW(dialog, EDIT, editor.initial.as_ptr());
+                SetFocus(input);
+                SendMessageW(input, EM_SETSEL, 0, -1);
+                0
+            }
+            WM_COMMAND if wparam as u16 == IDOK as u16 => {
+                let mut value = [0; MAX_LEN + 1];
+                let length = GetDlgItemTextW(dialog, EDIT, value.as_mut_ptr(), value.len() as i32);
+                let name = String::from_utf16_lossy(&value[..length as usize]);
+                let name = name.trim();
+                if !name.is_empty() {
+                    let editor = GetWindowLongPtrW(dialog, GWLP_USERDATA) as *mut RenameDialog;
+                    if let Some(editor) = editor.as_mut() {
+                        editor.output = Some(name.to_owned());
+                    }
+                    EndDialog(dialog, 1);
+                }
+                1
+            }
+            WM_CLOSE => {
+                EndDialog(dialog, 0);
+                1
+            }
+            WM_COMMAND if wparam as u16 == IDCANCEL as u16 => {
+                EndDialog(dialog, 0);
+                1
+            }
+            _ => 0,
+        }
+    }
+}

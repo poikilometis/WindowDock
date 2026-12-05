@@ -1,0 +1,727 @@
+use std::io;
+
+use windowdock_l10n::Locale;
+use windowdock_layout::{
+    LayoutMetrics, LayoutMode, LayoutSettings, Rect, Size, plan_custom, plan_workspace,
+};
+use windowdock_windows::{Placement, Rect as ScreenRect, WindowHandle};
+use windows_sys::Win32::{
+    Foundation::{HWND, POINT, RECT},
+    Graphics::Gdi::{ClientToScreen, DT_CENTER, HDC},
+    UI::{
+        Controls::DRAWITEMSTRUCT,
+        WindowsAndMessaging::{GetClientRect, GetWindowRect, IsIconic, IsWindowVisible, IsZoomed},
+    },
+};
+
+use super::{
+    dialogs::rename_tab,
+    session::Session,
+    ui::{Button, Font, Palette, draw_button, fill, native_rect, popup, redraw, scaled},
+    window_dpi,
+};
+
+const ADD: u16 = 1;
+const COLLECT: u16 = 2;
+const NEW_TAB: u16 = 3;
+const WORKSPACES: u16 = 4;
+const FIRST_TAB: u16 = 100;
+const FIRST_PANE: u16 = 1_000;
+const MAX_TAB_BUTTONS: usize = 32;
+
+const LAYOUTS: [(&str, &str); 6] = [
+    ("MainWindowCommands.Grid", "grid"),
+    ("MainWindowCommands.MainWindowOnTheLeft", "master"),
+    ("MainWindowCommands.TwoMainWindowsOnTop", "dual"),
+    ("Workflow.Stack", "stack"),
+    ("Workflow.Adaptive", "adaptive"),
+    ("CustomLayout.Custom", "custom"),
+];
+
+struct Pane {
+    id: String,
+    slot: usize,
+    handle: WindowHandle,
+    header: Button,
+}
+
+pub(super) struct Desktop {
+    pub session: Session,
+    pub dpi: u32,
+    window: HWND,
+    locale: Locale,
+    palette: Palette,
+    font: Font,
+    toolbar: [Button; 4],
+    tabs: Vec<(String, Button)>,
+    panes: Vec<Pane>,
+    client: Size,
+    layout_dirty: bool,
+    scroll: i32,
+    scroll_limit: i32,
+    placements: Vec<(WindowHandle, Rect)>,
+    status: String,
+    normal_bounds: Option<RECT>,
+}
+
+impl Desktop {
+    pub fn new(window: HWND, session: Session, locale: Locale) -> io::Result<Self> {
+        let dpi = window_dpi(window);
+        let palette = Palette::from_theme(&session.profile.settings.theme_id);
+        let mut desktop = Self {
+            session,
+            dpi,
+            window,
+            locale,
+            palette,
+            font: Font::new(dpi),
+            toolbar: [
+                Button::create(window, ADD, locale.get("MainWindow.AddWindows"))?,
+                Button::create(window, COLLECT, locale.get("MainWindow.CollectWindows"))?,
+                Button::create(window, NEW_TAB, locale.get("WorkspaceSession.NewTab"))?,
+                Button::create(
+                    window,
+                    WORKSPACES,
+                    locale.get("MainWindowCommands.Workspaces"),
+                )?,
+            ],
+            tabs: Vec::new(),
+            panes: Vec::new(),
+            client: Size::default(),
+            layout_dirty: true,
+            scroll: 0,
+            scroll_limit: 0,
+            placements: Vec::new(),
+            status: String::new(),
+            normal_bounds: None,
+        };
+        desktop.rebuild()?;
+        Ok(desktop)
+    }
+
+    pub fn set_status(&mut self, status: String) {
+        if self.status != status {
+            self.status = status;
+            self.layout_dirty = true;
+            redraw(self.window);
+        }
+    }
+
+    pub fn set_dpi(&mut self, dpi: u32) {
+        self.dpi = dpi.max(96);
+        self.font = Font::new(self.dpi);
+        self.layout_dirty = true;
+    }
+
+    pub fn rebuild(&mut self) -> io::Result<()> {
+        let current = &self.session.profile.settings.selected_workspace;
+        let workspaces = &self.session.profile.settings.workspaces;
+        let current_index = workspaces
+            .iter()
+            .position(|tab| &tab.id == current)
+            .unwrap_or(0);
+        let first = current_index.saturating_sub(MAX_TAB_BUTTONS - 1);
+        let tabs = workspaces
+            .iter()
+            .skip(first)
+            .take(MAX_TAB_BUTTONS)
+            .enumerate()
+            .map(|(index, tab)| {
+                Ok((
+                    tab.id.clone(),
+                    Button::create(self.window, FIRST_TAB + index as u16, &tab.name)?,
+                ))
+            })
+            .collect::<io::Result<_>>()?;
+        let panes = self
+            .session
+            .panels()
+            .into_iter()
+            .enumerate()
+            .map(|(index, panel)| {
+                Ok(Pane {
+                    id: panel.id.clone(),
+                    slot: panel.order,
+                    handle: self.session.live[&panel.id],
+                    header: Button::create(
+                        self.window,
+                        FIRST_PANE + index as u16,
+                        if panel.alias.is_empty() {
+                            &panel.title
+                        } else {
+                            &panel.alias
+                        },
+                    )?,
+                })
+            })
+            .collect::<io::Result<_>>()?;
+        self.tabs = tabs;
+        self.panes = panes;
+        self.layout_dirty = true;
+        Ok(())
+    }
+
+    pub fn sync(&mut self) {
+        let mut client = RECT::default();
+        let mut origin = POINT::default();
+        let mut bounds = RECT::default();
+        // SAFETY: All pointers refer to writable local structures, and the HWND is our live host.
+        let visible = unsafe {
+            let visible = IsIconic(self.window) == 0 && IsWindowVisible(self.window) != 0;
+            if visible && IsZoomed(self.window) == 0 && GetWindowRect(self.window, &mut bounds) != 0
+            {
+                self.normal_bounds = Some(bounds);
+            }
+            visible
+                && GetClientRect(self.window, &mut client) != 0
+                && ClientToScreen(self.window, &mut origin) != 0
+        };
+        if !visible {
+            let _ = self.session.host.synchronize(false, &[]);
+            return;
+        }
+        let size = Size::new(client.right, client.bottom);
+        if self.client != size || self.layout_dirty {
+            self.client = size;
+            self.layout();
+            self.layout_dirty = false;
+            redraw(self.window);
+        }
+        let native: Vec<_> = self
+            .placements
+            .iter()
+            .map(|(window, rect)| Placement {
+                window: *window,
+                bounds: ScreenRect {
+                    x: origin.x.saturating_add(rect.x),
+                    y: origin.y.saturating_add(rect.y),
+                    width: rect.width,
+                    height: rect.height,
+                },
+            })
+            .collect();
+        if let Err(error) = self.session.host.synchronize(true, &native) {
+            self.set_status(format!("Could not arrange a window. {error}"));
+        }
+    }
+
+    fn layout(&mut self) {
+        let margin = scaled(self.dpi, 6);
+        let height = scaled(self.dpi, 27);
+        let mut right = self.client.width - margin;
+        for (button, width) in self.toolbar.iter_mut().zip([94, 115, 68, 96]).rev() {
+            let width = scaled(self.dpi, width);
+            let left = right - width;
+            button.position((left >= 0).then_some(Rect::new(left, margin, width, height)));
+            right = left - margin;
+        }
+        let tab_width = scaled(self.dpi, 132);
+        let available = (right - margin).max(0);
+        let slots = ((available + margin) / (tab_width + margin)).max(1) as usize;
+        let active = self
+            .tabs
+            .iter()
+            .position(|(id, _)| id == &self.session.profile.settings.selected_workspace)
+            .unwrap_or(0);
+        let start = active.saturating_sub(slots - 1);
+        for (index, (_, button)) in self.tabs.iter_mut().enumerate() {
+            let position =
+                (index >= start && index - start < slots && available >= scaled(self.dpi, 52))
+                    .then(|| {
+                        let width = tab_width.min(available);
+                        Rect::new(
+                            margin + (index - start) as i32 * (width + margin),
+                            margin,
+                            width,
+                            height,
+                        )
+                    });
+            button.position(position);
+        }
+        self.layout_panes();
+    }
+
+    fn layout_panes(&mut self) {
+        let top = scaled(self.dpi, 39);
+        let footer = if self.status.is_empty() {
+            0
+        } else {
+            scaled(self.dpi, 26)
+        };
+        let viewport = Size::new(
+            self.client.width.max(1),
+            (self.client.height - top - footer).max(1),
+        );
+        let metrics = LayoutMetrics::new(
+            viewport,
+            Size::new(scaled(self.dpi, 145), scaled(self.dpi, 115)),
+            scaled(self.dpi, 7),
+        );
+        let tab = self.session.profile.settings.current();
+        let mode = match tab.layout.as_str() {
+            "master" => LayoutMode::Master,
+            "dual" => LayoutMode::Dual,
+            "stack" => LayoutMode::Stack,
+            "adaptive" => LayoutMode::Adaptive,
+            "custom" => LayoutMode::Custom,
+            _ => LayoutMode::Grid,
+        };
+        let layout = LayoutSettings {
+            mode,
+            columns: tab.columns,
+            master_ratio: tab.master_ratio,
+            primary_ratio: tab.primary_ratio,
+            dual_ratio: tab.dual_ratio,
+            column_weights: tab.column_weights.clone(),
+            row_weights: tab.row_weights.clone(),
+        };
+        let slots = self.panes.iter().map(|pane| pane.slot).collect::<Vec<_>>();
+        let slot_for = |id: Option<&str>| {
+            self.panes
+                .iter()
+                .find(|pane| Some(pane.id.as_str()) == id)
+                .map(|pane| pane.slot)
+        };
+        let zoomed = slot_for(self.session.zoomed.as_deref());
+        let splits = (mode == LayoutMode::Custom && zoomed.is_none())
+            .then(|| tab.split_area())
+            .flatten();
+        let (extent, tiles) = if let Some(plan) = splits
+            .as_ref()
+            .and_then(|split| plan_custom(split, metrics))
+        {
+            (
+                plan.extent,
+                plan.tiles
+                    .into_iter()
+                    .filter_map(|tile| slot_for(tile.panel_id).map(|slot| (slot, tile.bounds)))
+                    .collect::<Vec<_>>(),
+            )
+        } else {
+            let active = tab
+                .stack_panel_id
+                .as_deref()
+                .or(tab.active_panel_id.as_deref());
+            let plan = plan_workspace(
+                metrics,
+                &layout,
+                &slots,
+                tab.layout_slot_count,
+                slot_for(active),
+                slot_for(tab.pinned_panel_id.as_deref()),
+                zoomed,
+            );
+            (
+                plan.extent,
+                plan.tiles
+                    .into_iter()
+                    .map(|tile| (tile.slot, tile.bounds))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        self.scroll_limit = extent.height.saturating_sub(viewport.height).max(0);
+        self.scroll = self.scroll.min(self.scroll_limit);
+        self.placements.clear();
+        let header = scaled(self.dpi, 25);
+        let clip = Rect::new(0, top, viewport.width, viewport.height);
+        for pane in &mut self.panes {
+            let Some((_, tile)) = tiles.iter().find(|(slot, _)| *slot == pane.slot) else {
+                pane.header.position(None);
+                continue;
+            };
+            let tile_y = top + tile.y - self.scroll;
+            pane.header
+                .position(Rect::new(tile.x, tile_y, tile.width, header).intersection(clip));
+            let content = Rect::new(
+                tile.x,
+                tile_y + header,
+                tile.width,
+                tile.height.saturating_sub(header),
+            );
+            if let Some(bounds) = content.intersection(clip) {
+                self.placements.push((pane.handle, bounds));
+            }
+        }
+    }
+
+    pub fn scroll(&mut self, delta: i32) -> bool {
+        if self.scroll_limit == 0 {
+            return false;
+        }
+        let amount = delta * scaled(self.dpi, 72) / 120;
+        let target = (self.scroll - amount).clamp(0, self.scroll_limit);
+        if target != self.scroll {
+            self.scroll = target;
+            self.layout_dirty = true;
+            self.sync();
+        }
+        true
+    }
+
+    pub fn tick(&mut self) {
+        if self.session.prune_closed() {
+            self.update_controls();
+        } else if self.layout_dirty {
+            self.sync();
+        }
+        if let Err(error) = self.session.save() {
+            self.set_status(format!("Could not save your workspace. {error}"));
+        }
+    }
+
+    pub fn save_and_close(&mut self) -> io::Result<()> {
+        let settings = &mut self.session.profile.settings;
+        if let Some(bounds) = self.normal_bounds {
+            settings.window_x = bounds.left;
+            settings.window_y = bounds.top;
+            settings.window_width = bounds.right - bounds.left;
+            settings.window_height = bounds.bottom - bounds.top;
+        }
+        // SAFETY: The host is still live on its creation thread until WM_CLOSE returns.
+        settings.maximized = unsafe { IsZoomed(self.window) != 0 };
+        self.session.changed();
+        self.session.save()?;
+        self.session.host.release_all()
+    }
+
+    fn update_controls(&mut self) {
+        if let Err(error) = self.rebuild() {
+            self.set_status(format!("Could not update the controls. {error}"));
+        }
+        self.sync();
+    }
+
+    pub fn paint(&self, dc: HDC, area: &RECT) {
+        fill(dc, area, self.palette.background);
+        let chrome = scaled(self.dpi, 39);
+        fill(
+            dc,
+            &native_rect(Rect::new(0, 0, self.client.width, chrome)),
+            self.palette.chrome,
+        );
+        fill(
+            dc,
+            &native_rect(Rect::new(0, chrome - 1, self.client.width, 1)),
+            self.palette.border,
+        );
+        if self.panes.is_empty() {
+            let pending = self
+                .session
+                .profile
+                .groups
+                .panels
+                .iter()
+                .filter(|panel| {
+                    panel.workspace_id == self.session.profile.settings.selected_workspace
+                })
+                .count();
+            let text = if pending == 0 {
+                self.locale.get("MainWindow.AddWindowsToThisTab").to_owned()
+            } else {
+                self.locale
+                    .get("MainWindowCommands.PendingWindows")
+                    .replace("{0}", &pending.to_string())
+            };
+            let y = chrome + (self.client.height - chrome).max(0) / 2 - scaled(self.dpi, 18);
+            self.font.text(
+                dc,
+                &text,
+                native_rect(Rect::new(
+                    12,
+                    y,
+                    (self.client.width - 24).max(0),
+                    scaled(self.dpi, 36),
+                )),
+                self.palette.secondary,
+                DT_CENTER,
+            );
+        }
+        if !self.status.is_empty() {
+            let height = scaled(self.dpi, 26);
+            let y = self.client.height - height;
+            fill(
+                dc,
+                &native_rect(Rect::new(0, y, self.client.width, height)),
+                self.palette.chrome,
+            );
+            self.font.text(
+                dc,
+                &self.status,
+                native_rect(Rect::new(
+                    scaled(self.dpi, 8),
+                    y,
+                    (self.client.width - 16).max(0),
+                    height,
+                )),
+                self.palette.secondary,
+                0,
+            );
+        }
+    }
+
+    pub fn paint_button(&self, item: &DRAWITEMSTRUCT) {
+        let selected_tab = self.session.profile.settings.current();
+        let button = match item.CtlID as u16 {
+            id @ ADD..=WORKSPACES => self
+                .toolbar
+                .get(usize::from(id - ADD))
+                .map(|button| (button, false)),
+            id if id >= FIRST_PANE => self.panes.get(usize::from(id - FIRST_PANE)).map(|pane| {
+                (
+                    &pane.header,
+                    selected_tab.active_panel_id.as_ref() == Some(&pane.id),
+                )
+            }),
+            id if id >= FIRST_TAB => self
+                .tabs
+                .get(usize::from(id - FIRST_TAB))
+                .map(|(tab, button)| (button, &selected_tab.id == tab)),
+            _ => None,
+        };
+        if let Some((button, selected)) = button {
+            draw_button(
+                item,
+                &button.label,
+                &self.font,
+                self.palette,
+                selected,
+                self.dpi,
+            );
+        }
+    }
+
+    pub fn command(&mut self, id: u16, anchor: HWND) {
+        let result = match id {
+            ADD => self.pick_window(anchor),
+            COLLECT => self.collect_windows(),
+            NEW_TAB => {
+                self.session.add_tab();
+                self.scroll = 0;
+                Ok(true)
+            }
+            WORKSPACES => self.workspace_menu(anchor),
+            id if id >= FIRST_PANE => match self.panes.get(usize::from(id - FIRST_PANE)) {
+                Some(pane) => self.panel_menu(anchor, pane.id.clone(), pane.handle),
+                None => Ok(false),
+            },
+            id if id >= FIRST_TAB => {
+                if let Some((workspace, _)) = self.tabs.get(usize::from(id - FIRST_TAB)) {
+                    if workspace == &self.session.profile.settings.selected_workspace {
+                        return;
+                    }
+                    self.session.select(workspace);
+                    self.scroll = 0;
+                    Ok(true)
+                } else {
+                    Ok(false)
+                }
+            }
+            _ => Ok(false),
+        };
+        match result {
+            Ok(true) => self.update_controls(),
+            Ok(false) => {
+                if self.layout_dirty {
+                    self.sync();
+                }
+            }
+            Err(error) => {
+                self.set_status(error.to_string());
+                self.update_controls();
+            }
+        }
+    }
+
+    fn pick_window(&mut self, anchor: HWND) -> io::Result<bool> {
+        let candidates = self.session.catalog()?;
+        if candidates.is_empty() {
+            self.set_status("No available windows to add.".to_owned());
+            return Ok(false);
+        }
+        let labels = candidates
+            .iter()
+            .map(|candidate| (candidate.title.clone(), true));
+        if let Some(index) = popup(self.window, anchor, labels) {
+            self.session.attach(&candidates[index])?;
+            self.set_status(String::new());
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    fn collect_windows(&mut self) -> io::Result<bool> {
+        let candidates = self.session.catalog()?;
+        let (added, failed) = self.session.collect(candidates);
+        let message = if added == 0 && failed.is_empty() {
+            "No available windows to collect.".to_owned()
+        } else if failed.is_empty() {
+            format!("Collected {added} windows.")
+        } else {
+            format!(
+                "Collected {added} windows. {} could not be docked. {}",
+                failed.len(),
+                failed[0]
+            )
+        };
+        self.set_status(message);
+        Ok(added > 0)
+    }
+
+    fn workspace_menu(&mut self, anchor: HWND) -> io::Result<bool> {
+        let settings = &self.session.profile.settings;
+        let current = settings.current();
+        let tabs = settings
+            .workspaces
+            .iter()
+            .map(|tab| (tab.name.clone(), tab.id != current.id));
+        let layout = LAYOUTS.iter().map(|(label, name)| {
+            (
+                format!(
+                    "{} · {}",
+                    self.locale.get("MainWindowCommands.Layout"),
+                    self.locale.get(label)
+                ),
+                *name != "custom" || current.custom_layout.is_some(),
+            )
+        });
+        let actions = [
+            "MainWindowCommands.RestoreAvailableWindows",
+            "MainWindowCommands.RenameCurrentTab",
+        ]
+        .map(|key| (self.locale.get(key).to_owned(), true));
+        let labels = tabs.chain(actions).chain(layout);
+        let Some(index) = popup(self.window, anchor, labels) else {
+            return Ok(false);
+        };
+        if let Some(tab) = settings.workspaces.get(index) {
+            let id = tab.id.clone();
+            self.session.select(&id);
+            self.scroll = 0;
+            return Ok(true);
+        }
+        let action = index - settings.workspaces.len();
+        if action == 0 {
+            let connected = self.session.reconnect()?;
+            self.set_status(if connected == 0 {
+                "No saved window matched a running window.".to_owned()
+            } else {
+                format!("Reconnected {connected} windows.")
+            });
+            return Ok(connected > 0);
+        }
+        if action == 1 {
+            let id = current.id.clone();
+            if let Some(name) = rename_tab(
+                self.window,
+                self.locale.get("MainWindowCommands.RenameTab"),
+                self.locale.get("WorkspaceSession.TabName"),
+                &current.name,
+                self.locale.get("BackgroundWindow.Save"),
+                self.locale.get("EditorWindow.Cancel"),
+            )? && let Some(tab) = self.session.profile.settings.workspace_mut(&id)
+                && tab.name != name
+            {
+                tab.name = name;
+                self.session.changed();
+                return Ok(true);
+            }
+            return Ok(false);
+        }
+        if let Some((_, name)) = LAYOUTS.get(action - 2) {
+            let id = current.id.clone();
+            if let Some(tab) = self.session.profile.settings.workspace_mut(&id) {
+                tab.layout = (*name).to_owned();
+                self.session.zoomed = None;
+                self.session.changed();
+                self.scroll = 0;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn panel_menu(&mut self, anchor: HWND, id: String, handle: WindowHandle) -> io::Result<bool> {
+        let zoomed = self.session.zoomed.as_ref() == Some(&id);
+        let move_targets = self
+            .session
+            .profile
+            .settings
+            .workspaces
+            .iter()
+            .filter(|tab| tab.id != self.session.profile.settings.selected_workspace)
+            .count();
+        let actions = [
+            (self.locale.get("MainWindowCommands.SelectPanel"), true),
+            (
+                self.locale.get(if zoomed {
+                    "MainWindowCommands.ReturnToGrid"
+                } else {
+                    "MainWindowCommands.Zoom"
+                }),
+                true,
+            ),
+            (
+                self.locale.get("MainWindowCommands.MoveToTab"),
+                move_targets > 0,
+            ),
+            (
+                self.locale.get("PanelDragPreview.SwapPanels"),
+                self.panes.len() > 1,
+            ),
+            (self.locale.get("MainWindowCommands.Undock"), true),
+        ];
+        let options = actions
+            .into_iter()
+            .map(|(label, enabled)| (label.to_owned(), enabled));
+        match popup(self.window, anchor, options) {
+            Some(0) => {
+                self.session.host.activate(handle)?;
+                Ok(false)
+            }
+            Some(1) => {
+                self.session.zoomed = (!zoomed).then_some(id);
+                self.scroll = 0;
+                Ok(true)
+            }
+            Some(2) => self.move_menu(anchor, &id),
+            Some(3) => self.swap_menu(anchor, &id),
+            Some(4) => {
+                self.session.release(&id)?;
+                self.set_status(String::new());
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    fn move_menu(&mut self, anchor: HWND, id: &str) -> io::Result<bool> {
+        let settings = &self.session.profile.settings;
+        let tabs: Vec<_> = settings
+            .workspaces
+            .iter()
+            .filter(|tab| tab.id != settings.selected_workspace)
+            .collect();
+        let choices = tabs.iter().map(|tab| {
+            (
+                tab.name.clone(),
+                self.session.available_slot(&tab.id, None).is_some(),
+            )
+        });
+        if let Some(index) = popup(self.window, anchor, choices) {
+            let target = tabs[index].id.clone();
+            self.session.move_panel(id, &target)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    fn swap_menu(&mut self, anchor: HWND, id: &str) -> io::Result<bool> {
+        let panes: Vec<_> = self.panes.iter().filter(|pane| pane.id != id).collect();
+        let choices = panes.iter().map(|pane| (pane.header.label.clone(), true));
+        if let Some(index) = popup(self.window, anchor, choices) {
+            self.session.swap_panels(id, &panes[index].id);
+            return Ok(true);
+        }
+        Ok(false)
+    }
+}

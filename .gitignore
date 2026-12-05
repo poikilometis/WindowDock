@@ -12,6 +12,7 @@ data/
 /runtimes/
 /opensource/
 /legacy/
+/target/
 .codex/
 .agents/
 .aws/
