@@ -45,4 +45,6 @@ On a Windows test desktop, run the compact toolbar fixture to check localized UI
 cargo test --locked -p windowdock-desktop --test desktop localized_toolbar_exposes_named_buttons_and_tab_stops
 ~~~
 
+On macOS, the native package probe checks names and roles of eight workspace controls at 500 × 345 points in all eleven languages. With Accessibility and event-posting permission already granted to the probe, it sends Tab to the exact fixture process and checks that every target gains focus within the compact window. Each launch uses a separate temporary profile. [Native package and Accessibility probes](UNIX-PACKAGING.md#desktop-tests)
+
 To review a locale, check the window picker, tabs, launcher editor, agent inbox, diagnostics, and keyboard navigation at the minimum window size. Include the locale, OS and scale, screen, existing wording, and proposed replacement in a correction. For an accessibility issue, identify the control and the screen reader or keyboard action used. [Feedback form](https://github.com/poikilometis/WindowDock/issues/new?template=localization.yml)

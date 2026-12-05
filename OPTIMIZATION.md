@@ -44,7 +44,19 @@ env -u WAYLAND_DISPLAY -u SWAYSOCK -u XDG_SESSION_TYPE \
   '
 ```
 
-These results cover native discovery and geometry planning. Repaint, compositor presentation, and terminal redraw latency require tracing a representative desktop session.
+## X11 board repaint benchmark
+
+When docking a group, WindowDock attaches the first guest, then requests withdrawal for the remaining eligible windows together. The first guest can paint while the rest are being prepared. The backend keeps each guest's recovery snapshot and checks its live identity again before reparenting it. One declined placement leaves other placements eligible to proceed.
+
+The opt-in workload opens disposable terminal-like X11 windows in a private Xvfb desktop with Openbox. It measures input-to-pixel latency for workspace selection, initial docking, and applying a wider board layout. Each guest paints a marker containing its current frame number and drawable size. The `picom` mode reads the Composite Overlay Window from Picom's XRender backend. The `none` mode reads the X server's root window. The elapsed time includes local input dispatch and polling. The terminal-like fixture measures its own redraw path, up to pixels readable on the virtual display.
+
+```sh
+cargo build --locked --release -p windowdock-desktop
+/usr/bin/python3 rust/crates/windowdock-desktop/tests/linux_repaint.py \
+  target/release/windowdock --windows 12 --samples 30 --warmup 4 --compositor picom
+```
+
+Install the X11 and D-Bus [localization fixture dependencies](docs/LOCALIZATION.md#checks), `libxtst6`, `libxcomposite1`, and `picom` for compositor readback. The script starts and closes its own processes and writes one JSON record per run.
 
 ## Historical .NET builds
 

@@ -6,7 +6,7 @@ Thanks for helping improve WindowDock. Small, reproducible bug reports and focus
 
 Search existing issues. For a large feature or native backend, open an issue describing the user problem, proposed behavior, and platform limits before committing to an implementation. Read the [roadmap](docs/ROADMAP.md) and [code of conduct](CODE_OF_CONDUCT.md).
 
-## Development
+## Development on Windows
 
 1. Fork and clone the repository on Windows x64.
 2. Install rustup, the Visual Studio C++ Build Tools, a Windows SDK, Git, and PowerShell 7.
@@ -14,6 +14,10 @@ Search existing issues. For a large feature or native backend, open an issue des
 4. Use a separate profile for manual work: `WindowDock.exe --data-dir ./artifacts/dev-profile`.
 
 `target/release/windowdock.exe` is the developer executable. Use the pinned toolchain for development and keep code compatible with the minimum version declared in the Cargo workspace. Native window integration tests require an interactive Windows desktop. [Rust workspace guide](rust/README.md)
+
+## Development on Linux or macOS
+
+Install the native dependencies for your platform and run `cargo test --locked --workspace`. Use the fixture instructions to check live window behavior on X11, Sway, or macOS. Run `cargo run --locked -p windowdock-desktop -- --data-dir ./artifacts/dev-profile` to use a separate workspace for manual testing. [Dependencies and desktop fixtures](docs/UNIX-PACKAGING.md#desktop-tests)
 
 ## Changes and validation
 

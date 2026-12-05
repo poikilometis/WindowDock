@@ -643,6 +643,95 @@ fn x_rectangle(bounds: Rect) -> io::Result<Rectangle> {
 }
 
 impl X11 {
+    fn prepare_dock(&mut self, id: WindowId, host: Xid, bounds: Rect) -> io::Result<Option<Xid>> {
+        self.with_server_grab(|this| {
+            let (xid, owner) = this.mutation_target(id)?;
+            let parent = response(this.conn.query_tree(xid))?.parent;
+            if parent == host && this.saved.get(&id).is_some_and(|saved| saved.in_save_set) {
+                checked(this.conn.configure_window(xid, &configure(bounds)))?;
+                return Ok(None);
+            }
+            let attributes = response(this.conn.get_window_attributes(xid))?;
+            let transient = property(&this.conn, xid, this.atoms.WM_TRANSIENT_FOR, 1)?;
+            let types = integers(property(
+                &this.conn,
+                xid,
+                this.atoms._NET_WM_WINDOW_TYPE,
+                16,
+            )?);
+            if attributes.map_state != MapState::VIEWABLE
+                || transient.type_ != NONE
+                || types.contains(&this.atoms._NET_WM_WINDOW_TYPE_DIALOG)
+                || this.is_special_state(xid)?
+            {
+                return Err(unsupported(
+                    "embedding hidden, dialog or special-state X11 windows",
+                ));
+            }
+            this.snapshot(id, xid, owner)?;
+            checked(this.conn.change_save_set(SetMode::INSERT, xid))?;
+            let saved = this.saved.get_mut(&id).unwrap();
+            saved.in_save_set = true;
+            saved.repositioned = true;
+            this.withdraw(xid)?;
+            Ok(Some(xid))
+        })
+    }
+
+    fn finish_dock(
+        &mut self,
+        id: WindowId,
+        host: Xid,
+        bounds: Rect,
+        xid: Xid,
+        native: Rectangle,
+    ) -> io::Result<()> {
+        self.wait_for_withdrawal(xid)?;
+        self.with_server_grab(|this| {
+            let (current, _) = this.mutation_target(id)?;
+            if current != xid
+                || Some(host) != this.host
+                || response(this.conn.query_tree(xid))?.parent != this.root
+            {
+                return Err(unavailable());
+            }
+            checked(this.conn.reparent_window(xid, host, native.x, native.y))?;
+            checked(
+                this.conn
+                    .configure_window(xid, &configure(bounds).border_width(0)),
+            )?;
+            checked(this.conn.map_window(xid))
+        })
+    }
+
+    fn dock_placements(&mut self, host: Xid, placements: &[(WindowId, Rect)]) -> io::Result<()> {
+        // Let the window manager process all withdrawals concurrently with preparation. Wait
+        // only after releasing the per-window server grabs and recheck identity before embedding.
+        let prepared = placements
+            .iter()
+            .map(|&(id, bounds)| {
+                let prepared =
+                    x_rectangle(bounds).map(|native| (native, self.prepare_dock(id, host, bounds)));
+                (id, bounds, prepared)
+            })
+            .collect::<Vec<_>>();
+        let mut result = Ok(());
+        for (id, bounds, prepared) in prepared {
+            let outcome = prepared.and_then(|(native, withdrawn)| {
+                let outcome = withdrawn.and_then(|xid| match xid {
+                    Some(xid) => self.finish_dock(id, host, bounds, xid, native),
+                    None => Ok(()),
+                });
+                if outcome.is_err() && self.saved.get(&id).is_some_and(|saved| saved.in_save_set) {
+                    let _ = self.restore(id);
+                }
+                outcome
+            });
+            result = result.and(outcome);
+        }
+        result
+    }
+
     fn wait_for_withdrawal(&self, xid: Xid) -> io::Result<()> {
         let deadline = Instant::now() + IPC_SETTLE;
         loop {
@@ -943,6 +1032,10 @@ impl Backend for X11 {
     }
 
     fn dock(&mut self, id: WindowId, host: u64, bounds: Rect) -> io::Result<()> {
+        self.dock_windows(host, &[(id, bounds)])
+    }
+
+    fn dock_windows(&mut self, host: u64, placements: &[(WindowId, Rect)]) -> io::Result<()> {
         if !self.capabilities().dock {
             return Err(unsupported("embedding X11 windows in this session"));
         }
@@ -955,67 +1048,12 @@ impl Backend for X11 {
                     "Use a WindowDock-owned X11 board.",
                 )
             })?;
-        let native = x_rectangle(bounds)?;
-        let xid = self.with_server_grab(|this| {
-            let (xid, owner) = this.mutation_target(id)?;
-            let parent = response(this.conn.query_tree(xid))?.parent;
-            if parent == host && this.saved.get(&id).is_some_and(|saved| saved.in_save_set) {
-                checked(this.conn.configure_window(xid, &configure(bounds)))?;
-                return Ok(None);
-            }
-            let attributes = response(this.conn.get_window_attributes(xid))?;
-            let transient = property(&this.conn, xid, this.atoms.WM_TRANSIENT_FOR, 1)?;
-            let types = integers(property(
-                &this.conn,
-                xid,
-                this.atoms._NET_WM_WINDOW_TYPE,
-                16,
-            )?);
-            if attributes.map_state != MapState::VIEWABLE
-                || transient.type_ != NONE
-                || types.contains(&this.atoms._NET_WM_WINDOW_TYPE_DIALOG)
-                || this.is_special_state(xid)?
-            {
-                return Err(unsupported(
-                    "embedding hidden, dialog or special-state X11 windows",
-                ));
-            }
-            this.snapshot(id, xid, owner)?;
-            checked(this.conn.change_save_set(SetMode::INSERT, xid))?;
-            let saved = this.saved.get_mut(&id).unwrap();
-            saved.in_save_set = true;
-            saved.repositioned = true;
-            this.withdraw(xid)?;
-            Ok(Some(xid))
-        });
-        let result = match xid {
-            Ok(Some(xid)) => self.wait_for_withdrawal(xid).and_then(|()| {
-                self.with_server_grab(|this| {
-                    let (current, _) = this.mutation_target(id)?;
-                    if current != xid
-                        || Some(host) != this.host
-                        || response(this.conn.query_tree(xid))?.parent != this.root
-                    {
-                        return Err(unavailable());
-                    }
-                    checked(this.conn.reparent_window(xid, host, native.x, native.y))?;
-                    checked(
-                        this.conn
-                            .configure_window(xid, &configure(bounds).border_width(0)),
-                    )?;
-                    checked(this.conn.map_window(xid))
-                })
-            }),
-            Ok(None) => return Ok(()),
-            Err(error) => Err(error),
+        let Some((first, remaining)) = placements.split_first() else {
+            return Ok(());
         };
-        if let Err(error) = result {
-            if self.saved.get(&id).is_some_and(|saved| saved.in_save_set) {
-                let _ = self.restore(id);
-            }
-            return Err(error);
-        }
-        Ok(())
+        // The first guest can paint while the remaining windows are being withdrawn.
+        let first = self.dock_placements(host, std::slice::from_ref(first));
+        first.and(self.dock_placements(host, remaining))
     }
 
     fn dock_host_open(&self) -> bool {

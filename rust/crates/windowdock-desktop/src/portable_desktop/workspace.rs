@@ -325,25 +325,25 @@ impl Session {
         }
         let backend = self.backend.as_mut().ok_or_else(no_backend)?;
         let host = dock.then(|| backend.dock_host(area)).transpose()?;
-        let mut first_error = None;
-        for (id, rect) in moves {
+        for &(id, _) in &moves {
             // A partial native failure may still require restoration.
             self.moved.insert(id, (workspace.id.clone(), dock));
-            let outcome = if let Some(host) = host {
-                backend.dock(id, host, rect)
-            } else {
-                backend.arrange(id, rect)
-            };
-            if let Err(error) = outcome {
-                first_error.get_or_insert(error);
-            }
         }
+        let outcome = if let Some(host) = host {
+            backend.dock_windows(host, &moves)
+        } else {
+            let mut result = Ok(());
+            for (id, rect) in moves {
+                result = result.and(backend.arrange(id, rect));
+            }
+            result
+        };
         if let Some(tab) = self.profile.settings.workspace_mut(&workspace.id) {
             tab.extra
                 .insert(AREA_KEY.into(), serde_json::to_value(area)?);
         }
         self.save()?;
-        first_error.map_or(Ok(()), Err)
+        outcome
     }
 
     fn restore(&mut self, id: WindowId) -> io::Result<()> {

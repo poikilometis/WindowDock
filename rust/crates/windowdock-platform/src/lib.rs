@@ -102,6 +102,17 @@ pub trait Backend {
         Err(unsupported("embedding foreign windows"))
     }
 
+    /// Attaches distinct windows to the board, attempting every placement before returning the
+    /// first error.
+    fn dock_windows(&mut self, host: u64, placements: &[(WindowId, Rect)]) -> io::Result<()> {
+        let mut result = Ok(());
+        for &(id, bounds) in placements {
+            let outcome = self.dock(id, host, bounds);
+            result = result.and(outcome);
+        }
+        result
+    }
+
     fn poll_events(&mut self) -> io::Result<()> {
         Ok(())
     }

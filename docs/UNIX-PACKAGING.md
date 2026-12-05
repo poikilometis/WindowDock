@@ -61,6 +61,8 @@ Unix CI compiles and tests the native x64 and arm64 targets and smoke-tests the 
 
 The GitHub-hosted Mac jobs attempt to launch the extracted bundle with a temporary profile. The probe uses public AppKit and Core Graphics APIs to confirm the new app process displays a window. It reports when the runner lacks a desktop session and fails on launch or window detection errors in an available session. The window manipulation fixture runs only if the test executable already has Accessibility permission. [Quartz Window Services](https://developer.apple.com/documentation/coregraphics/quartz-window-services)
 
+The compact workspace probe also checks localized Accessibility names and roles in the packaged app. It exercises Tab with events scoped to the fixture PID when the probe already has event-posting permission. The workflow reports missing permissions separately. [Localization checks](LOCALIZATION.md#checks)
+
 On a logged-in Mac, launch an extracted bundle with a separate profile for a manual check.
 
 ```sh

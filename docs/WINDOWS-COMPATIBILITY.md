@@ -20,6 +20,12 @@ The report contains executable basenames, Win32 class names, current window and 
 
 Windows CI exercises two controlled Win32 windows. One uses legacy DPI awareness and a native Edit control with an associated IME context. The other opts out of redirected DWM bitmaps and uses per-monitor DPI awareness. The test verifies the reported window metadata, preservation of the Edit context through docking and resizing, and restoration of the original owner, geometry, and styles. Download the targeted JSON files from the run's `windows-test-reports` artifact.
 
+The nonredirected fixture also renders through a real DirectComposition surface using the Direct3D 11 WARP software adapter. It checks a different BGRA pixel before docking, while docked and resized, and after restoration. `directcomposition-frames.json` records those pixels and the time for drawing, readback and the completed compositor transaction. Run the fixture on an interactive test desktop.
+
+```powershell
+cargo test --locked -p windowdock-windows --test native_windows -- --compatibility-fixture ./artifacts/compatibility-report
+```
+
 A helper with a low-integrity token also tries to attach the fixture's higher-integrity window. The test checks the permission message and verifies that the window's owner, position, styles, and visibility stay intact. The runner reports a skip if Windows denies creation of the restricted process because a required privilege is unavailable.
 
 The fixture exercises DPI awareness modes on the runner's display. The multi-monitor and active IME candidate scenarios below use a desktop with those devices and input methods configured. Use an application that renders actual GPU content to reproduce a rendering issue.

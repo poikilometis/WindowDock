@@ -182,6 +182,45 @@ fn owned_board_keeps_foreign_windows_alive_and_restores_the_original_placement()
             .find(|window| window.title == other_title)
             .map(|window| window.id)
     });
+    let third_title = "WindowDock third isolated X11 window";
+    let third = fixture_window(&client, root, third_title);
+    let third_id = eventually(|| {
+        backend
+            .windows()
+            .unwrap()
+            .into_iter()
+            .find(|window| window.title == third_title)
+            .map(|window| window.id)
+    });
+    let placements = [
+        (initial.id, rect(12, 14, 0, 200)),
+        (other_id, rect(350, 14, 176, 115)),
+        (third_id, rect(350, 135, 176, 115)),
+    ];
+    let error = backend
+        .dock_windows(u64::from(host), &placements)
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    for (window, bounds) in
+        [guest, other, third]
+            .into_iter()
+            .zip([tile, placements[1].1, placements[2].1])
+    {
+        assert_eq!(response(client.query_tree(window)).unwrap().parent, host);
+        let geometry = response(client.get_geometry(window)).unwrap();
+        assert_eq!(
+            (
+                i32::from(geometry.x),
+                i32::from(geometry.y),
+                u32::from(geometry.width),
+                u32::from(geometry.height)
+            ),
+            (bounds.x, bounds.y, bounds.width, bounds.height)
+        );
+    }
+    backend.restore(third_id).unwrap();
+    backend.restore(other_id).unwrap();
+    checked(client.destroy_window(third)).unwrap();
     backend.focus(other_id).unwrap();
     eventually(|| (backend.focused().unwrap() == Some(other_id)).then_some(()));
     backend.focus(initial.id).unwrap();

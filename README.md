@@ -45,7 +45,11 @@ WindowDock groups **existing application windows** into a single workspace. Keep
 
 Close WindowDock to return the docked windows to the desktop while their sessions keep running. See [Updates, profiles, and uninstall](#updates-profiles-and-uninstall) when upgrading an existing copy.
 
-On Linux or macOS, use **Add windows** to select live windows and **Arrange windows** to place them in the chosen area. X11 also offers a dedicated docking board. macOS requests Accessibility access when you choose to grant it. [Linux and macOS quick start](docs/PLATFORMS.md#linux-and-macos)
+### Linux and macOS
+
+If the release lists packages for your platform, choose x64 or arm64 to match your system. Linux uses a `.deb` on Debian or Ubuntu and a portable `.tar.gz` for manual installation. On macOS, extract the ZIP and open `WindowDock.app`. Verify the download against its `.sha256` file. [Release assets](https://github.com/poikilometis/WindowDock/releases) · [Build and install packages](docs/UNIX-PACKAGING.md)
+
+Use **Add windows** to select live windows and **Arrange windows** to place them in the chosen area. X11 also offers a dedicated docking board. macOS asks for Accessibility permission when you enable window controls. [Linux and macOS quick start](docs/PLATFORMS.md#linux-and-macos)
 
 ### Install with Scoop
 

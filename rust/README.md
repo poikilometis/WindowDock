@@ -1,8 +1,8 @@
 # WindowDock in Rust
 
-The Rust workspace builds WindowDock for Windows x64. Use the published `v0.3.0` release as a reference when checking migration and comparing behavior.
+The Rust workspace builds WindowDock for Windows x64, Linux, and macOS. Use the published `v0.3.0` release as a reference when checking Windows migration and comparing behavior. [Unix build and fixture instructions](../docs/UNIX-PACKAGING.md)
 
-## Build and run the development version
+## Build and run the Windows development version
 
 Use the x64 MSVC Rust toolchain with the Visual Studio C++ build tools and Windows SDK. The workspace pins Rust 1.100.1 and supports Rust 1.100.0. All the commands below run from the repository root.
 
@@ -48,7 +48,7 @@ Run `./tools/Package-Source.ps1` to archive the committed Rust workspace, lockfi
 | Projects | Project and launcher editors, launch previews, startup recovery, Windows shortcuts, and reports for verified, mismatched, or unconfirmed conversations. Create a Git worktree from a saved launcher, look up GitHub or Linear issues, review PR checks and changes, and open a diff from the inbox. | Exercise private elevated launchers, live Linear lookups, and editor fallback on a machine with the supported editors. |
 | Delivery | Checked native Windows and Rust-only source archives, checksums, scoped uninstall, explicit migration from the .NET package, and a rollback worker. The updater recognizes stable Rust ZIPs through their `-rust-win-x64.zip` suffix and shows release notes after installation. | Exercise the tagged release workflow and Windows signature once feature and installation checks pass. |
 
-The 11 translation catalogs are UTF-8 JSON files in [windowdock-l10n/locales](crates/windowdock-l10n/locales/). Each preserves the 751 original messages. Cargo verifies matching keys and compiles the translations into the executable. Preserve placeholders such as `{0}` and `{agentId}` when editing translations.
+The 11 translation catalogs are UTF-8 JSON files in [windowdock-l10n/locales](crates/windowdock-l10n/locales/). Cargo verifies matching keys and compiles the translations into the executable. Preserve placeholders such as `{0}` and `{agentId}` when editing translations.
 
 Existing OpenCode callbacks can continue sending status after migration. Run **Set up** for OpenCode in the Rust app before using **Test integration** with a plugin installed by the .NET version.
 
