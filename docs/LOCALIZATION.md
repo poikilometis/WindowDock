@@ -61,7 +61,7 @@ cargo build --locked --release -p windowdock-desktop
 /usr/bin/python3 rust/crates/windowdock-desktop/tests/linux_orca.py target/release/windowdock
 ~~~
 
-Run the Sway scenario from an unprivileged Linux account.
+Run the Sway scenario from an unprivileged Linux account. CI tests the Ubuntu 24.04 portable build with Orca on Ubuntu 24.04 under X11 and with Orca on Ubuntu 26.04 under headless Sway.
 
 ~~~sh
 sudo apt-get install sway wtype

@@ -232,11 +232,10 @@ jobs:
         timeout-minutes: 8
         run: |
           sudo apt-get install -y --no-install-recommends \
-            gir1.2-gtk-3.0 orca speech-dispatcher speech-dispatcher-audio-plugins wtype
+            gir1.2-gtk-3.0 orca speech-dispatcher speech-dispatcher-audio-plugins
           executable=("$RUNNER_TEMP"/windowdock-package-test/WindowDock-*/windowdock)
           test "${#executable[@]}" = 1
           /usr/bin/python3 rust/crates/windowdock-desktop/tests/linux_orca.py "${executable[0]}"
-          /usr/bin/python3 rust/crates/windowdock-desktop/tests/linux_orca.py "${executable[0]}" --sway
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
@@ -275,9 +274,42 @@ jobs:
         if: runner.os == 'macOS' && steps.macos_accessibility.outcome == 'failure'
         run: exit 1
 
+  linux-sway-orca:
+    name: Verify Orca speech on Sway
+    if: ${{ !cancelled() && github.ref_type == 'branch' }}
+    needs: native
+    runs-on: ubuntu-26.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-linux-x64
+          path: candidate
+      - name: Test the packaged app with Orca and headless Sway
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            at-spi2-core dbus-daemon fonts-dejavu-core gir1.2-atspi-2.0 gir1.2-gtk-3.0 \
+            libegl-mesa0 libegl1 libgl1 libgl1-mesa-dri libglib2.0-bin libxkbcommon-x11-0 \
+            orca python3-gi speech-dispatcher speech-dispatcher-audio-plugins sway wtype
+          cd candidate
+          sha256sum --check -- *.sha256
+          archives=(WindowDock-*-linux-x64.tar.gz)
+          test "${#archives[@]}" = 1
+          unpack="$RUNNER_TEMP/windowdock-orca-wayland"
+          mkdir "$unpack"
+          tar -xzf "${archives[0]}" -C "$unpack"
+          executable=("$unpack"/WindowDock-*/windowdock)
+          test "${#executable[@]}" = 1
+          /usr/bin/python3 "$GITHUB_WORKSPACE/rust/crates/windowdock-desktop/tests/linux_orca.py" \
+            "${executable[0]}" --sway
+
   macos-voiceover:
     name: Verify VoiceOver speech on macOS
-    if: github.event_name == 'push' && github.ref_type == 'branch'
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref_type == 'branch' }}
     needs: native
     runs-on: macos-15
     timeout-minutes: 8
@@ -286,10 +318,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: voiceover_package
+        continue-on-error: true
         with:
           name: desktop-macos-arm64
           path: candidate
+      - name: Report an unavailable VoiceOver fixture package
+        if: steps.voiceover_package.outcome == 'failure'
+        run: printf '%s\n' '::notice::The macOS ARM64 package artifact is unavailable for speech verification.'
       - name: Verify spoken labels in the extracted WindowDock package
+        if: steps.voiceover_package.outcome == 'success'
         run: |
           test "$RUNNER_ENVIRONMENT" = github-hosted
           fixtures="$GITHUB_WORKSPACE/rust/crates/windowdock-macos/tests/fixtures"
