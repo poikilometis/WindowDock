@@ -53,15 +53,7 @@ struct PackageSmoke {
         config.createsNewApplicationInstance = true
         config.promptsUserIfNeeded = false
 
-        let application: NSRunningApplication = try await withCheckedThrowingContinuation { continuation in
-            NSWorkspace.shared.openApplication(at: bundle, configuration: config) { app, error in
-                if let app {
-                    continuation.resume(returning: app)
-                } else {
-                    continuation.resume(throwing: error ?? SmokeError(reason: "Launch Services returned no application."))
-                }
-            }
-        }
+        let application = try await NSWorkspace.shared.openApplication(at: bundle, configuration: config)
         let pid = application.processIdentifier
         guard pid > 0, application.bundleURL?.resolvingSymlinksInPath().path == bundle.path else {
             throw SmokeError(reason: "Launch Services returned a different application instance.")

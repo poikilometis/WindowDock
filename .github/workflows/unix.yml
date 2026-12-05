@@ -78,6 +78,12 @@ jobs:
           cargo +1.100.0 clippy --locked --workspace --all-targets -- -D warnings
       - name: Test native build
         run: cargo +1.100.1 test --locked --workspace
+      - name: Test macOS Accessibility operations when already permitted
+        if: runner.os == 'macOS'
+        timeout-minutes: 3
+        env:
+          WINDOWDOCK_MACOS_LIVE_TEST: if-granted
+        run: cargo +1.100.1 test --locked -p windowdock-macos --test live_desktop -- --nocapture
       - name: Test the X11 backend with a real X server and window manager
         if: runner.os == 'Linux'
         run: |
@@ -215,8 +221,6 @@ jobs:
       - name: Launch the extracted package in the hosted Mac desktop session
         if: runner.os == 'macOS'
         timeout-minutes: 3
-        env:
-          WINDOWDOCK_MACOS_LIVE_TEST: if-granted
         run: |
           unpack="$RUNNER_TEMP/windowdock-package-test"
           status=0
@@ -225,7 +229,6 @@ jobs:
             printf '%s\n' '::notice::macOS desktop launch skipped because this runner has no WindowServer session or active display.'
           else
             test "$status" = 0
-            cargo +1.100.1 test --locked -p windowdock-macos --test live_desktop
           fi
 
   macos-desktop:
