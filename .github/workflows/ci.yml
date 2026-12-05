@@ -53,6 +53,8 @@ jobs:
           }
           [IO.File]::WriteAllText("$legacy.sha256", "$digest  WindowDock-0.3.0-win-x64.zip")
           ./build.ps1 -Test -Publish -LegacyArchive $legacy
+      - name: Check spoken workspace navigation with NVDA
+        run: ./tools/Test-WindowsScreenReader.ps1
       - name: Test tab and pane routing in Windows Terminal
         run: |
           $archiveName = 'Microsoft.WindowsTerminal_1.25.3131.0_x64.zip'
@@ -89,6 +91,7 @@ jobs:
           path: |
             artifacts/rust-portable-*/**/update-failed.txt
             ${{ runner.temp }}/windowdock-compatibility/*.json
+            ${{ runner.temp }}/windowdock-screen-reader/announcements.json
           if-no-files-found: ignore
           retention-days: 14
       - name: Upload release assets
