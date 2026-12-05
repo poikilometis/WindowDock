@@ -47,6 +47,10 @@ cargo test --locked -p windowdock-desktop --test desktop localized_toolbar_expos
 
 On macOS, the native package probe checks names and roles of eight workspace controls at 500 × 345 points in all eleven languages. With Accessibility and event-posting permission already granted to the probe, it sends Tab to the exact fixture process and checks that every target gains focus within the compact window. Each launch uses a separate temporary profile. [Native package and Accessibility probes](UNIX-PACKAGING.md#desktop-tests)
 
+### Screen-reader output on Windows
+
+Windows CI checks UI Automation focus and invocation with two test-owned panels. It verifies both contextual menu names, creates a tab, then selects the original tab and confirms that its two windows are visible again. The NVDA fixture repeats that English scenario using a checksum-verified portable copy and its Speech Viewer. The test only runs NVDA on a disposable GitHub-hosted desktop and records new utterances in `announcements.json`. [Windows CI run](https://github.com/poikilometis/WindowDock/actions/runs/47515495316)
+
 ### Screen-reader output on Linux
 
 The Orca fixture uses a temporary profile and a private Speech Dispatcher with a silent audio sink. On X11 it checks the utterances sent to the output module while creating a tab, selecting and docking two GTK windows, opening each guest from its named action, and returning the guests to the desktop. It also checks that typing reaches the selected guest. On headless Sway it verifies speech while creating a tab and opening Projects using the compositor's virtual keyboard. Use the same X11 and D-Bus packages as the AT-SPI fixture, plus the packages below.
