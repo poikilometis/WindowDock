@@ -12,7 +12,15 @@ use windows::Win32::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetDlgItem, GetNextDlgTabItem};
 
-use super::{capture::DESKTOP_TESTS, start, test_executable};
+use super::{capture::DESKTOP_TESTS, start, test_executable, wait_for};
+
+const TOOLBAR: [(i32, &str); 5] = [
+    (1, "MainWindow.AddWindows"),
+    (2, "MainWindow.CollectWindows"),
+    (3, "WorkspaceSession.NewTab"),
+    (4, "MainWindow.WindowDockMenu"),
+    (5, "Workflow.AgentActivity"),
+];
 
 struct Apartment;
 
@@ -52,30 +60,21 @@ fn localized_toolbar_exposes_named_buttons_and_tab_stops() {
             "WindowDock",
         );
 
-        let mut keyboard_order = Vec::new();
-        let mut previous = std::ptr::null_mut();
-        loop {
-            // SAFETY: this queries the tab order of the test-owned app window without moving focus.
-            let current = unsafe { GetNextDlgTabItem(host.window, previous, 0) };
-            if current.is_null() || keyboard_order.contains(&current) {
-                break;
-            }
-            keyboard_order.push(current);
-            previous = current;
-        }
-        for (id, key) in [
-            (1, "MainWindow.AddWindows"),
-            (2, "MainWindow.CollectWindows"),
-            (3, "WorkspaceSession.NewTab"),
-            (4, "MainWindow.WindowDockMenu"),
-            (5, "Workflow.AgentActivity"),
-        ] {
+        // The host can become visible before its first layout has shown every toolbar control.
+        assert!(
+            wait_for(|| {
+                let order = tab_order(host.window);
+                TOOLBAR.iter().all(|&(id, _)| {
+                    // SAFETY: this only queries controls on the test-owned app.
+                    let button = unsafe { GetDlgItem(host.window, id) };
+                    order.contains(&button)
+                })
+            }),
+            "{language}: the toolbar did not become keyboard reachable"
+        );
+        for (id, key) in TOOLBAR {
             // SAFETY: the handles are looked up only on the app launched by this test.
             let button = unsafe { GetDlgItem(host.window, id) };
-            assert!(
-                keyboard_order.contains(&button),
-                "{language}: {key} missing from tab order"
-            );
             // SAFETY: the COM client and returned element stay on their initialized test thread.
             let element = unsafe { automation.ElementFromHandle(HWND(button)) }.unwrap();
             // SAFETY: the element describes a control of our test fixture.
@@ -95,5 +94,21 @@ fn localized_toolbar_exposes_named_buttons_and_tab_stops() {
                 );
             }
         }
+    }
+}
+
+fn tab_order(
+    window: windows_sys::Win32::Foundation::HWND,
+) -> Vec<windows_sys::Win32::Foundation::HWND> {
+    let mut order = Vec::new();
+    let mut previous = std::ptr::null_mut();
+    loop {
+        // SAFETY: this queries the test-owned window's tab order without moving focus.
+        let current = unsafe { GetNextDlgTabItem(window, previous, 0) };
+        if current.is_null() || order.contains(&current) {
+            return order;
+        }
+        order.push(current);
+        previous = current;
     }
 }
