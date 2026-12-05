@@ -1,18 +1,25 @@
 use std::{
     io,
+    ptr::null,
     sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
 
-use windowdock_agent::{InboxEntry, Status, current_ticks};
+use windowdock_agent::{InboxEntry, Provider, Status, current_ticks, session_key};
 use windowdock_windows::{TerminalWindow, WindowHandle, focus_terminal_pane, terminal_single_pane};
-use windows_sys::Win32::{
-    Foundation::{HWND, LPARAM},
-    UI::WindowsAndMessaging::{
-        GetForegroundWindow, IsIconic, KillTimer, PostMessageW, SW_RESTORE, SW_SHOW, SetTimer,
-        ShowWindow,
+use windows_sys::{
+    Win32::{
+        Foundation::{HWND, LPARAM},
+        UI::{
+            Shell::ShellExecuteW,
+            WindowsAndMessaging::{
+                GetForegroundWindow, IsIconic, KillTimer, PostMessageW, SW_RESTORE, SW_SHOW,
+                SetTimer, ShowWindow,
+            },
+        },
     },
+    core::w,
 };
 
 use super::{AGENTS, Desktop};
@@ -20,7 +27,7 @@ use crate::desktop::{
     agent_card::{Action, AgentCard, Mode, Row, Target},
     agent_tray::{Tray, TrayAction},
     agents::{AGENT_EVENTS, status_key},
-    ui::{Palette, popup, redraw},
+    ui::{Palette, popup, redraw, wide},
 };
 
 pub(in crate::desktop) const HIGHLIGHT_TIMER: usize = 2;
@@ -48,7 +55,7 @@ impl Desktop {
             }
             let label = self.entry_label(&notice);
             if let Some(tray) = &mut self.tray {
-                tray.notify(notice.id, &label);
+                tray.notify(TrayAction::Activate(notice.id), &label);
             }
         }
         self.refresh_agent_controls();
@@ -187,6 +194,11 @@ impl Desktop {
             Action::Close => {
                 self.card.take();
             }
+            Action::Cloud => {
+                if let Err(error) = self.open_cloud_agents(None) {
+                    self.set_status(error.to_string());
+                }
+            }
             Action::Show(mode) => {
                 if let Some(card) = &mut self.card {
                     card.mode = mode;
@@ -236,6 +248,13 @@ impl Desktop {
                 self.open_inbox_entry(&id);
                 true
             }
+            Some(TrayAction::Cloud(item)) => {
+                self.show_workspace();
+                if let Err(error) = self.open_cloud_agents(Some(item.as_ref())) {
+                    self.set_status(error.to_string());
+                }
+                true
+            }
             Some(TrayAction::Open) => {
                 let anchor = self.toolbar[usize::from(AGENTS - 1)].hwnd;
                 self.show_workspace();
@@ -270,13 +289,62 @@ impl Desktop {
             return;
         };
         let Some(panel) = agents.route(&self.session, &entry) else {
+            if entry.provider == Some(Provider::OpenCode) && self.open_opencode_session(&entry.key)
+            {
+                self.card.take();
+                self.set_status(self.locale.get("AgentInbox.OpenCodeRequested").to_owned());
+                return;
+            }
             self.show_agent_issue("AgentInbox.TargetMissing");
             return;
         };
         self.focus_agent_panel(&panel, &entry.key, Some(id));
     }
 
-    fn open_live(&mut self, key: &str) {
+    fn open_opencode_session(&self, key: &str) -> bool {
+        let current = self
+            .agents
+            .as_ref()
+            .and_then(|agents| agents.activity.activity(key))
+            .filter(|activity| activity.signal.provider == Some(Provider::OpenCode))
+            .and_then(|activity| activity.signal.conversation_id.as_deref());
+        let saved = || {
+            self.session
+                .profile
+                .groups
+                .panels
+                .iter()
+                .flat_map(|panel| &panel.agent_sessions)
+                .find(|session| {
+                    session["Provider"].as_str() == Some("opencode")
+                        && session["Key"].as_str() == Some(key)
+                })
+                .and_then(|session| session["Id"].as_str())
+        };
+        let Some(id) = current
+            .or_else(saved)
+            .and_then(|id| Provider::OpenCode.conversation_id(id))
+            .filter(|id| session_key(Provider::OpenCode, id) == key)
+        else {
+            return false;
+        };
+        let link = wide(&format!("opencode://session/{id}"));
+        // SAFETY: The protocol and route are fixed, the session identifier passes
+        // provider validation and the invocation follows an explicit inbox action.
+        let launched = unsafe {
+            ShellExecuteW(
+                self.window,
+                w!("open"),
+                link.as_ptr(),
+                null(),
+                null(),
+                SW_SHOW,
+            )
+        };
+        launched as isize > 32
+    }
+
+    pub(super) fn open_live(&mut self, key: &str) {
         let panel = self
             .agents
             .as_ref()
@@ -339,7 +407,7 @@ impl Desktop {
                 self.session
                     .live
                     .get(&panel.id)
-                    .is_some_and(|handle| self.session.host.is_alive(*handle))
+                    .is_some_and(|handle| self.session.native_alive(*handle))
             })
             .map(|panel| {
                 (
@@ -367,7 +435,7 @@ impl Desktop {
         }
     }
 
-    fn show_workspace(&self) {
+    pub(super) fn show_workspace(&self) {
         // SAFETY: The host belongs to this UI thread, and the callback represents an explicit user action.
         unsafe {
             ShowWindow(
@@ -410,6 +478,7 @@ impl Desktop {
             return;
         };
         let workspace = panel.workspace_id.clone();
+        let linked = panel.linked;
         let needs_exact_terminal_pane =
             panel.class_name == "CASCADIA_HOSTING_WINDOW_CLASS" && !key.starts_with("panel:");
         let terminal = needs_exact_terminal_pane.then(|| {
@@ -432,21 +501,17 @@ impl Desktop {
         self.set_status(String::new());
         self.show_workspace();
         self.session.select(&workspace);
-        if let Some(tab) = self.session.profile.settings.workspace_mut(&workspace) {
-            tab.active_panel_id = Some(id.to_owned());
-            tab.stack_panel_id = Some(id.to_owned());
-            self.session.changed();
-        }
+        self.session.remember_activation(id);
         if self.session.zoomed.as_ref().is_some_and(|zoom| zoom != id) {
             self.session.zoomed = None;
         }
         self.update_controls();
-        if !self.placements.iter().any(|(window, _)| *window == handle) {
+        if !linked && !self.placements.iter().any(|(window, _)| *window == handle) {
             self.session.zoomed = Some(id.to_owned());
             self.layout_dirty = true;
             self.sync();
         }
-        if !self.session.host.activate(handle).unwrap_or(false) {
+        if !self.session.activate(handle).unwrap_or(false) {
             self.show_agent_issue("AgentInbox.TargetUnavailable");
             return;
         }
@@ -499,7 +564,7 @@ impl Desktop {
                 Err(io::Error::other("Terminal reader stopped"))
             }
         };
-        if !self.session.host.is_alive(pending.handle) {
+        if !self.session.native_alive(pending.handle) {
             return;
         }
         // SAFETY: GetForegroundWindow returns a scalar handle. It is not dereferenced.

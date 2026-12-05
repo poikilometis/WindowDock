@@ -6,6 +6,8 @@ use std::{env, io, path::PathBuf, process::ExitCode};
 mod agent_cli;
 #[cfg(windows)]
 mod desktop;
+#[cfg(windows)]
+mod mcp_cli;
 
 fn main() -> ExitCode {
     match run() {
@@ -19,6 +21,10 @@ fn main() -> ExitCode {
 
 fn run() -> io::Result<u8> {
     let args: Vec<_> = env::args_os().skip(1).collect();
+    #[cfg(windows)]
+    if let Some(result) = windowdock_updates::portable_cli(&args) {
+        return result;
+    }
     #[cfg(windows)]
     if let Some(result) = windowdock_windows::terminal_cli(&args) {
         return result.map(|()| 0);
@@ -47,6 +53,10 @@ fn run() -> io::Result<u8> {
         [option, ..] if option == "--agent-hook" => {
             agent_cli::run_hook(&args);
             Ok(0)
+        }
+        #[cfg(windows)]
+        [option, rest @ ..] if option == "--workspace-mcp" || option == "--mcp" => {
+            mcp_cli::run(rest)
         }
         #[cfg(windows)]
         [option] if option == "--apply-update" => windowdock_updates::apply_current_worker(),

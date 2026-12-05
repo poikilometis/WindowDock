@@ -1,6 +1,6 @@
 #![cfg(windows)]
 
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::thread;
@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use tempfile::tempdir;
 use windowdock_agent::{
-    AgentSignal, HookDelivery, Outbox, PipeServer, Provider, Status, current_ticks, deliver_hook,
-    profile_pipe_name, send_signal, send_status, session_key,
+    AgentSignal, ContextQuery, ContextServer, HookDelivery, Outbox, PipeServer, Provider, Status,
+    current_ticks, deliver_hook, profile_pipe_name, send_signal, send_status, session_key,
 };
 
 fn raw_status(status: Status) -> AgentSignal {
@@ -154,6 +154,38 @@ fn published_dotnet_client_can_send_to_rust_listener() {
     }
     let output = wait(child);
     assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
+#[ignore = "requires an extracted .NET WindowDock.exe in WINDOWDOCK_TEST_LEGACY_EXE"]
+fn published_dotnet_mcp_client_reads_the_rust_context_pipe() {
+    let executable = PathBuf::from(std::env::var_os("WINDOWDOCK_TEST_LEGACY_EXE").unwrap());
+    let executable = std::path::absolute(executable).unwrap();
+    let data = tempdir().unwrap();
+    let mut server = ContextServer::bind(executable.parent().unwrap(), data.path()).unwrap();
+    let mut child = quiet(&executable)
+        .args(["--mcp", "--data-dir"])
+        .arg(data.path())
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(
+        child.stdin.take().unwrap(),
+        r#"{{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{{"name":"list_workspaces"}}}}"#
+    )
+    .unwrap();
+    let snapshot = r#"[{"name":"Русский · 窗口","selected":true}]"#;
+    server
+        .serve_once(Duration::from_secs(5), |query| {
+            assert_eq!(query, ContextQuery::Workspaces);
+            Some(snapshot.as_bytes())
+        })
+        .unwrap();
+    let output = wait(child);
+    assert!(output.status.success(), "{output:?}");
+    let response: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(response["result"]["isError"], false);
+    assert_eq!(response["result"]["content"][0]["text"], snapshot);
 }
 
 #[test]

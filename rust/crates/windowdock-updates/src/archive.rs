@@ -3,13 +3,16 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use zip::{CompressionMethod, ZipArchive};
 
-use crate::release::{invalid, is_digest, verify_archive};
+use crate::release::{copy_hashed, invalid, is_digest, verify_archive};
 
 pub(crate) const MAX_EXTRACT_BYTES: u64 = 420 * 1024 * 1024;
-const MAX_ENTRIES: usize = 4096;
+pub(crate) const MAX_ENTRIES: usize = 4096;
+pub(crate) const INVENTORY_NAME: &str = "WindowDock.uninstall.json";
+pub(crate) const INTEGRATION_NAME: &str = "WindowDock.integration.json";
+pub(crate) const EXE_NAME: &str = "WindowDock.exe";
 const END_RECORD: [u8; 4] = *b"PK\x05\x06";
 const ENTRY_RECORD: [u8; 4] = *b"PK\x01\x02";
 const ENTRY_HEADER_BYTES: usize = 46;
@@ -33,7 +36,7 @@ impl StagedPackage {
     #[cfg(windows)]
     pub fn verify_windows_build(&self, requested_version: &str) -> io::Result<()> {
         self.verify_inventory()?;
-        if crate::product_version(&self.directory.join("WindowDock.exe"))? != requested_version {
+        if crate::product_version(&self.directory.join(EXE_NAME))? != requested_version {
             return Err(invalid(
                 "The archive does not contain the requested WindowDock build.",
             ));
@@ -41,56 +44,36 @@ impl StagedPackage {
         Ok(())
     }
 
+    #[cfg(windows)]
+    pub fn verify_rust_build(&self, requested_version: &str) -> io::Result<()> {
+        if FileInventory::read(&self.directory)?.runtime.as_deref() != Some("rust") {
+            return Err(invalid(
+                "This installation requires a native Rust update package.",
+            ));
+        }
+        self.verify_windows_build(requested_version)
+    }
+
     pub(crate) fn verify_inventory(&self) -> io::Result<()> {
-        let exe = self.directory.join("WindowDock.exe");
-        let integration = self.directory.join("WindowDock.integration.json");
-        if !plain_path(&exe, false)? || !plain_path(&integration, false)? {
-            return Err(invalid(
-                "The archive is missing the WindowDock executable or hook manifest.",
-            ));
-        }
-        let integration: HookManifest =
-            serde_json::from_slice(&read_file_bounded(&integration, 32 * 1024)?)?;
-        if integration.product != "WindowDock" || integration.hook_protocol != 1 {
-            return Err(invalid(
-                "The update uses an unsupported WindowDock hook manifest.",
-            ));
-        }
-        let manifest = self.directory.join("WindowDock.uninstall.json");
-        if !plain_path(&manifest, false)? {
-            return Err(invalid(
-                "The update is missing the portable package inventory.",
-            ));
-        }
-        let inventory: FileInventory =
-            serde_json::from_slice(&read_file_bounded(&manifest, 2 * 1024 * 1024)?)?;
-        let listed = inventory
-            .files
+        verify_hook_manifest(&self.directory.join(INTEGRATION_NAME))?;
+        let inventory = FileInventory::read(&self.directory)?;
+        let listed: HashSet<_> = inventory
+            .paths()?
             .iter()
-            .try_fold(HashSet::new(), |mut listed, name| {
-                let parsed = archive_path(name, false)?;
-                if !listed.insert(normalized(&parsed)) {
-                    return Err(invalid("The portable inventory contains duplicate names."));
-                }
-                Ok(listed)
-            })?;
+            .map(|path| normalized(path))
+            .collect();
         let staged = self
             .files
             .iter()
-            .filter(|path| *path != Path::new("WindowDock.uninstall.json"))
+            .filter(|path| *path != Path::new(INVENTORY_NAME))
             .map(|path| normalized(path))
             .collect::<HashSet<_>>();
-        if inventory.product != "WindowDock"
-            || inventory.format != 1
-            || listed != staged
-            || !is_digest(&inventory.executable_sha256)
-        {
+        if listed != staged {
             return Err(invalid(
                 "The files in the portable update differ from its published inventory.",
             ));
         }
-        verify_archive(open_plain(&exe)?, &inventory.executable_sha256)?;
-        Ok(())
+        inventory.verify_files(&self.directory, Path::new(EXE_NAME), false)
     }
 }
 
@@ -101,13 +84,118 @@ struct HookManifest {
     hook_protocol: u32,
 }
 
-#[derive(Deserialize)]
+pub(crate) fn verify_hook_manifest(path: &Path) -> io::Result<()> {
+    let manifest: HookManifest = serde_json::from_slice(&read_file_bounded(path, 32 * 1024)?)?;
+    if manifest.product != "WindowDock" || manifest.hook_protocol != 1 {
+        return Err(invalid(
+            "The package uses an unsupported WindowDock hook manifest.",
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FileInventory {
-    product: String,
-    format: u32,
-    files: Vec<String>,
-    executable_sha256: String,
+pub(crate) struct FileInventory {
+    pub(crate) product: String,
+    pub(crate) format: u32,
+    pub(crate) files: Vec<String>,
+    pub(crate) executable_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) runtime: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) file_sha256: BTreeMap<String, String>,
+}
+
+impl FileInventory {
+    pub(crate) fn read(root: &Path) -> io::Result<Self> {
+        let path = root.join(INVENTORY_NAME);
+        Ok(serde_json::from_slice(&read_file_bounded(
+            &path,
+            2 * 1024 * 1024,
+        )?)?)
+    }
+
+    pub(crate) fn paths(&self) -> io::Result<Vec<PathBuf>> {
+        let error = || invalid("The portable package inventory is invalid.");
+        if self.product != "WindowDock"
+            || self.format != 1
+            || !(1..MAX_ENTRIES).contains(&self.files.len())
+            || !is_digest(&self.executable_sha256)
+            || !self.files.iter().any(|name| name == EXE_NAME)
+            || !self.files.iter().any(|name| name == INTEGRATION_NAME)
+        {
+            return Err(error());
+        }
+        match self.runtime.as_deref() {
+            None if self.file_sha256.is_empty() => {}
+            Some("rust")
+                if self.file_sha256.len() == self.files.len()
+                    && self.file_sha256.get(EXE_NAME) == Some(&self.executable_sha256)
+                    && self.files.iter().all(|name| {
+                        self.file_sha256
+                            .get(name)
+                            .is_some_and(|digest| is_digest(digest))
+                    }) => {}
+            _ => return Err(error()),
+        }
+        let mut entries = BTreeMap::new();
+        self.files
+            .iter()
+            .map(|name| {
+                let path = archive_path(name, false)?;
+                if normalized(&path) == INVENTORY_NAME.to_ascii_uppercase() {
+                    return Err(error());
+                }
+                register(&mut entries, &path, false)?;
+                Ok(path)
+            })
+            .collect()
+    }
+
+    pub(crate) fn verify_files(
+        &self,
+        root: &Path,
+        executable: &Path,
+        allow_missing: bool,
+    ) -> io::Result<()> {
+        for (name, relative) in self.files.iter().zip(self.paths()?) {
+            let is_executable = name == EXE_NAME;
+            let path = root.join(if is_executable { executable } else { &relative });
+            verify_parents(root, &path)?;
+            if !plain_path(&path, false)? && allow_missing && !is_executable {
+                continue;
+            }
+            if let Some(expected) = self
+                .file_sha256
+                .get(name)
+                .or_else(|| is_executable.then_some(&self.executable_sha256))
+            {
+                if !digest_file(&path)?.eq_ignore_ascii_case(expected) {
+                    return Err(invalid(format!(
+                        "Packaged file differs from its inventory: {name}."
+                    )));
+                }
+            } else if !plain_path(&path, false)? {
+                return Err(invalid(format!("Packaged file is missing: {name}.")));
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn digest_file(path: &Path) -> io::Result<String> {
+    copy_hashed(open_plain(path)?, io::sink(), MAX_EXTRACT_BYTES).map(|(_, digest)| digest)
+}
+
+pub(crate) fn verify_parents(root: &Path, path: &Path) -> io::Result<()> {
+    let mut current = root.to_path_buf();
+    let relative = path.strip_prefix(root).map_err(invalid)?;
+    for component in relative.parent().into_iter().flat_map(Path::components) {
+        current.push(component);
+        plain_path(&current, true)?;
+    }
+    Ok(())
 }
 
 pub fn stage_verified(
@@ -307,9 +395,17 @@ pub(crate) fn archive_path(name: &str, folder: bool) -> io::Result<PathBuf> {
 
 fn reserved(name: &str) -> bool {
     name.eq_ignore_ascii_case("data")
+        || name.eq_ignore_ascii_case("data-rust")
         || name.eq_ignore_ascii_case(".git")
+        || name.eq_ignore_ascii_case(".windowdock")
         || name.eq_ignore_ascii_case(".windowdock-update.lock")
         || name.to_ascii_lowercase().starts_with(".windowdock-update-")
+        || name
+            .to_ascii_lowercase()
+            .starts_with(".windowdock-uninstall-")
+        || name
+            .to_ascii_lowercase()
+            .starts_with(".windowdock-legacy-backup-")
 }
 
 pub fn valid_windows_name(name: &str) -> bool {
@@ -426,4 +522,85 @@ pub(crate) fn create_plain_directories(root: &Path, directory: &Path) -> io::Res
         }
     }
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rust_package_checks_every_file_and_does_not_accept_legacy_inventory() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path();
+        let files = [
+            (EXE_NAME, b"PE fixture".as_slice()),
+            (
+                INTEGRATION_NAME,
+                br#"{"product":"WindowDock","hookProtocol":1}"#.as_slice(),
+            ),
+            ("README.md", b"shipped content".as_slice()),
+        ];
+        let mut digests = BTreeMap::new();
+        for (name, payload) in files {
+            let path = root.join(name);
+            fs::write(&path, payload).unwrap();
+            digests.insert(name.to_owned(), digest_file(&path).unwrap());
+        }
+        let mut inventory = FileInventory {
+            product: "WindowDock".to_owned(),
+            format: 1,
+            files: digests.keys().cloned().collect(),
+            executable_sha256: digests[EXE_NAME].clone(),
+            runtime: Some("rust".to_owned()),
+            file_sha256: digests,
+        };
+        assert!(
+            inventory
+                .verify_files(root, Path::new(EXE_NAME), false)
+                .is_ok()
+        );
+        fs::write(root.join("README.md"), b"unrelated content").unwrap();
+        assert!(
+            inventory
+                .verify_files(root, Path::new(EXE_NAME), true)
+                .is_err()
+        );
+        fs::remove_file(root.join("README.md")).unwrap();
+        assert!(
+            inventory
+                .verify_files(root, Path::new(EXE_NAME), true)
+                .is_ok()
+        );
+        assert!(
+            inventory
+                .verify_files(root, Path::new(EXE_NAME), false)
+                .is_err()
+        );
+
+        inventory.runtime = None;
+        inventory.file_sha256.clear();
+        fs::write(root.join("README.md"), b"legacy package file").unwrap();
+        fs::write(
+            root.join(INVENTORY_NAME),
+            serde_json::to_vec(&inventory).unwrap(),
+        )
+        .unwrap();
+        let staged = StagedPackage {
+            directory: root.into(),
+            files: inventory
+                .paths()
+                .unwrap()
+                .into_iter()
+                .chain([PathBuf::from(INVENTORY_NAME)])
+                .collect(),
+        };
+        assert!(staged.verify_inventory().is_ok());
+        assert!(
+            staged
+                .verify_rust_build("0.3.0")
+                .unwrap_err()
+                .to_string()
+                .contains("native Rust")
+        );
+    }
 }

@@ -45,6 +45,12 @@ pub(super) struct ProjectsUi {
 }
 
 impl ProjectsUi {
+    pub(super) fn launching(&self) -> bool {
+        self.jobs
+            .values()
+            .any(|job| matches!(job, Job::Launching(_)))
+    }
+
     fn queue(
         &mut self,
         key: JobKey,
@@ -593,7 +599,7 @@ impl Desktop {
                     .iter()
                     .find(|panel| &panel.id == id)?;
                 let handle = self.session.live.get(id)?;
-                if !self.session.host.is_alive(*handle) {
+                if !self.session.native_alive(*handle) {
                     return Some((id.clone(), "RecoveryReport.ResumeUnconfirmed"));
                 }
                 let process = i32::try_from(panel.process_id).ok().map(|pid| HookProcess {

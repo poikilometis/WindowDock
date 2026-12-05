@@ -201,7 +201,7 @@ pub(super) fn identities(session: &Session) -> Vec<PanelIdentity<'_>> {
                     handle: panel.handle,
                     process,
                 },
-                live: session.host.is_alive(handle),
+                live: session.native_alive(handle),
                 agent_id: panel.agent_id.as_deref(),
                 hook_sessions: &panel.hook_sessions,
                 inbox: InboxContext {

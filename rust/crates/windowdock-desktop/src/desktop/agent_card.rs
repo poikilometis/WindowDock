@@ -38,6 +38,7 @@ pub(super) enum Action {
     Snooze,
     Rebind,
     Close,
+    Cloud,
 }
 
 impl Action {
@@ -51,6 +52,7 @@ impl Action {
             6 => Self::Snooze,
             7 => Self::Rebind,
             8 => Self::Close,
+            9 => Self::Cloud,
             _ => return None,
         })
     }
@@ -107,9 +109,10 @@ impl AgentCard {
             empty: String::new(),
         };
         let row_buttons = [
-            (1, "AgentInbox.Inbox", 9, 8, 131),
-            (2, "AgentInbox.History", 146, 8, 131),
-            (3, "AgentInbox.Live", 283, 8, 131),
+            (1, "AgentInbox.Inbox", 9, 8, 96),
+            (2, "AgentInbox.History", 111, 8, 86),
+            (3, "AgentInbox.Live", 203, 8, 82),
+            (9, "CloudAgents.Title", 291, 8, 123),
             (4, "Workflow.Open", 9, 302, 70),
             (5, "AgentInbox.MarkRead", 85, 302, 91),
             (6, "AgentInbox.Snooze", 182, 302, 94),

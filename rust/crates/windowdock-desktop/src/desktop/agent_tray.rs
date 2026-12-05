@@ -1,5 +1,6 @@
 use std::{collections::VecDeque, mem::size_of, ptr::null_mut};
 
+use windowdock_services::cloud::Agent;
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM},
@@ -20,6 +21,7 @@ const MAX_NOTIFICATIONS: usize = 64;
 pub(super) enum TrayAction {
     Open,
     Activate(String),
+    Cloud(Box<Agent>),
 }
 
 pub(super) struct Tray {
@@ -27,7 +29,7 @@ pub(super) struct Tray {
     taskbar_message: u32,
     registered: bool,
     next_id: u16,
-    pending: VecDeque<(u16, String)>,
+    pending: VecDeque<(u16, TrayAction)>,
 }
 
 impl Tray {
@@ -45,7 +47,7 @@ impl Tray {
         tray
     }
 
-    pub fn notify(&mut self, entry: String, message: &str) -> bool {
+    pub fn notify(&mut self, action: TrayAction, message: &str) -> bool {
         let id = loop {
             let id = self.next_id;
             self.next_id = self.next_id.wrapping_add(1).max(2);
@@ -64,7 +66,7 @@ impl Tray {
             self.delete(id);
             return false;
         }
-        self.pending.push_back((id, entry));
+        self.pending.push_back((id, action));
         if self.pending.len() > MAX_NOTIFICATIONS
             && let Some((id, _)) = self.pending.pop_front()
         {
@@ -96,7 +98,7 @@ impl Tray {
             .position(|(pending, _)| *pending == id)?;
         let (_, target) = self.pending.remove(index)?;
         self.delete(id);
-        Some(TrayAction::Activate(target))
+        Some(target)
     }
 
     fn register(&self, id: u16, hidden: bool) -> bool {

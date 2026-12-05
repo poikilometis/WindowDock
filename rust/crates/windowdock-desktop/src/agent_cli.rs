@@ -34,9 +34,13 @@ pub(crate) fn profile_store(explicit: Option<PathBuf>) -> io::Result<ProfileStor
             .filter(|path| !path.is_empty())
             .map(PathBuf::from)
     });
-    path.map_or_else(ProfileStore::preview_default, |path| {
-        Ok(ProfileStore::new(path))
-    })
+    if let Some(path) = path {
+        return Ok(ProfileStore::new(path));
+    }
+    if windowdock_updates::is_portable(&env::current_exe()?) {
+        return Ok(ProfileStore::new(install_dir()?.join("data")));
+    }
+    ProfileStore::preview_default()
 }
 
 pub(crate) fn install_dir() -> io::Result<PathBuf> {

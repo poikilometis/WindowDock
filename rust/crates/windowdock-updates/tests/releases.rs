@@ -158,6 +158,7 @@ fn zip_validation_rejects_paths_devices_conflicts_and_symlinks_before_writing() 
     for rejected in [
         vec![("../entry.txt", file)],
         vec![("DATA/preferences.json", file)],
+        vec![("data-rust/preferences.json", file)],
         vec![("notes.txt:stream", file)],
         vec![("NUL.txt", file)],
         vec![("nested/LPT¹ .txt", file)],

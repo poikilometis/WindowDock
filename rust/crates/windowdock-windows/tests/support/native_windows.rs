@@ -10,9 +10,9 @@ use std::sync::{OnceLock, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use windowdock_windows::{
-    DockHost, Placement, Rect, TerminalWindow, WindowCandidate, WindowHandle, candidate_for,
-    enumerate_windows, foreground_window, monitors, read_terminal_history, recover_orphans,
-    run_guardian, terminal_cli,
+    DockHost, ExternalPlacement, Placement, Rect, TerminalWindow, WindowCandidate, WindowHandle,
+    candidate_for, enumerate_windows, foreground_window, monitors, place_external,
+    read_terminal_history, recover_orphans, run_guardian, terminal_cli,
 };
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{CreateRectRgn, GetWindowRgnBox, SetWindowRgn};
@@ -643,6 +643,79 @@ fn catalog_batch_layout_visibility_and_drop_restore_real_windows() {
     assert_eq!(rect(first.0 as HWND), original);
     assert_eq!(original_region(first.0 as HWND), initial_region);
     assert!(candidate_for(first, true).is_some());
+
+    let primary = screens.iter().find(|monitor| monitor.primary).unwrap();
+    assert!(primary.scale_percent >= 100);
+    let area = primary.work_area;
+    let tile = Rect {
+        x: area.x + 32,
+        y: area.y + 32,
+        width: (area.width - 64).min(640),
+        height: (area.height - 64).min(400),
+    };
+    assert!(matches!(
+        place_external(&stale, tile),
+        Err(ExternalPlacement::Gone)
+    ));
+    let foreground = foreground_window();
+    assert_eq!(
+        confirm_linked_placement(&candidate, tile),
+        ExternalPlacement::Placed
+    );
+    assert_ne!(rect(first.0 as HWND), original);
+    assert_eq!(owner(first), initial_owner);
+    assert_eq!(styles(first), initial_styles);
+    assert_eq!(original_region(first.0 as HWND), initial_region);
+    assert_eq!(foreground_window(), foreground);
+
+    // SAFETY: Minimize only the isolated second fixture without activating it.
+    unsafe { ShowWindowAsync(second.0 as HWND, SW_SHOWMINNOACTIVE) };
+    let until = Instant::now() + Duration::from_secs(2);
+    // SAFETY: IsIconic queries the fixture's own show state without changing it.
+    while unsafe { IsIconic(second.0 as HWND) } == 0 {
+        assert!(
+            Instant::now() < until,
+            "the native fixture did not minimize"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let foreground = foreground_window();
+    assert_eq!(
+        confirm_linked_placement(&second_candidate, tile),
+        ExternalPlacement::Placed
+    );
+    // SAFETY: The second linked fixture should have restored to a normal nonactivating state.
+    assert_eq!(unsafe { IsIconic(second.0 as HWND) }, 0);
+    assert_eq!(foreground_window(), foreground);
+    println!(
+        "PASS linked placement confirms visible bounds and keeps native owner, style and focus"
+    );
+}
+
+fn confirm_linked_placement(candidate: &WindowCandidate, tile: Rect) -> ExternalPlacement {
+    let ready_by = Instant::now() + Duration::from_secs(2);
+    let mut request = loop {
+        match place_external(candidate, tile) {
+            Ok(request) => break request,
+            // The Explorer desktop manager may still observe the preceding restore
+            // transition. No position request has been submitted in this case.
+            Err(ExternalPlacement::OtherDesktop) if Instant::now() < ready_by => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(outcome) => panic!("{}: {outcome:?}", candidate.title),
+        }
+    };
+    let until = Instant::now() + Duration::from_secs(2);
+    loop {
+        if let Some(outcome) = request.poll() {
+            return outcome;
+        }
+        assert!(
+            Instant::now() < until,
+            "linked window placement did not finish"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 fn verify_hover(backend: &mut DockHost, host: &OwnWindow, target: WindowHandle, bounds: Rect) {

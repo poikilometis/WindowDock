@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let icon = root.join("app.ico");
     let manifest = root.join("app.manifest");
-    let version = root.join("Directory.Build.props");
+    let version = root.join("rust/windows-file-version.txt");
     for input in [&icon, &manifest, &version] {
         println!("cargo:rerun-if-changed={}", input.display());
     }
@@ -22,12 +22,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let minor = env!("CARGO_PKG_VERSION_MINOR");
     let patch = env!("CARGO_PKG_VERSION_PATCH");
     let product = env!("CARGO_PKG_VERSION");
-    let props = fs::read_to_string(version)?;
-    let file_version = props
-        .split_once("<FileVersion>")
-        .and_then(|(_, value)| value.split_once("</FileVersion>"))
-        .map(|(value, _)| value)
-        .ok_or_else(|| io::Error::other("Missing WindowDock file version"))?;
+    let counter = fs::read_to_string(version)?;
+    let file_version = counter.trim();
+    let fields = file_version
+        .split('.')
+        .map(str::parse::<u16>)
+        .collect::<Result<Vec<_>, _>>()?;
+    if fields.len() != 4 {
+        return Err(
+            io::Error::other("The Windows file version requires four numeric fields").into(),
+        );
+    }
     let architecture = match env::var("CARGO_CFG_TARGET_ARCH")?.as_str() {
         "x86_64" => "amd64",
         "aarch64" => "arm64",
@@ -47,7 +52,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     fs::write(&output_manifest, raw)?;
 
     let resource = output.join("WindowDock.rc");
-    let file_parts = file_version.replace('.', ",");
+    let file_parts = fields
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
     let icon = resource_path(&icon)?;
     let manifest = resource_path(&output_manifest)?;
     fs::write(

@@ -65,6 +65,12 @@ impl Default for TerminalUi {
     }
 }
 
+impl TerminalUi {
+    pub(super) fn busy(&self) -> bool {
+        self.operation.is_some() || self.automatic.is_some()
+    }
+}
+
 struct Work {
     panel: Option<String>,
     result: mpsc::Receiver<io::Result<Completion>>,

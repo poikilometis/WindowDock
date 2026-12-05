@@ -21,6 +21,7 @@ windowdock-l10n = { path = "../windowdock-l10n" }
 windowdock-layout = { path = "../windowdock-layout" }
 windowdock-profile = { path = "../windowdock-profile" }
 windowdock-projects = { path = "../windowdock-projects" }
+windowdock-services = { path = "../windowdock-services" }
 windowdock-updates = { path = "../windowdock-updates" }
 windowdock-windows = { path = "../windowdock-windows" }
 windows-sys = { workspace = true, features = [
@@ -32,8 +33,10 @@ windows-sys = { workspace = true, features = [
     "Win32_System_Console",
     "Win32_System_Com",
     "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_SystemServices",
     "Win32_System_Threading",
     "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",

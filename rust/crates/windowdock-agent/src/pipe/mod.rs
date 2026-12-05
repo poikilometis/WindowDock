@@ -23,8 +23,11 @@ use crate::{
     read_frame,
 };
 
+mod context;
 mod overlapped;
 mod security;
+
+pub use context::{ContextQuery, ContextServer, query_context};
 
 use overlapped::{Stream, complete, remaining_millis};
 use security::Identity;
@@ -35,6 +38,10 @@ const SERVER_INSTANCES: u32 = 4;
 
 /// A v1 listener scoped to one installation and data profile on this Windows account.
 pub struct PipeServer {
+    listener: Listener,
+}
+
+struct Listener {
     path: Vec<u16>,
     identity: Identity,
     listening: OwnedHandle,
@@ -42,7 +49,39 @@ pub struct PipeServer {
 
 impl PipeServer {
     pub fn bind(install_dir: &Path, profile: &Path) -> io::Result<Self> {
-        let path = pipe_path(install_dir, profile)?;
+        Ok(Self {
+            listener: Listener::bind(install_dir, profile, "")?,
+        })
+    }
+
+    /// Waits for one connection, then reads a bounded request. Run this off the UI thread.
+    /// A valid request owns the accepted instance until it replies or is dropped.
+    pub fn receive(&mut self, connect_timeout: Duration) -> io::Result<Option<PipeRequest>> {
+        let Some((connection, deadline)) = self.listener.accept(connect_timeout)? else {
+            return Ok(None);
+        };
+        let mut stream = Stream {
+            handle: &connection,
+            deadline,
+        };
+        match read_frame(&mut stream, current_ticks()) {
+            Ok(signal) => Ok(Some(PipeRequest {
+                connection,
+                deadline,
+                signal,
+            })),
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+                stream.write_all(&[0])?;
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
+
+impl Listener {
+    fn bind(install_dir: &Path, profile: &Path, suffix: &str) -> io::Result<Self> {
+        let path = pipe_path(install_dir, profile, suffix)?;
         let identity = Identity::current()?;
         let listening = create_instance(&path, &identity, true)?;
         Ok(Self {
@@ -52,9 +91,7 @@ impl PipeServer {
         })
     }
 
-    /// Waits for one connection, then reads a bounded request. Run this off the UI thread.
-    /// A valid request owns the accepted instance until it replies or is dropped.
-    pub fn receive(&mut self, connect_timeout: Duration) -> io::Result<Option<PipeRequest>> {
+    fn accept(&mut self, connect_timeout: Duration) -> io::Result<Option<(OwnedHandle, Instant)>> {
         let deadline = Instant::now() + connect_timeout.min(Duration::from_secs(60));
         let handle = self.listening.as_raw_handle();
         let result = complete(&self.listening, deadline, |operation| {
@@ -83,22 +120,7 @@ impl PipeServer {
         };
         let connection = std::mem::replace(&mut self.listening, replacement);
         self.identity.verify_client(&connection)?;
-        let mut stream = Stream {
-            handle: &connection,
-            deadline,
-        };
-        match read_frame(&mut stream, current_ticks()) {
-            Ok(signal) => Ok(Some(PipeRequest {
-                connection,
-                deadline,
-                signal,
-            })),
-            Err(error) if error.kind() == io::ErrorKind::InvalidData => {
-                stream.write_all(&[0])?;
-                Ok(None)
-            }
-            Err(error) => Err(error),
-        }
+        Ok(Some((connection, deadline)))
     }
 }
 
@@ -136,7 +158,21 @@ pub enum HookDelivery {
 /// Sends one event and waits for the application's v1 acknowledgement.
 pub fn send_signal(install_dir: &Path, profile: &Path, signal: &AgentSignal) -> io::Result<bool> {
     let data = encode_frame(signal, current_ticks())?;
-    let path = pipe_path(install_dir, profile)?;
+    with_client(install_dir, profile, "", |stream| {
+        stream.write_all(&data)?;
+        let mut response = [0];
+        stream.read_exact(&mut response)?;
+        Ok(response[0] == 1)
+    })
+}
+
+fn with_client<T>(
+    install_dir: &Path,
+    profile: &Path,
+    suffix: &str,
+    request: impl FnOnce(&mut Stream<'_>) -> io::Result<T>,
+) -> io::Result<T> {
+    let path = pipe_path(install_dir, profile, suffix)?;
     let identity = Identity::current()?;
     let deadline = Instant::now() + CLIENT_TIMEOUT;
     let pipe = connect_client(&path, deadline)?;
@@ -145,10 +181,7 @@ pub fn send_signal(install_dir: &Path, profile: &Path, signal: &AgentSignal) -> 
         handle: &pipe,
         deadline,
     };
-    stream.write_all(&data)?;
-    let mut response = [0];
-    stream.read_exact(&mut response)?;
-    Ok(response[0] == 1)
+    request(&mut stream)
 }
 
 /// Preserves the standalone `--agent-status` exit-code contract.
@@ -188,9 +221,9 @@ fn invalid_input(error: &io::Error) -> bool {
     )
 }
 
-fn pipe_path(install_dir: &Path, profile: &Path) -> io::Result<Vec<u16>> {
+fn pipe_path(install_dir: &Path, profile: &Path, suffix: &str) -> io::Result<Vec<u16>> {
     let name = profile_pipe_name(install_dir, profile)?;
-    Ok(format!(r"\\.\pipe\{name}")
+    Ok(format!(r"\\.\pipe\{name}{suffix}")
         .encode_utf16()
         .chain([0])
         .collect())

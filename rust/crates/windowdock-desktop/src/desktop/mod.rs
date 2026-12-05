@@ -2,14 +2,16 @@ mod agent_card;
 mod agent_tray;
 mod agents;
 mod dialogs;
+mod hotkeys;
 mod session;
 mod ui;
 mod view;
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     env, io,
     mem::size_of,
+    process::Command,
     ptr::{null, null_mut},
 };
 
@@ -28,6 +30,7 @@ use windows_sys::{
                 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow,
                 SetProcessDpiAwarenessContext,
             },
+            Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_ESCAPE, VK_MENU},
             WindowsAndMessaging::*,
         },
     },
@@ -42,25 +45,26 @@ use self::{
     agents::AGENT_EVENTS,
     session::Session,
     ui::{report, scaled},
-    view::{Desktop, HIGHLIGHT_TIMER},
+    view::{DISPLAY_TIMER, Desktop, HIGHLIGHT_TIMER, MAGNET_TIMER, UPDATE_ACTION, UpdateAction},
 };
 
 const CLASS: *const u16 = w!("WindowDock.Rust.Desktop");
 const POLL_TIMER: usize = 1;
-type State = RefCell<Option<Desktop>>;
+const SHELL_SHORTCUT: u32 = WM_APP + 62;
+#[derive(Default)]
+struct State {
+    desktop: RefCell<Option<Desktop>>,
+    restart: Cell<bool>,
+}
 
 pub(super) fn run(options: crate::LaunchOptions) -> io::Result<()> {
     let active_update =
         options.update_restart && windowdock_updates::in_progress(&env::current_exe()?);
     let store = crate::agent_cli::profile_store(options.profile)?;
-    let state: Box<State> = Box::new(RefCell::new(None));
+    let profile = store.path().to_path_buf();
+    let state = Box::<State>::default();
     let window = create_window(&state)?;
-    let language = options
-        .language
-        .or_else(|| env::var("WINDOWDOCK_LANGUAGE").ok())
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(display_language);
-    let locale = Locale::from_name(&language);
+    let locale = launch_locale(options.language);
     let mut desktop = Desktop::new(
         window.0,
         Session::open(WindowHandle(window.0 as _), store)?,
@@ -81,7 +85,7 @@ pub(super) fn run(options: crate::LaunchOptions) -> io::Result<()> {
     desktop.reopen_projects_at_startup();
     desktop.reopen_terminal_at_startup();
     let agents_ready = desktop.agent_listener_ready();
-    state.replace(Some(desktop));
+    state.desktop.replace(Some(desktop));
     // SAFETY: The live HWND and state are owned by this thread for the entire message loop.
     unsafe {
         DwmSetWindowAttribute(
@@ -126,8 +130,33 @@ pub(super) fn run(options: crate::LaunchOptions) -> io::Result<()> {
         SetTimer(window.0, POLL_TIMER, 650, None);
     }
     let result = message_loop(window.0, &state);
-    drop(state.take());
-    result
+    drop(state.desktop.take());
+    drop(window);
+    result?;
+    if state.restart.get() {
+        Command::new(env::current_exe()?)
+            .arg("--data-dir")
+            .arg(profile)
+            .arg("--language")
+            .arg(locale.name())
+            .spawn()
+            .map_err(|error| {
+                io::Error::other(
+                    locale
+                        .get("ProfileReset.RestartFailed")
+                        .replace("{0}", &error.to_string()),
+                )
+            })?;
+    }
+    Ok(())
+}
+
+pub(crate) fn launch_locale(language: Option<String>) -> Locale {
+    let language = language
+        .or_else(|| env::var("WINDOWDOCK_LANGUAGE").ok())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(display_language);
+    Locale::from_name(&language)
 }
 
 fn display_language() -> String {
@@ -237,12 +266,12 @@ fn message_loop(window: HWND, state: &State) -> io::Result<()> {
                 -1 => return Err(io::Error::last_os_error()),
                 0 => return Ok(()),
                 _ => {
-                    let card = state
-                        .try_borrow()
-                        .ok()
-                        .and_then(|state| state.as_ref().and_then(Desktop::agent_card_window));
-                    let card_message = card.filter(|card| {
-                        !message.hwnd.is_null() && GetAncestor(message.hwnd, GA_ROOT) == *card
+                    let card_message = state.desktop.try_borrow().ok().and_then(|state| {
+                        let desktop = state.as_ref()?;
+                        let cards = [desktop.agent_card_window(), desktop.update_card_window()];
+                        let root = (!message.hwnd.is_null())
+                            .then(|| GetAncestor(message.hwnd, GA_ROOT))?;
+                        cards.into_iter().flatten().find(|&card| root == card)
                     });
                     if let Some(card) = card_message
                         && message.message == WM_KEYDOWN
@@ -253,6 +282,26 @@ fn message_loop(window: HWND, state: &State) -> io::Result<()> {
                     {
                         PostMessageW(card, WM_CLOSE, 0, 0);
                         continue;
+                    }
+                    if card_message.is_none()
+                        && message.message == WM_KEYDOWN
+                        && !message.hwnd.is_null()
+                        && GetAncestor(message.hwnd, GA_ROOT) == window
+                    {
+                        let key = message.wParam as u16;
+                        let control = GetKeyState(i32::from(VK_CONTROL)) < 0;
+                        let alt = GetKeyState(i32::from(VK_MENU)) < 0;
+                        let command = match key {
+                            VK_ESCAPE => Some(1),
+                            0x4e if control && !alt => Some(2),
+                            0x4b if control && !alt => Some(hotkeys::FIND),
+                            0x5a if control && !alt => Some(hotkeys::UNDO),
+                            _ => None,
+                        };
+                        if let Some(command) = command {
+                            SendMessageW(window, SHELL_SHORTCUT, command as WPARAM, 0);
+                            continue;
+                        }
                     }
                     if IsDialogMessageW(card_message.unwrap_or(window), &message) == 0 {
                         TranslateMessage(&message);
@@ -297,7 +346,7 @@ unsafe extern "system" fn window_proc(
     // SAFETY: The only installed value was the stable State pointer assigned at WM_NCCREATE.
     let state = unsafe { (GetWindowLongPtrW(window, GWLP_USERDATA) as *const State).as_ref() };
     if let Some(state) = state
-        && let Ok(mut slot) = state.try_borrow_mut()
+        && let Ok(mut slot) = state.desktop.try_borrow_mut()
         && let Some(desktop) = slot.as_mut()
     {
         if desktop.tray_message(message, lparam) {
@@ -307,11 +356,18 @@ unsafe extern "system" fn window_proc(
             WM_APP | WM_WINDOWPOSCHANGED => desktop.sync(),
             AGENT_EVENTS => {
                 desktop.update_agent_events();
+                desktop.poll_updates();
                 return 0;
             }
             AGENT_CARD_ACTION => {
                 if let Some(action) = Action::from_command(wparam) {
                     desktop.card_action(action);
+                }
+                return 0;
+            }
+            UPDATE_ACTION => {
+                if let Some(action) = UpdateAction::from_command(wparam) {
+                    desktop.update_action(action);
                 }
                 return 0;
             }
@@ -364,6 +420,28 @@ unsafe extern "system" fn window_proc(
                 desktop.command((wparam & 0xffff) as u16, lparam as HWND);
                 return 0;
             }
+            WM_HOTKEY => {
+                desktop.global_shortcut(wparam as i32, lparam as u32);
+                return 0;
+            }
+            SHELL_SHORTCUT => {
+                if wparam == 1 && desktop.end_divider_resize(false) {
+                    return 0;
+                }
+                desktop.shell_shortcut(wparam as i32);
+                return 0;
+            }
+            WM_CONTEXTMENU if desktop.collect_context(wparam as HWND) => return 0,
+            WM_SETCURSOR if lparam as u16 == HTCLIENT as u16 && desktop.set_divider_cursor() => {
+                return 1;
+            }
+            WM_LBUTTONDOWN if desktop.begin_divider_resize(lparam) => return 0,
+            WM_MOUSEMOVE if desktop.resize_divider(lparam) => return 0,
+            WM_LBUTTONUP if desktop.resize_divider(lparam) => {
+                desktop.end_divider_resize(true);
+                return 0;
+            }
+            WM_CAPTURECHANGED | WM_CANCELMODE if desktop.end_divider_resize(false) => return 0,
             WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
                 if desktop.session.host.forward_wheel(message, wparam, lparam)
                     || (message == WM_MOUSEWHEEL
@@ -380,13 +458,36 @@ unsafe extern "system" fn window_proc(
                 desktop.tick_highlight();
                 return 0;
             }
+            WM_TIMER if wparam == DISPLAY_TIMER => {
+                desktop.tick_external_layout();
+                return 0;
+            }
+            WM_DISPLAYCHANGE => {
+                desktop.cancel_external_layout();
+            }
+            WM_TIMER if wparam == MAGNET_TIMER => {
+                desktop.poll_magnet();
+                return 0;
+            }
             WM_CLOSE => {
                 if let Err(error) = desktop.save_and_close() {
+                    desktop.cancel_prepared_update();
+                    if std::mem::take(&mut desktop.restart_for_reset) {
+                        let store = windowdock_profile::ProfileStore::new(desktop.session.path());
+                        if let Err(cancel) = store.cancel_reset() {
+                            report(window, &cancel.to_string());
+                        }
+                    }
                     report(
                         window,
                         &format!("Could not save your workspace.\n\n{error}"),
                     );
                     return 0;
+                }
+                state.restart.set(desktop.restart_for_reset);
+                if let Err(error) = desktop.finish_prepared_update() {
+                    report(window, &error.to_string());
+                    state.restart.set(true);
                 }
                 windowdock_updates::clear_update_ready(window as isize);
                 drop(slot.take());

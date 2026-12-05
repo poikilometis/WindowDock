@@ -4,6 +4,10 @@ mod archive;
 mod deployment;
 #[cfg(windows)]
 mod http;
+#[cfg(windows)]
+mod package;
+#[cfg(windows)]
+mod portable;
 mod release;
 #[cfg(windows)]
 mod win32;
@@ -14,6 +18,10 @@ pub use archive::{StagedPackage, stage_verified, valid_windows_name};
 pub use deployment::{read_failure, take_notes};
 #[cfg(windows)]
 pub use http::{check_latest, download_release};
+#[cfg(windows)]
+pub use package::{package_windows, verify_windows_package};
+#[cfg(windows)]
+pub use portable::{is_portable, portable_cli};
 pub use release::{
     MAX_ARCHIVE_BYTES, ReleaseOffer, UpdateNotes, Version, parse_checksum, verify_archive,
     write_verified_archive,

@@ -232,7 +232,11 @@ fn apply_worker(root: &Path, job: &Path, request: JobRequest) -> io::Result<u8> 
     let mut replacement = None;
     let apply = (|| {
         let staged = stage_verified(&job.join(ARCHIVE), &job.join("incoming"), &request.digest)?;
-        staged.verify_windows_build(&request.notes.version)?;
+        if crate::is_portable(&executable) {
+            staged.verify_rust_build(&request.notes.version)?;
+        } else {
+            staged.verify_windows_build(&request.notes.version)?;
+        }
         let deployment =
             Deployment::prepare(root, &request.profile, job, &request.executable, &staged)?;
         transaction = Some(deployment);
@@ -298,7 +302,7 @@ fn stop_replacement(child: &mut Child) -> io::Result<()> {
     ))
 }
 
-fn install_lock(root: &Path) -> io::Result<File> {
+pub(crate) fn install_lock(root: &Path) -> io::Result<File> {
     let path = root.join(LOCK_NAME);
     plain_path(&path, false)?;
     OpenOptions::new()

@@ -28,6 +28,9 @@ const FIXTURE_CLASS: *const u16 = w!("WindowDock.Rust.TestFixture");
 const TITLE_VARIABLE: &str = "WINDOWDOCK_DESKTOP_TEST_TITLE";
 const WAIT: Duration = Duration::from_secs(8);
 
+#[path = "desktop/capture.rs"]
+mod capture;
+
 struct App {
     process: Child,
     window: HWND,
@@ -177,6 +180,35 @@ fn fixture_hook(executable: &std::path::Path, profile: &std::path::Path, convers
     assert!(child.wait().unwrap().success());
 }
 
+fn mcp_query(
+    executable: &std::path::Path,
+    profile: &std::path::Path,
+    option: &str,
+    tool: &str,
+) -> serde_json::Value {
+    let mut child = Command::new(executable)
+        .arg(option)
+        .arg("--data-dir")
+        .arg(profile)
+        .args(["--language", "en"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(
+        child.stdin.take().unwrap(),
+        "{}",
+        serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":tool}})
+    )
+    .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let reply: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(reply["id"], 1);
+    reply["result"].clone()
+}
+
 fn generated_hook(executable: &std::path::Path, profile: &std::path::Path, conversation: &str) {
     let project = tempfile::tempdir().unwrap();
     let setup = HookSetup::new(project.path(), executable, profile).unwrap();
@@ -257,6 +289,9 @@ fn agent_card(host: HWND) -> HWND {
 
 #[test]
 fn desktop_reconnects_moves_hides_and_returns_live_windows() {
+    let _desktop = capture::DESKTOP_TESTS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     let directory = tempfile::tempdir().expect("isolated test profile");
     let first_title = format!("Fixture A {}", new_id());
     let second_title = format!("Fixture B {}", new_id());
@@ -267,8 +302,13 @@ fn desktop_reconnects_moves_hides_and_returns_live_windows() {
     let second = start(fixture.env(TITLE_VARIABLE, &second_title), &second_title);
     let original = bounds(first.window);
     let mut profile = Profile::default();
+    profile.settings.workspace_mcp_enabled = true;
     let workspace = profile.settings.current().id.clone();
-    let project_tab = profile.settings.new_workspace("Fixture tab 2").id.clone();
+    let project_tab = profile
+        .settings
+        .new_workspace("Fixture résumé 窗口")
+        .id
+        .clone();
     let mut project = ProjectProfile::new(project_tab);
     project.restore_on_startup = true;
     let command = ProjectCommand {
@@ -301,6 +341,11 @@ fn desktop_reconnects_moves_hides_and_returns_live_windows() {
     std::fs::create_dir(&install).unwrap();
     let executable = install.join("WindowDock.exe");
     std::fs::copy(env!("CARGO_BIN_EXE_windowdock"), &executable).unwrap();
+    let disabled = mcp_query(&executable, directory.path(), "--mcp", "list_workspaces");
+    assert_eq!(
+        disabled["isError"], true,
+        "local MCP must not expose saved profile data while the app is closed"
+    );
     std::fs::write(
         install.join("WindowDock.integration.json"),
         include_bytes!("../../../../WindowDock.integration.json"),
@@ -365,6 +410,35 @@ fn desktop_reconnects_moves_hides_and_returns_live_windows() {
                     && owner(panel.handle as HWND) == desktop.window
             }))),
         "startup project must launch its saved command and connect the actual window"
+    );
+    let active = mcp_query(
+        &executable,
+        directory.path(),
+        "--workspace-mcp",
+        "list_workspaces",
+    );
+    assert_eq!(active["isError"], false);
+    let active: serde_json::Value =
+        serde_json::from_str(active["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(active[0]["id"], workspace);
+    assert_eq!(active[0]["selected"], true);
+    assert_eq!(active[0]["panels"], 2);
+    assert_eq!(active[1]["name"], "Fixture résumé 窗口");
+    assert_eq!(active[1]["panels"], 1);
+    let alternate = directory.path().join("another profile");
+    let isolated = mcp_query(
+        &executable,
+        &alternate,
+        "--workspace-mcp",
+        "list_workspaces",
+    );
+    assert_eq!(
+        isolated["isError"], true,
+        "MCP must never read another profile"
+    );
+    assert!(
+        !alternate.exists(),
+        "an MCP query must not create a profile"
     );
 
     let panel_id = &profile.groups.panels[0].id;
@@ -469,6 +543,37 @@ fn desktop_reconnects_moves_hides_and_returns_live_windows() {
     }
     assert!(wait_for(|| bounds(first.window).left == before.left + 29
         && bounds(first.window).top == before.top + 17));
+    let status = Command::new(&executable)
+        .args([
+            "--agent-status",
+            "waiting",
+            "--hwnd",
+            &(first.window as i64).to_string(),
+            "--message",
+            "private live command payload",
+        ])
+        .env("WINDOWDOCK_DATA_DIR", directory.path())
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(wait_for(|| {
+        let attention = mcp_query(
+            &executable,
+            directory.path(),
+            "--workspace-mcp",
+            "list_agent_attention",
+        );
+        let Some(text) = attention["content"][0]["text"].as_str() else {
+            return false;
+        };
+        assert!(!text.contains("private live command payload"));
+        let data: serde_json::Value = serde_json::from_str(text).unwrap();
+        data["local"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|session| session["status"] == "waiting")
+    }));
 
     // SAFETY: The message targets the test's own application, which restores its fixtures before exiting.
     unsafe {

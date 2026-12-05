@@ -247,7 +247,7 @@ pub fn verify_archive(input: impl Read, expected: &str) -> io::Result<u64> {
     Ok(size)
 }
 
-fn copy_hashed(
+pub(crate) fn copy_hashed(
     mut input: impl Read,
     mut output: impl Write,
     limit: u64,

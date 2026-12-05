@@ -1,23 +1,33 @@
 use std::ffi::OsStr;
+use std::fs::{File, OpenOptions};
 use std::io;
-use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::{
+    ffi::{OsStrExt, OsStringExt},
+    fs::{MetadataExt, OpenOptionsExt},
+};
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_INVALID_PARAMETER, FILETIME, HANDLE, HWND, LPARAM, WAIT_OBJECT_0,
+    CloseHandle, ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES, FILETIME, HANDLE, HWND,
+    INVALID_HANDLE_VALUE, LPARAM, WAIT_OBJECT_0,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
+    FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+    FILE_SHARE_READ, FILE_SHARE_WRITE, GetFileVersionInfoSizeW, GetFileVersionInfoW,
+    MOVEFILE_WRITE_THROUGH, MoveFileExW, VerQueryValueW,
+};
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW, WaitForSingleObject,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GA_ROOT, GetAncestor, GetPropW, GetWindowThreadProcessId, IsHungAppWindow,
-    IsWindowVisible, PostMessageW, RemovePropW, SetPropW, WM_CLOSE,
+    EnumWindows, GA_ROOT, GetAncestor, GetClassNameW, GetPropW, GetWindowThreadProcessId,
+    IsHungAppWindow, IsWindowVisible, PostMessageW, RemovePropW, SetPropW, WM_CLOSE,
 };
 use windows_sys::w;
 
@@ -27,6 +37,102 @@ use crate::release::{Version, invalid};
 pub(crate) const LOCK_NAME: &str = ".windowdock-update.lock";
 const READY: *const u16 = w!("WindowDock.PortableUpdateReady");
 const WINDOWS_EPOCH_TICKS: i64 = 504_911_232_000_000_000;
+
+pub(crate) fn pin_directory(path: &Path) -> io::Result<File> {
+    let handle = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)?;
+    let metadata = handle.metadata()?;
+    if !metadata.is_dir() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(invalid(
+            "A portable install path contains a linked or non-directory entry.",
+        ));
+    }
+    Ok(handle)
+}
+
+pub(crate) fn move_new(source: &Path, target: &Path) -> io::Result<()> {
+    let source = wide(source.as_os_str())?;
+    let target = wide(target.as_os_str())?;
+    // SAFETY: Both strings are terminated Windows paths. The call borrows them only
+    // during the operation, and does not replace an existing destination.
+    if unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), MOVEFILE_WRITE_THROUGH) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+pub(crate) fn close_installed_processes(image: &Path, allow_close: bool) -> io::Result<()> {
+    let processes = installed_processes(image)?;
+    if !allow_close && !processes.is_empty() {
+        return Err(io::Error::other(
+            "Close the old WindowDock before migrating its installation.",
+        ));
+    }
+    for (pid, process) in &processes {
+        // SAFETY: The still-open handle identifies the process matched by its full image path.
+        if unsafe { WaitForSingleObject(process.0, 0) } != WAIT_OBJECT_0 {
+            close_replacement_window(*pid);
+        }
+    }
+    let deadline = Instant::now() + Duration::from_secs(15);
+    for (_, process) in processes {
+        let millis = deadline
+            .saturating_duration_since(Instant::now())
+            .as_millis() as u32;
+        // SAFETY: The process handle grants synchronization access and the wait is bounded.
+        if unsafe { WaitForSingleObject(process.0, millis) } != WAIT_OBJECT_0 {
+            return Err(io::Error::other(
+                "WindowDock is still running. Close it and retry.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn installed_processes(image: &Path) -> io::Result<Vec<(u32, OwnedProcess)>> {
+    let name = image
+        .file_name()
+        .and_then(OsStr::to_str)
+        .ok_or_else(|| invalid("The installed executable name is invalid."))?;
+    // SAFETY: TH32CS_SNAPPROCESS enumerates only process metadata and returns an owned handle.
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return Err(io::Error::last_os_error());
+    }
+    let snapshot = OwnedProcess(snapshot);
+    let mut entry = PROCESSENTRY32W {
+        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: The live snapshot and size-initialized entry belong to this function.
+    let mut next = unsafe { Process32FirstW(snapshot.0, &mut entry) };
+    let mut matching = Vec::new();
+    while next != 0 {
+        let end = entry
+            .szExeFile
+            .iter()
+            .position(|&unit| unit == 0)
+            .unwrap_or(entry.szExeFile.len());
+        let entry_name = String::from_utf16_lossy(&entry.szExeFile[..end]);
+        let pid = entry.th32ProcessID;
+        if entry_name.to_uppercase() == name.to_uppercase()
+            && let Some(process) = open_process(pid)?
+            && same_image(image, &process_image(process.0)?)
+        {
+            matching.push((pid, process));
+        }
+        // SAFETY: Both values remain live and writable as above.
+        next = unsafe { Process32NextW(snapshot.0, &mut entry) };
+    }
+    let error = io::Error::last_os_error();
+    if error.raw_os_error() != Some(ERROR_NO_MORE_FILES as i32) {
+        return Err(error);
+    }
+    Ok(matching)
+}
 
 pub fn in_progress(executable: &Path) -> bool {
     let Some(parent) = executable.parent() else {
@@ -137,7 +243,7 @@ pub(crate) fn wait_ready(child: &mut Child, timeout: Duration) -> io::Result<()>
         if child.try_wait()?.is_some() {
             break;
         }
-        if !window_for_process(child.id(), true).is_null() {
+        if !window_for_process(child.id(), true, false).is_null() {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -148,7 +254,7 @@ pub(crate) fn wait_ready(child: &mut Child, timeout: Duration) -> io::Result<()>
 }
 
 pub(crate) fn close_replacement_window(pid: u32) -> bool {
-    let window = window_for_process(pid, false);
+    let window = window_for_process(pid, false, true);
     if owner(window) != Some(pid) {
         return false;
     }
@@ -160,13 +266,15 @@ pub(crate) fn close_replacement_window(pid: u32) -> bool {
 struct Lookup {
     pid: u32,
     require_ready: bool,
+    require_primary: bool,
     result: HWND,
 }
 
-fn window_for_process(pid: u32, require_ready: bool) -> HWND {
+fn window_for_process(pid: u32, require_ready: bool, require_primary: bool) -> HWND {
     let mut lookup = Lookup {
         pid,
         require_ready,
+        require_primary,
         result: std::ptr::null_mut(),
     };
     // SAFETY: EnumWindows runs the callback synchronously and never retains the
@@ -184,11 +292,24 @@ unsafe extern "system" fn find_window(window: HWND, state: LPARAM) -> i32 {
     // SAFETY: this HWND is supplied by EnumWindows. These queries take no pointers.
     if unsafe { IsWindowVisible(window) == 0 }
         || lookup.require_ready && !top_level_ready(window, lookup.pid)
+        || lookup.require_primary && !primary_window(window)
     {
         return 1;
     }
     lookup.result = window;
     0
+}
+
+fn primary_window(window: HWND) -> bool {
+    let mut buffer = [0; 64];
+    // SAFETY: The stack buffer has room for the declared capacity. The window
+    // comes from EnumWindows and a stale window makes the query fail.
+    let count = unsafe { GetClassNameW(window, buffer.as_mut_ptr(), buffer.len() as i32) };
+    count > 0
+        && buffer[..count as usize]
+            .iter()
+            .copied()
+            .eq("WindowDock.Rust.Desktop".encode_utf16())
 }
 
 fn top_level_ready(window: HWND, pid: u32) -> bool {

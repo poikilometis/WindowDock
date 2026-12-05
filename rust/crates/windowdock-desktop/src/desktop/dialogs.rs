@@ -5,7 +5,13 @@ use windows_sys::Win32::{
     System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize},
     System::LibraryLoader::GetModuleHandleW,
     UI::{
-        Controls::{EM_SETLIMITTEXT, EM_SETSEL},
+        Controls::{
+            Dialogs::{
+                CommDlgExtendedError, GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST,
+                OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW,
+            },
+            EM_SETLIMITTEXT, EM_SETSEL,
+        },
         Input::KeyboardAndMouse::SetFocus,
         Shell::{
             BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW, SHBrowseForFolderW,
@@ -19,6 +25,71 @@ use super::ui::wide;
 
 const EDIT: i32 = 200;
 const MAX_LEN: usize = 48;
+
+pub(in crate::desktop) fn pick_local_file(
+    owner: HWND,
+    title: &str,
+    kind: &str,
+    pattern: &str,
+    save_as: Option<(&str, &str)>,
+) -> io::Result<Option<PathBuf>> {
+    let title = wide(title);
+    let mut filter = wide(kind);
+    filter.extend(wide(pattern));
+    filter.push(0);
+    let mut filename = vec![0; 32_768];
+    let mut extension = Vec::new();
+    if let Some((name, suffix)) = save_as {
+        let name = wide(name);
+        filename[..name.len()].copy_from_slice(&name);
+        extension = wide(suffix);
+    }
+    let mut dialog = OPENFILENAMEW {
+        lStructSize: size_of::<OPENFILENAMEW>() as u32,
+        hwndOwner: owner,
+        lpstrFilter: filter.as_ptr(),
+        lpstrFile: filename.as_mut_ptr(),
+        nMaxFile: filename.len() as u32,
+        lpstrTitle: title.as_ptr(),
+        lpstrDefExt: if extension.is_empty() {
+            null()
+        } else {
+            extension.as_ptr()
+        },
+        Flags: OFN_NOCHANGEDIR
+            | OFN_PATHMUSTEXIST
+            | if save_as.is_some() {
+                OFN_OVERWRITEPROMPT
+            } else {
+                OFN_FILEMUSTEXIST
+            },
+        ..OPENFILENAMEW::default()
+    };
+    // SAFETY: All strings are terminated, the filter is double-terminated, and the
+    // writable UTF-16 output buffer is live through the synchronous dialog.
+    unsafe {
+        let selected = if save_as.is_some() {
+            GetSaveFileNameW(&mut dialog)
+        } else {
+            GetOpenFileNameW(&mut dialog)
+        };
+        if selected != 0 {
+            let end = filename
+                .iter()
+                .position(|&word| word == 0)
+                .unwrap_or(filename.len());
+            return Ok(Some(PathBuf::from(OsString::from_wide(&filename[..end]))));
+        }
+        let error = CommDlgExtendedError();
+        if error == 0 {
+            Ok(None)
+        } else {
+            Err(io::Error::other(format!(
+                "File picker failed ({error:#x})."
+            )))
+        }
+    }
+}
 
 pub(super) fn pick_directory(owner: HWND, caption: &str) -> io::Result<Option<PathBuf>> {
     let caption = wide(caption);
@@ -163,6 +234,65 @@ fn control(words: &mut Vec<u16>, style: u32, bounds: [u16; 4], id: u16, class: u
     words.extend([id, u16::MAX, class]);
     words.extend(wide(label));
     words.push(0);
+}
+
+pub(in crate::desktop) struct DialogTemplate(Vec<u16>);
+
+impl DialogTemplate {
+    pub fn new(title: &str, [width, height]: [u16; 2]) -> Self {
+        let style =
+            WS_POPUP | WS_CAPTION | WS_SYSMENU | (DS_SETFONT | DS_MODALFRAME | DS_CENTER) as u32;
+        let mut words = Vec::new();
+        dword(&mut words, style);
+        dword(&mut words, 0);
+        words.extend([0, 0, 0, width, height, 0, 0]);
+        words.extend(wide(title));
+        words.push(9);
+        words.extend(wide("Segoe UI"));
+        Self(words)
+    }
+
+    pub fn item(&mut self, class: u16, id: u16, rect: [u16; 4], style: u32, label: &str) {
+        self.0[4] += 1;
+        control(
+            &mut self.0,
+            WS_CHILD | WS_VISIBLE | style,
+            rect,
+            id,
+            class,
+            label,
+        );
+    }
+
+    /// The callback data must be valid for every call made during the modal dialog.
+    pub unsafe fn show(mut self, owner: HWND, proc: DLGPROC, context: LPARAM) -> io::Result<isize> {
+        if !self.0.len().is_multiple_of(2) {
+            self.0.push(0);
+        }
+        let aligned: Vec<u32> = self
+            .0
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u32::from(pair[0]) | (u32::from(pair[1]) << 16))
+            .collect();
+        // SAFETY: The template is DWORD-aligned and held throughout the modal call.
+        // The caller guarantees the callback context is valid until the dialog ends.
+        let result = unsafe {
+            DialogBoxIndirectParamW(
+                GetModuleHandleW(null()),
+                aligned.as_ptr().cast(),
+                owner,
+                proc,
+                context,
+            )
+        };
+        if result == -1 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(result)
+        }
+    }
 }
 
 unsafe extern "system" fn edit_proc(
