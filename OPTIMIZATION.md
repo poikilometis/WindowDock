@@ -50,6 +50,17 @@ When docking a group, WindowDock attaches the first guest, then requests withdra
 
 The opt-in workload opens disposable terminal-like X11 windows in a private Xvfb desktop with Openbox. It measures input-to-pixel latency for workspace selection, initial docking, and applying a wider board layout. Each guest paints a marker containing its current frame number and drawable size. The `picom` mode reads the Composite Overlay Window from Picom's XRender backend. The `none` mode reads the X server's root window. The elapsed time includes local input dispatch and polling. The terminal-like fixture measures its own redraw path, up to pixels readable on the virtual display.
 
+The table gives p50 and p95 in milliseconds. Each cell reports the median of those percentiles from three runs of 30 samples after four warmups. The builds used Rust 1.100.1 in release mode on Ubuntu 26.04.1 x64 under WSL2, an AMD Ryzen 9 9950X, Openbox 3.6.1 and, for overlay readback, Picom 12.5. The baseline uses the sequential docking path at `5134bbf`.
+
+| Pixel readback | Windows | First dock frame before | First dock frame after | All dock frames before | All dock frames after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Openbox root window | 8 | 18.91 / 20.54 | 26.50 / 28.98 | 103.32 / 104.70 | 45.45 / 47.10 |
+| Openbox root window | 12 | 18.61 / 21.33 | 31.45 / 34.74 | 152.58 / 156.03 | 55.66 / 59.18 |
+| Picom overlay | 8 | 23.12 / 25.44 | 36.06 / 38.43 | 113.67 / 115.95 | 57.13 / 59.05 |
+| Picom overlay | 12 | 22.31 / 25.89 | 43.16 / 58.19 | 164.01 / 166.71 | 68.19 / 72.17 |
+
+With Picom and 12 guests, applying the wider layout reaches the last frame in 26.54 / 31.71 ms, compared with 26.11 / 29.43 ms before. A separate syscall trace of one 12-guest dock recorded 13 ten-millisecond withdrawal waits before the change and three after it. The table uses samples collected without tracing.
+
 ```sh
 cargo build --locked --release -p windowdock-desktop
 /usr/bin/python3 rust/crates/windowdock-desktop/tests/linux_repaint.py \
