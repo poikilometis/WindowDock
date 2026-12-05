@@ -23,6 +23,8 @@ cargo run --locked -p windowdock-desktop -- --platform-capabilities
 cargo run --locked -p windowdock-desktop -- --data-dir "$HOME/windowdock-workspace"
 ```
 
+Copy `WindowDock.integration.json` beside the executable before setting up hooks from a source build. The native packages install it automatically.
+
 1. Pick visible windows under **Add windows** and add them to the selected tab. Tabs retain their assigned slots and spill into a new tab at capacity.
 2. Select an area under **Layout area** and choose **Arrange windows**. On X11, **Dock to board** embeds the selected tab's windows in a native board.
 3. Use **Open** to focus a window or **Return window to desktop** to restore placement. After reopening WindowDock, a saved role reconnects when the live window matches unambiguously. Use **Link** to choose a window for a pending role.

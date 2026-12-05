@@ -143,12 +143,15 @@ jobs:
           if [[ $PACKAGE_PLATFORM == linux ]]; then
             sha256sum --check -- *.sha256
             tar -xzf "WindowDock-"*"-linux-$PACKAGE_ARCH.tar.gz" -C "$unpack"
+            test -s "$unpack"/WindowDock-*/WindowDock.integration.json
             "$unpack"/WindowDock-*/windowdock --version
             dpkg-deb --extract windowdock_*.deb "$unpack/deb"
+            test -s "$unpack/deb/usr/share/windowdock/WindowDock.integration.json"
             "$unpack/deb/usr/bin/windowdock" --version
           else
             shasum -a 256 -c -- *.sha256
             ditto -x -k "WindowDock-"*"-macos-$PACKAGE_ARCH.zip" "$unpack"
+            test -s "$unpack/WindowDock.app/Contents/Resources/WindowDock.integration.json"
             codesign --verify --deep --strict "$unpack/WindowDock.app"
             "$unpack/WindowDock.app/Contents/MacOS/windowdock" --version
           fi

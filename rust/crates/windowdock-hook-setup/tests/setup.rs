@@ -229,6 +229,41 @@ fn posix_callback_preserves_literal_paths_and_stdin() {
 
 #[cfg(unix)]
 #[test]
+fn configured_hook_uses_the_native_package_manifest() {
+    let project = tempdir().unwrap();
+    let prefix = project.path();
+    #[cfg(target_os = "linux")]
+    let (binary, manifest) = (
+        "bin/windowdock",
+        "share/windowdock/WindowDock.integration.json",
+    );
+    #[cfg(target_os = "macos")]
+    let (binary, manifest) = (
+        "WindowDock.app/Contents/MacOS/windowdock",
+        "WindowDock.app/Contents/Resources/WindowDock.integration.json",
+    );
+    let manifest = prefix.join(manifest);
+    write(
+        &manifest,
+        include_bytes!("../../../../WindowDock.integration.json"),
+    );
+    let setup = HookSetup::new(prefix, &prefix.join(binary), &prefix.join("profile")).unwrap();
+    let command = setup.callback_preview(Provider::Claude);
+    assert!(command.contains(manifest.to_str().unwrap()));
+    let plugin = setup
+        .preview(&[Provider::OpenCode], HookAction::Install)
+        .unwrap();
+    assert!(
+        plugin[0]
+            .contents
+            .as_ref()
+            .unwrap()
+            .contains(manifest.to_str().unwrap())
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn setup_preserves_provider_modes_and_creates_private_journal_files() {
     use std::os::unix::fs::PermissionsExt as _;
 

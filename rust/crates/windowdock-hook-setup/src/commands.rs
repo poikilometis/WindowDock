@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
@@ -24,7 +24,7 @@ impl Target {
         let parent = executable
             .parent()
             .ok_or_else(|| HookError::new(Some(executable), "Select a WindowDock executable"))?;
-        let manifest = parent.join(HOOK_MANIFEST);
+        let manifest = hook_manifest(parent);
         Ok(Self {
             executable: path_text(executable)?,
             manifest: path_text(&manifest)?,
@@ -163,6 +163,25 @@ impl Target {
             ],
         )
     }
+}
+
+fn hook_manifest(bin: &Path) -> PathBuf {
+    #[cfg(target_os = "linux")]
+    if bin.file_name().is_some_and(|name| name == "bin")
+        && let Some(prefix) = bin.parent()
+    {
+        let packaged = prefix.join("share/windowdock").join(HOOK_MANIFEST);
+        if packaged.is_file() {
+            return packaged;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    if bin.ends_with("Contents/MacOS")
+        && let Some(contents) = bin.parent()
+    {
+        return contents.join("Resources").join(HOOK_MANIFEST);
+    }
+    bin.join(HOOK_MANIFEST)
 }
 
 pub(crate) fn posix_string(text: &str) -> String {
