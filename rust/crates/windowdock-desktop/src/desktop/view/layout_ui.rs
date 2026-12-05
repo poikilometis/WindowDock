@@ -17,6 +17,7 @@ pub(super) const LAYOUT_ACTIONS: &[&str] = &[
     "MainWindowCommands.ReturnToGrid",
     "CustomLayout.RemoveArea",
 ];
+pub(super) const RETURN_TO_GRID: usize = 3;
 
 impl Desktop {
     pub(super) fn split_panel_area(&mut self, anchor: HWND, panel_id: &str) -> io::Result<bool> {
@@ -108,7 +109,7 @@ impl Desktop {
                     let label = if columns == 0 {
                         locale.get("MainWindowCommands.Automatic").to_owned()
                     } else {
-                        columns.to_string()
+                        locale.columns(columns)
                     };
                     (label, columns != tab.columns)
                 });
@@ -120,19 +121,19 @@ impl Desktop {
                     tab.column_weights.clear();
                 }
             }
-            2 | 3 => {
+            2 | RETURN_TO_GRID => {
                 if let Some(tab) = self.session.profile.settings.workspace_mut(&id) {
                     tab.row_weights.clear();
                     tab.column_weights.clear();
                     tab.master_ratio = 0.6;
                     tab.primary_ratio = 0.58;
                     tab.dual_ratio = 0.5;
-                    if index == 3 {
+                    if index == RETURN_TO_GRID {
                         tab.layout = "grid".into();
                         tab.columns = 0;
                     }
                 }
-                if index == 3 {
+                if index == RETURN_TO_GRID {
                     let mut panels = self
                         .session
                         .profile

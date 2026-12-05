@@ -8,6 +8,7 @@ use windowdock_layout::SplitArea;
 
 pub(crate) const SETTINGS_VERSION: i32 = 4;
 pub(crate) const GROUPS_VERSION: i32 = 1;
+pub(crate) const DEFAULT_WORKSPACE_NAME: &str = "Agents";
 pub const MAX_CAPACITY: usize = 25;
 /// A saved role without a reserved slot, stored by earlier versions as -1.
 pub const UNASSIGNED_SLOT: usize = usize::MAX;
@@ -109,7 +110,13 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let tab = Workspace::new("Agents");
+        Self::with_default_workspace(DEFAULT_WORKSPACE_NAME)
+    }
+}
+
+impl Settings {
+    pub(crate) fn with_default_workspace(name: &str) -> Self {
+        let tab = Workspace::new(name);
         Self {
             version: SETTINGS_VERSION,
             hover_scroll: true,
@@ -127,9 +134,6 @@ impl Default for Settings {
             ..Self::legacy_defaults()
         }
     }
-}
-
-impl Settings {
     fn legacy_defaults() -> Self {
         Self {
             version: 0,
@@ -200,7 +204,7 @@ impl Settings {
         true
     }
 
-    pub(crate) fn normalize(&mut self) {
+    pub(crate) fn normalize(&mut self, default_workspace_name: &str) {
         if self.version < 3 {
             self.hover_scroll = true;
             self.theme_id = "frost".into();
@@ -221,7 +225,7 @@ impl Settings {
         self.window_width = self.window_width.max(640);
         self.window_height = self.window_height.max(360);
         if self.workspaces.is_empty() {
-            self.workspaces.push(Workspace::new("Agents"));
+            self.workspaces.push(Workspace::new(default_workspace_name));
         }
 
         let mut ids = HashSet::with_capacity(self.workspaces.len());

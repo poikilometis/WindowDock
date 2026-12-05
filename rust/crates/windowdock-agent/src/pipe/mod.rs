@@ -34,7 +34,9 @@ use security::Identity;
 
 const CLIENT_TIMEOUT: Duration = Duration::from_millis(1800);
 const REQUEST_TIMEOUT: Duration = Duration::from_millis(1400);
-const SERVER_INSTANCES: u32 = 4;
+const PARALLEL_READERS: usize = 4;
+// Every reader can hold an accepted connection and a replacement listener at once.
+const SERVER_INSTANCES: u32 = 2 * PARALLEL_READERS as u32;
 
 /// A v1 listener scoped to one installation and data profile on this Windows account.
 pub struct PipeServer {
@@ -52,6 +54,24 @@ impl PipeServer {
         Ok(Self {
             listener: Listener::bind(install_dir, profile, "")?,
         })
+    }
+
+    /// Reserve one profile pipe and create four independent readers for the same endpoint.
+    pub fn bind_parallel(install_dir: &Path, profile: &Path) -> io::Result<Vec<Self>> {
+        let first = Self::bind(install_dir, profile)?;
+        let mut readers = Vec::with_capacity(PARALLEL_READERS);
+        for _ in 1..PARALLEL_READERS {
+            let listener = &first.listener;
+            readers.push(Self {
+                listener: Listener {
+                    path: listener.path.clone(),
+                    identity: listener.identity.clone(),
+                    listening: create_instance(&listener.path, &listener.identity, false)?,
+                },
+            });
+        }
+        readers.push(first);
+        Ok(readers)
     }
 
     /// Waits for one connection, then reads a bounded request. Run this off the UI thread.

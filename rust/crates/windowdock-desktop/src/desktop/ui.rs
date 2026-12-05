@@ -12,10 +12,10 @@ use windows_sys::Win32::{
         Controls::{DRAWITEMSTRUCT, ODS_FOCUS, ODS_SELECTED},
         WindowsAndMessaging::{
             AppendMenuW, BS_OWNERDRAW, CreatePopupMenu, CreateWindowExW, DestroyMenu,
-            DestroyWindow, GetWindowRect, MB_ICONERROR, MB_OK, MF_GRAYED, MF_STRING, MessageBoxW,
-            SW_HIDE, SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos, ShowWindow,
-            TPM_LEFTALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx,
-            WS_CHILD, WS_TABSTOP,
+            DestroyWindow, GetWindowRect, HMENU, MB_ICONERROR, MB_OK, MF_GRAYED, MF_POPUP,
+            MF_STRING, MessageBoxW, SW_HIDE, SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW,
+            SetWindowPos, ShowWindow, TPM_LEFTALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTALIGN,
+            TPM_RIGHTBUTTON, TrackPopupMenuEx, WS_CHILD, WS_TABSTOP,
         },
     },
 };
@@ -331,43 +331,144 @@ pub(super) fn popup(
     anchor: HWND,
     labels: impl IntoIterator<Item = (String, bool)>,
 ) -> Option<usize> {
-    // SAFETY: Creates a menu owned solely by this function.
-    let menu = unsafe { CreatePopupMenu() };
-    if menu.is_null() {
-        return None;
-    }
+    let menu = PopupMenu::new()?;
     let mut count = 0;
     for (index, (label, enabled)) in labels.into_iter().enumerate() {
-        let label = wide(&label.replace('&', "&&"));
-        let flags = MF_STRING | if enabled { 0 } else { MF_GRAYED };
-        // SAFETY: The valid menu copies the terminated label for this call.
-        if unsafe { AppendMenuW(menu, flags, index + 1, label.as_ptr()) } == 0 {
+        if !menu.append(&label, index + 1, if enabled { 0 } else { MF_GRAYED }) {
             break;
         }
         count += 1;
     }
-    let mut rect = RECT::default();
-    // SAFETY: The owner and anchor are on the current thread. The RECT pointer outlives the read.
-    let selected = unsafe {
-        let selected = if count > 0 && GetWindowRect(anchor, &mut rect) != 0 {
+    if count == 0 {
+        return None;
+    }
+    menu.select(owner, anchor, false)
+        .filter(|index| *index < count)
+}
+
+pub(super) enum MenuItem<T> {
+    Command(String, bool, T),
+    Branch(String, Vec<Self>),
+}
+
+pub(super) fn popup_tree<T>(owner: HWND, anchor: HWND, items: Vec<MenuItem<T>>) -> Option<T> {
+    let mut actions = Vec::new();
+    let menu = build_menu(items, &mut actions)?;
+    let index = menu.select(owner, anchor, true)?;
+    (index < actions.len()).then(|| actions.swap_remove(index))
+}
+
+fn build_menu<T>(items: Vec<MenuItem<T>>, actions: &mut Vec<T>) -> Option<PopupMenu> {
+    let menu = PopupMenu::new()?;
+    for item in items {
+        match item {
+            MenuItem::Command(label, enabled, action) => {
+                if !menu.append(
+                    &label,
+                    actions.len() + 1,
+                    if enabled { 0 } else { MF_GRAYED },
+                ) {
+                    return None;
+                }
+                actions.push(action);
+            }
+            MenuItem::Branch(label, items) => {
+                let mut submenu = build_menu(items, actions)?;
+                if !menu.append(&label, submenu.0 as usize, MF_POPUP) {
+                    return None;
+                }
+                // The parent now owns the submenu and releases it in DestroyMenu.
+                submenu.0 = null_mut();
+            }
+        }
+    }
+    Some(menu)
+}
+
+struct PopupMenu(HMENU);
+
+impl PopupMenu {
+    fn new() -> Option<Self> {
+        // SAFETY: The resulting menu is owned by this value until it is attached to a parent.
+        let menu = unsafe { CreatePopupMenu() };
+        (!menu.is_null()).then_some(Self(menu))
+    }
+
+    fn append(&self, label: &str, id: usize, flags: u32) -> bool {
+        let label = wide(&label.replace('&', "&&"));
+        // SAFETY: The menu is live and copies the terminated label. For MF_POPUP, id is a
+        // live menu that the caller relinquishes after a successful append.
+        unsafe { AppendMenuW(self.0, MF_STRING | flags, id, label.as_ptr()) != 0 }
+    }
+
+    fn select(&self, owner: HWND, anchor: HWND, align_right: bool) -> Option<usize> {
+        let mut rect = RECT::default();
+        // SAFETY: Owner and anchor are on the current thread. The menu and RECT stay live.
+        let selected = unsafe {
+            if GetWindowRect(anchor, &mut rect) == 0 {
+                return None;
+            }
+            let (align, x) = if align_right {
+                (TPM_RIGHTALIGN, rect.right)
+            } else {
+                (TPM_LEFTALIGN, rect.left)
+            };
             TrackPopupMenuEx(
-                menu,
-                TPM_LEFTALIGN | TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
-                rect.left,
+                self.0,
+                align | TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+                x,
                 rect.bottom,
                 owner,
                 std::ptr::null(),
             )
-        } else {
-            0
         };
-        DestroyMenu(menu);
-        selected
+        usize::try_from(selected).ok()?.checked_sub(1)
+    }
+}
+
+impl Drop for PopupMenu {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: This value uniquely owns the menu and its attached submenus.
+            unsafe { DestroyMenu(self.0) };
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn native_submenus_keep_unique_command_ids_and_are_destroyed_with_the_parent() {
+    use MenuItem::{Branch, Command};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetMenuItemID, GetMenuState, GetSubMenu, IsMenu, MF_BYPOSITION,
     };
-    usize::try_from(selected)
-        .ok()
-        .filter(|value| *value <= count)?
-        .checked_sub(1)
+
+    let items = vec![
+        Command("Collect".into(), true, "collect"),
+        Branch(
+            "Workspaces".into(),
+            vec![Command("Restore".into(), false, "restore")],
+        ),
+        Command("Help".into(), true, "help"),
+    ];
+    let mut actions = Vec::new();
+    let menu = build_menu(items, &mut actions).unwrap();
+    // SAFETY: These queries use the live menus created on this thread. IsMenu also accepts
+    // a destroyed handle and reports that it no longer identifies a menu.
+    unsafe {
+        let submenu = GetSubMenu(menu.0, 1);
+        assert_ne!(IsMenu(submenu), 0);
+        assert_eq!(GetMenuItemID(menu.0, 0), 1);
+        assert_eq!(GetMenuItemID(submenu, 0), 2);
+        assert_eq!(GetMenuItemID(menu.0, 2), 3);
+        assert_eq!(
+            GetMenuState(submenu, 0, MF_BYPOSITION) & MF_GRAYED,
+            MF_GRAYED
+        );
+        assert_eq!(actions, ["collect", "restore", "help"]);
+        drop(menu);
+        assert_eq!(IsMenu(submenu), 0);
+    }
 }
 
 pub(super) fn redraw(window: HWND) {

@@ -53,6 +53,37 @@ fn remove_scratch(path: &Path) {
 }
 
 #[test]
+fn the_initial_workspace_name_follows_the_locale_and_saved_names_survive() {
+    let fixture = Scratch::new();
+    let localized = fixture.store().with_default_workspace("Агенты");
+    let mut profile = localized.load().unwrap().profile;
+    assert_eq!(profile.settings.current().name, "Агенты");
+
+    profile.settings.workspaces[0].name = "My agents".into();
+    localized.save(&profile).unwrap();
+    let japanese = fixture.store().with_default_workspace("エージェント");
+    assert_eq!(
+        japanese.load().unwrap().profile.settings.current().name,
+        "My agents"
+    );
+
+    japanese
+        .queue_reset(ResetOptions::ALL, &HashSet::new())
+        .unwrap();
+    assert_eq!(japanese.apply_pending_reset().unwrap(), ResetOptions::ALL);
+    assert_eq!(
+        japanese.load().unwrap().profile.settings.current().name,
+        "エージェント"
+    );
+
+    fixture.write("settings.json", &json!({"Version": 4, "Workspaces": []}));
+    assert_eq!(
+        japanese.load().unwrap().profile.settings.current().name,
+        "エージェント"
+    );
+}
+
+#[test]
 fn v4_profile_preserves_roles_slots_appearance_and_unrecognized_data() {
     let fixture = Scratch::new();
     let now = now_utc_ticks();

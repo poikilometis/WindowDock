@@ -3,22 +3,29 @@ use std::{
     collections::HashMap,
     io,
     ptr::null,
-    sync::mpsc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering as AtomicOrdering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
 
 use windowdock_agent::{InboxEntry, Provider, Status, current_ticks, session_key};
+use windowdock_profile::SavedPanel;
 use windowdock_projects::read_projects;
-use windowdock_windows::{TerminalWindow, WindowHandle, focus_terminal_pane, terminal_single_pane};
+use windowdock_windows::{
+    TerminalWindow, WindowCandidate, WindowHandle, focus_terminal_pane, foreground_window,
+    terminal_single_pane,
+};
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM},
         UI::{
             Shell::ShellExecuteW,
             WindowsAndMessaging::{
-                GetForegroundWindow, IsIconic, KillTimer, PostMessageW, SW_RESTORE, SW_SHOW,
-                SetTimer, ShowWindow,
+                IsIconic, KillTimer, PostMessageW, SW_RESTORE, SW_SHOW, SetTimer, ShowWindow,
             },
         },
     },
@@ -36,10 +43,35 @@ use crate::desktop::{
 pub(in crate::desktop) const HIGHLIGHT_TIMER: usize = 2;
 const HIGHLIGHT_TIME: Duration = Duration::from_secs(4);
 
-pub(super) struct TerminalActivation {
+const FOREGROUND_TIMEOUT: Duration = Duration::from_millis(500);
+const FOREGROUND_POLL: Duration = Duration::from_millis(25);
+
+pub(super) struct AgentActivation {
     result: mpsc::Receiver<io::Result<bool>>,
+    request: AgentNavigation,
+    target: AgentTarget,
+    cancelled: Arc<AtomicBool>,
+    previous_foreground: Option<WindowHandle>,
+    queued: Option<AgentNavigation>,
+}
+
+struct AgentTarget {
+    window: WindowCandidate,
+    workspace: String,
+    owner: Option<WindowHandle>,
+    terminal: TerminalRoute,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum TerminalRoute {
+    Window,
+    SinglePane,
+    Pane { tab: String, index: u32 },
+}
+
+struct AgentNavigation {
     panel: String,
-    handle: WindowHandle,
+    key: String,
     inbox_id: Option<String>,
     hook_test: Option<String>,
 }
@@ -47,7 +79,7 @@ pub(super) struct TerminalActivation {
 impl Desktop {
     pub(in crate::desktop) fn update_agent_events(&mut self) {
         self.poll_terminal_ui();
-        self.finish_terminal_activation();
+        self.finish_agent_activation();
         let Some(agents) = &mut self.agents else {
             return;
         };
@@ -94,6 +126,7 @@ impl Desktop {
         };
         let now = current_ticks();
         let unread = agents.inbox.unread(now).count();
+        self.toolbar_extras.unread = unread;
         let label = if unread == 0 {
             self.locale.get("Workflow.AgentActivity").to_owned()
         } else {
@@ -612,6 +645,21 @@ impl Desktop {
         inbox_id: Option<&str>,
         hook_test: Option<&str>,
     ) {
+        if let Some(active) = &mut self.agent_activation {
+            active.cancelled.store(true, AtomicOrdering::Relaxed);
+            let superseded = active.queued.replace(AgentNavigation {
+                panel: id.to_owned(),
+                key: key.to_owned(),
+                inbox_id: inbox_id.map(str::to_owned),
+                hook_test: hook_test.map(str::to_owned),
+            });
+            if let Some(test) = superseded.and_then(|route| route.hook_test)
+                && Some(test.as_str()) != hook_test
+            {
+                self.set_hook_test_state(&test, TestState::TargetUnavailable);
+            }
+            return;
+        }
         if let Some(problem) = self.conversation_recovery_problem(id, key) {
             self.agent_navigation_error(hook_test, problem);
             return;
@@ -633,24 +681,18 @@ impl Desktop {
         };
         let workspace = panel.workspace_id.clone();
         let linked = panel.linked;
-        let needs_exact_terminal_pane =
-            panel.class_name == "CASCADIA_HOSTING_WINDOW_CLASS" && !key.starts_with("panel:");
-        let terminal = needs_exact_terminal_pane.then(|| {
-            (
-                panel.process_id,
-                panel.process_start_ticks as u64,
-                panel
-                    .terminal_targets
-                    .iter()
-                    .find(|target| target["Key"].as_str() == Some(key))
-                    .and_then(|target| {
-                        let name = target["Tab"].as_str()?.to_owned();
-                        let pane =
-                            u32::try_from(target["Pane"].as_u64().unwrap_or_default()).ok()?;
-                        Some((name, pane))
-                    }),
-            )
-        });
+        let terminal = terminal_route(panel, key);
+        let Some(candidate) = self
+            .session
+            .linked
+            .get(&handle)
+            .or_else(|| self.session.host.docked_candidate(handle))
+            .filter(|candidate| same_panel_window(panel, candidate) && candidate.is_alive())
+            .cloned()
+        else {
+            self.agent_navigation_error(hook_test, "AgentInbox.TargetMissing");
+            return;
+        };
         self.card.take();
         self.set_status(String::new());
         self.session.select(&workspace);
@@ -680,46 +722,71 @@ impl Desktop {
                 self.sync();
             }
         }
-        if !self.session.activate(handle).unwrap_or(false) {
-            self.agent_navigation_error(hook_test, "AgentInbox.TargetUnavailable");
+        let request = AgentNavigation {
+            panel: id.to_owned(),
+            key: key.to_owned(),
+            inbox_id: inbox_id.map(str::to_owned),
+            hook_test: hook_test.map(str::to_owned),
+        };
+        let target = AgentTarget {
+            window: candidate,
+            workspace,
+            owner: self.session.host.workspace_host(handle),
+            terminal,
+        };
+        self.start_agent_activation(request, target);
+    }
+
+    fn start_agent_activation(&mut self, request: AgentNavigation, target: AgentTarget) {
+        if !self.agent_target_is_current(&request, &target)
+            || !self.agent_inbox_is_current(&request)
+        {
+            self.agent_navigation_error(
+                request.hook_test.as_deref(),
+                "AgentInbox.TargetUnavailable",
+            );
             return;
         }
-        if let Some((pid, ticks, target)) = terminal {
-            let (send, receive) = mpsc::sync_channel(1);
-            let window = self.window as isize;
-            let started = thread::Builder::new()
-                .name("windowdock-terminal-focus".into())
-                .spawn(move || {
-                    let result = TerminalWindow::verify(handle, pid, ticks).and_then(|terminal| {
-                        if let Some((tab, pane)) = target {
-                            focus_terminal_pane(&terminal, &tab, pane).map(|()| true)
-                        } else {
-                            terminal_single_pane(&terminal)
-                        }
-                    });
-                    if send.send(result).is_ok() {
-                        // SAFETY: Posts a scalar wake-up message after the bounded worker returns.
-                        unsafe {
-                            PostMessageW(window as HWND, AGENT_EVENTS, 0, 0);
-                        }
-                    }
-                });
-            if started.is_err() {
-                self.agent_navigation_error(hook_test, "AgentInbox.TargetUnavailable");
-            } else {
-                self.terminal_activation = Some(TerminalActivation {
-                    result: receive,
-                    panel: id.to_owned(),
-                    handle,
-                    inbox_id: inbox_id.map(str::to_owned),
-                    hook_test: hook_test.map(str::to_owned),
-                });
-            }
+        let previous_foreground = foreground_window();
+        // SetForegroundWindow can return before the other input queue activates.
+        // Keep the original request and observe the actual foreground on a worker.
+        if self.session.activate(target.window.handle).is_err() {
+            self.agent_navigation_error(
+                request.hook_test.as_deref(),
+                "AgentInbox.TargetUnavailable",
+            );
+            return;
+        }
+        let deadline = Instant::now() + FOREGROUND_TIMEOUT;
+        let (send, result) = mpsc::sync_channel(1);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let cancel = Arc::clone(&cancelled);
+        let candidate = target.window.clone();
+        let route = target.terminal.clone();
+        let window = self.window as isize;
+        let started = thread::Builder::new()
+            .name("windowdock-agent-focus".into())
+            .spawn(move || {
+                let result = observe_agent_focus(&candidate, &route, &cancel, deadline);
+                if send.send(result).is_ok() {
+                    // SAFETY: Post a scalar wake-up to the live UI waiting for this result.
+                    unsafe { PostMessageW(window as HWND, AGENT_EVENTS, 0, 0) };
+                }
+            });
+        if started.is_err() {
+            self.agent_navigation_error(
+                request.hook_test.as_deref(),
+                "AgentInbox.TargetUnavailable",
+            );
         } else {
-            self.confirm_agent_open(id, inbox_id);
-            if let Some(test) = hook_test {
-                self.set_hook_test_state(test, TestState::TargetOpened);
-            }
+            self.agent_activation = Some(AgentActivation {
+                result,
+                request,
+                target,
+                cancelled,
+                previous_foreground,
+                queued: None,
+            });
         }
     }
 
@@ -731,36 +798,110 @@ impl Desktop {
         }
     }
 
-    fn finish_terminal_activation(&mut self) {
-        let Some(pending) = self.terminal_activation.take() else {
+    pub(super) fn cancel_agent_activation_if_changed(&mut self) {
+        if let Some(active) = &self.agent_activation
+            && !self.agent_target_is_current(&active.request, &active.target)
+        {
+            self.cancel_agent_activation();
+        }
+    }
+
+    pub(super) fn cancel_agent_activation(&mut self) {
+        if let Some(active) = &mut self.agent_activation {
+            active.cancelled.store(true, AtomicOrdering::Relaxed);
+            active.queued = None;
+        }
+    }
+
+    fn agent_target_is_current(&self, request: &AgentNavigation, target: &AgentTarget) -> bool {
+        let session = &self.session;
+        let handle = target.window.handle;
+        session.profile.settings.selected_workspace == target.workspace
+            && session
+                .profile
+                .settings
+                .workspace(&target.workspace)
+                .is_some_and(|tab| tab.active_panel_id.as_deref() == Some(request.panel.as_str()))
+            && session.live.get(&request.panel) == Some(&handle)
+            && session.host.workspace_host(handle) == target.owner
+            && session.native_alive(handle)
+            && target.window.is_alive()
+            && session.profile.groups.panels.iter().any(|panel| {
+                panel.id == request.panel
+                    && panel.workspace_id == target.workspace
+                    && same_panel_window(panel, &target.window)
+                    && terminal_route(panel, &request.key) == target.terminal
+            })
+    }
+
+    fn agent_inbox_is_current(&self, request: &AgentNavigation) -> bool {
+        request.inbox_id.as_ref().is_none_or(|id| {
+            self.agents
+                .as_ref()
+                .and_then(|agents| {
+                    let entry = agents
+                        .inbox
+                        .recent(current_ticks())
+                        .find(|entry| &entry.id == id && entry.key == request.key)?;
+                    agents.route(&self.session, entry)
+                })
+                .as_deref()
+                == Some(request.panel.as_str())
+        })
+    }
+
+    fn finish_agent_activation(&mut self) {
+        let Some(pending) = self.agent_activation.take() else {
             return;
         };
         let result = match pending.result.try_recv() {
             Ok(result) => result,
             Err(mpsc::TryRecvError::Empty) => {
-                self.terminal_activation = Some(pending);
+                self.agent_activation = Some(pending);
                 return;
             }
             Err(mpsc::TryRecvError::Disconnected) => {
-                Err(io::Error::other("Terminal reader stopped"))
+                Err(io::Error::other("Agent focus worker stopped"))
             }
         };
-        if !self.session.native_alive(pending.handle) {
-            if let Some(test) = &pending.hook_test {
+        // A terminal worker can still select a pane until its result arrives. Start
+        // a superseding request only now so an older click cannot refocus the terminal.
+        let current = self.agent_target_is_current(&pending.request, &pending.target);
+        if current && let Some(next) = pending.queued {
+            if let Some(test) = &pending.request.hook_test
+                && Some(test) != next.hook_test.as_ref()
+            {
+                self.set_hook_test_state(test, TestState::TargetUnavailable);
+            }
+            self.navigate_to_agent(
+                &next.panel,
+                &next.key,
+                next.inbox_id.as_deref(),
+                next.hook_test.as_deref(),
+            );
+            return;
+        }
+        if pending.cancelled.load(AtomicOrdering::Relaxed)
+            || !current
+            || !self.agent_inbox_is_current(&pending.request)
+        {
+            if let Some(test) = &pending.request.hook_test {
                 self.set_hook_test_state(test, TestState::TargetUnavailable);
             }
             return;
         }
-        // SAFETY: GetForegroundWindow returns a scalar handle. It is not dereferenced.
-        if unsafe { GetForegroundWindow() } != pending.handle.0 as HWND {
-            if let Some(test) = &pending.hook_test {
+        let foreground = foreground_window();
+        if foreground != Some(pending.target.window.handle) {
+            if let Some(test) = &pending.request.hook_test {
                 self.set_hook_test_state(test, TestState::TargetUnavailable);
+            } else if result.is_err() && foreground == pending.previous_foreground {
+                self.show_agent_issue("AgentInbox.TargetUnavailable");
             }
             return;
         }
-        if let Some(test) = &pending.hook_test {
+        if let Some(test) = &pending.request.hook_test {
             let state = if matches!(result, Ok(true)) {
-                self.confirm_agent_open(&pending.panel, None);
+                self.confirm_agent_open(&pending.request.panel, None);
                 TestState::TargetOpened
             } else {
                 TestState::TerminalTargetUnavailable
@@ -769,7 +910,9 @@ impl Desktop {
             return;
         }
         match result {
-            Ok(true) => self.confirm_agent_open(&pending.panel, pending.inbox_id.as_deref()),
+            Ok(true) => {
+                self.confirm_agent_open(&pending.request.panel, pending.request.inbox_id.as_deref())
+            }
             Ok(false) => self.show_agent_issue("AgentInbox.TargetNeedsSetup"),
             Err(_) => self.show_agent_issue("AgentInbox.TargetUnavailable"),
         }
@@ -835,5 +978,124 @@ impl Desktop {
         palette.border = u32::from_le_bytes([blend(0), blend(1), blend(2), 0]);
         palette.focus = palette.border;
         palette
+    }
+}
+
+fn same_panel_window(panel: &SavedPanel, window: &WindowCandidate) -> bool {
+    panel.handle == window.handle.0 as i64
+        && panel.process_id == window.process_id
+        && u64::try_from(panel.process_start_ticks).ok() == Some(window.process_start_ticks)
+        && panel.class_name == window.class_name
+}
+
+fn terminal_route(panel: &SavedPanel, key: &str) -> TerminalRoute {
+    if panel.class_name != "CASCADIA_HOSTING_WINDOW_CLASS" || key.starts_with("panel:") {
+        return TerminalRoute::Window;
+    }
+    panel
+        .terminal_targets
+        .iter()
+        .find(|target| target["Key"].as_str() == Some(key))
+        .and_then(|target| {
+            let tab = target["Tab"].as_str()?.to_owned();
+            let index = u32::try_from(target["Pane"].as_u64().unwrap_or_default()).ok()?;
+            Some(TerminalRoute::Pane { tab, index })
+        })
+        .unwrap_or(TerminalRoute::SinglePane)
+}
+
+fn observe_agent_focus(
+    candidate: &WindowCandidate,
+    route: &TerminalRoute,
+    cancelled: &AtomicBool,
+    deadline: Instant,
+) -> io::Result<bool> {
+    wait_for_foreground(deadline, || {
+        if cancelled.load(AtomicOrdering::Relaxed) {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "Agent focus was cancelled.",
+            ));
+        }
+        if !candidate.is_alive() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "The agent window is no longer available.",
+            ));
+        }
+        Ok(foreground_window() == Some(candidate.handle))
+    })?;
+    if cancelled.load(AtomicOrdering::Relaxed) {
+        return Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "Agent focus was cancelled.",
+        ));
+    }
+    let terminal = || {
+        TerminalWindow::verify(
+            candidate.handle,
+            candidate.process_id,
+            candidate.process_start_ticks,
+        )
+    };
+    match route {
+        TerminalRoute::Window => Ok(true),
+        TerminalRoute::SinglePane => terminal_single_pane(&terminal()?),
+        TerminalRoute::Pane { tab, index } => {
+            focus_terminal_pane(&terminal()?, tab, *index).map(|()| true)
+        }
+    }
+}
+
+fn wait_for_foreground(
+    deadline: Instant,
+    mut observed: impl FnMut() -> io::Result<bool>,
+) -> io::Result<()> {
+    while Instant::now() < deadline {
+        if observed()? {
+            return Ok(());
+        }
+        thread::sleep(FOREGROUND_POLL.min(deadline.saturating_duration_since(Instant::now())));
+    }
+    Err(io::Error::new(
+        io::ErrorKind::TimedOut,
+        "The agent window did not become the foreground.",
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waits_for_a_delayed_foreground_change() {
+        let mut observations = 0;
+        wait_for_foreground(Instant::now() + FOREGROUND_TIMEOUT, || {
+            observations += 1;
+            Ok(observations == 2)
+        })
+        .unwrap();
+        assert_eq!(observations, 2);
+    }
+
+    #[test]
+    fn rejects_a_destroyed_or_cancelled_window_without_using_the_rest_of_the_timeout() {
+        for error in [io::ErrorKind::NotFound, io::ErrorKind::Interrupted] {
+            let mut observations = 0;
+            let result = wait_for_foreground(Instant::now() + FOREGROUND_TIMEOUT, || {
+                observations += 1;
+                Err(error.into())
+            });
+            assert_eq!(result.unwrap_err().kind(), error);
+            assert_eq!(observations, 1);
+        }
+    }
+
+    #[test]
+    fn an_expired_foreground_request_cannot_be_confirmed() {
+        let result = wait_for_foreground(Instant::now(), || {
+            panic!("expired focus request must not be observed again");
+        });
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
     }
 }

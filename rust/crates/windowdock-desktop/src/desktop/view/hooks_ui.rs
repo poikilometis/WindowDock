@@ -1,6 +1,10 @@
 mod diagnostics;
+mod sessions;
 
-use std::{io, path::PathBuf};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 
 use windowdock_hook_setup::{HookAction, HookSetup, Provider};
 use windows_sys::Win32::Foundation::HWND;
@@ -13,6 +17,15 @@ use crate::{
 
 impl Desktop {
     pub(super) fn hook_setup_menu(&mut self, anchor: HWND) -> io::Result<bool> {
+        self.hook_setup_menu_in(self.window, anchor, None)
+    }
+
+    pub(super) fn hook_setup_menu_in(
+        &mut self,
+        owner: HWND,
+        anchor: HWND,
+        panel_id: Option<&str>,
+    ) -> io::Result<bool> {
         let last = self
             .session
             .profile
@@ -20,21 +33,68 @@ impl Desktop {
             .last_hook_project
             .as_ref()
             .map(PathBuf::from)
-            .filter(|path| path.is_dir());
-        let folder_label = self.locale.get("AgentIntegrations.SelectAProjectFolder");
+            .filter(|path| usable_project(path));
+        let panel = panel_id.and_then(|id| {
+            self.session
+                .profile
+                .groups
+                .panels
+                .iter()
+                .find(|panel| panel.id == id)
+        });
+        let working = panel
+            .and_then(|panel| panel.project_directory.as_deref())
+            .map(PathBuf::from)
+            .filter(|path| usable_project(path));
+        let mut folders = working.into_iter().collect::<Vec<_>>();
+        if let Some(last) = last
+            && !folders
+                .iter()
+                .any(|folder| crate::desktop::agents::same_project(folder, &last))
+        {
+            folders.push(last);
+        }
+        let folder_label = self
+            .locale
+            .get("AgentIntegrations.SelectAProjectFolder")
+            .to_owned();
+        let folder_help = panel.map_or_else(
+            || folder_label.clone(),
+            |panel| {
+                let caption = if panel.alias.is_empty() {
+                    &panel.title
+                } else {
+                    &panel.alias
+                };
+                self.locale
+                    .get("SessionDialogs.SetupForPanelSelectTheProjectFolder")
+                    .replace("{0}", caption)
+            },
+        );
         let remember = self.session.profile.settings.remember_agent_sessions;
         let remember_label = self.locale.get("Recovery.RememberAgentSessions");
-        let entries = [(
-            format!("{}{remember_label}", if remember { "✓ " } else { "" }),
-            true,
-        )]
+        let entries = [
+            (
+                format!("{}{remember_label}", if remember { "✓ " } else { "" }),
+                true,
+            ),
+            (
+                self.locale.get("SessionDialogs.Sessions").to_owned(),
+                self.agents.is_some(),
+            ),
+        ]
         .into_iter()
-        .chain(last.iter().map(|path| (path.display().to_string(), true)))
-        .chain([(folder_label.to_owned(), true)]);
-        let project = match popup(self.window, anchor, entries) {
+        .chain(
+            folders
+                .iter()
+                .map(|path| (path.display().to_string(), true)),
+        )
+        .chain([(folder_label, true)]);
+        let project = match popup(owner, anchor, entries) {
             Some(0) => return self.remember_agent_conversations(!remember),
-            Some(1) if last.is_some() => last,
-            Some(_) => pick_directory(self.window, folder_label)?,
+            Some(1) => return self.hook_sessions_menu(owner, anchor, panel_id),
+            Some(index) if index - 2 < folders.len() => Some(folders[index - 2].clone()),
+            Some(_) => pick_directory(owner, &folder_help)?,
             None => None,
         };
         let Some(project) = project else {
@@ -43,7 +103,7 @@ impl Desktop {
         let choices = Provider::ALL
             .iter()
             .map(|provider| (provider.name().to_owned(), true));
-        let Some(provider) = popup(self.window, anchor, choices)
+        let Some(provider) = popup(owner, anchor, choices)
             .and_then(|index| Provider::ALL.get(index))
             .copied()
         else {
@@ -64,7 +124,7 @@ impl Desktop {
                 key != "HookTest.Title" || self.agents.is_some(),
             )
         });
-        match popup(self.window, anchor, labels) {
+        match popup(owner, anchor, labels) {
             Some(action @ (0 | 1)) => {
                 let intent = if action == 0 {
                     ensure_hook_manifest()?;
@@ -98,7 +158,7 @@ impl Desktop {
                 text.push_str("\n\n");
                 text.push_str(&setup.callback_preview(provider));
                 show_readonly_text(
-                    self.window,
+                    owner,
                     self.locale,
                     &format!(
                         "{} · {}",
@@ -108,7 +168,7 @@ impl Desktop {
                     &text,
                 )?;
             }
-            Some(3) => self.hook_test_dialog(&setup, &project, provider)?,
+            Some(3) => self.hook_test_dialog(owner, &setup, &project, provider, panel_id)?,
             _ => return Ok(false),
         }
         self.session.profile.settings.last_hook_project =
@@ -144,4 +204,8 @@ impl Desktop {
         self.session.save()?;
         Ok(false)
     }
+}
+
+fn usable_project(path: &Path) -> bool {
+    path.is_absolute() && path.is_dir()
 }

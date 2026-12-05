@@ -51,6 +51,8 @@ fn test_executable() -> PathBuf {
 }
 #[path = "desktop/task.rs"]
 mod task;
+#[path = "desktop/toolbar.rs"]
+mod toolbar;
 
 struct App {
     process: Child,

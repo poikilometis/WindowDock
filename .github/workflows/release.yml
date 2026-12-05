@@ -10,8 +10,8 @@ concurrency:
 jobs:
   validate:
     name: Validate release tag
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
+    runs-on: windows-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,9 +21,9 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
-          if ($env:RELEASE_TAG -notmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:alpha|beta|rc)\.(0|[1-9]\d*))?$' -or $env:RELEASE_TAG -ne "v$version") {
-            throw 'The release tag must exactly match Directory.Build.props.'
+          $version = ./tools/Get-WorkspaceVersion.ps1
+          if ($env:RELEASE_TAG -cne "v$version") {
+            throw 'The release tag must exactly match the version in Cargo.toml.'
           }
   checks:
     name: Release checks
@@ -36,8 +36,8 @@ jobs:
   publish:
     name: Publish GitHub release
     needs: checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: windows-latest
+    timeout-minutes: 10
     environment:
       name: github-release
       url: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
@@ -56,12 +56,16 @@ jobs:
           path: dist
       - name: Verify assets and checksums
         run: |
-          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
-          foreach ($suffix in @('win-x64', 'source')) {
+          $version = ./tools/Get-WorkspaceVersion.ps1
+          foreach ($suffix in @('rust-win-x64', 'source')) {
             $asset = "WindowDock-$version-$suffix.zip"
             $path = Join-Path dist $asset
-            $expected = (Get-Content "$path.sha256" -Raw).Trim().Split(' ')[0]
-            if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw "Checksum mismatch: $asset" }
+            $checksum = (Get-Content -LiteralPath "$path.sha256" -Raw).Trim() -split '\s+', 2
+            if ($checksum.Count -ne 2 -or $checksum[0] -cnotmatch '^[0-9a-f]{64}$' -or
+                $checksum[1] -cne $asset -or
+                (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ine $checksum[0]) {
+              throw "Checksum mismatch: $asset"
+            }
           }
           ./tools/Get-ReleaseNotes.ps1 -OutputPath ./artifacts/release-notes.md
       - name: Publish the verified release
@@ -70,7 +74,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          $files = Get-ChildItem dist -File | Where-Object Extension -in '.zip', '.sha256' | Select-Object -ExpandProperty FullName
+          $version = ./tools/Get-WorkspaceVersion.ps1
+          $files = foreach ($suffix in @('rust-win-x64', 'source')) {
+            $zip = Join-Path dist "WindowDock-$version-$suffix.zip"
+            (Get-Item -LiteralPath $zip, "$zip.sha256").FullName
+          }
           $existing = gh release view $env:RELEASE_TAG --json isDraft 2>$null
           if ($LASTEXITCODE -eq 0) { throw 'A release already exists for this tag; published assets are immutable.' }
           $channel = @('--latest')

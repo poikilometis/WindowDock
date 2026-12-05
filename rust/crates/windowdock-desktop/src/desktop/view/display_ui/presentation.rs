@@ -308,6 +308,17 @@ impl Desktop {
                 self.locale.get("MainWindowCommands.CloseTab").to_owned(),
                 has_windows || self.session.profile.settings.workspaces.len() > 1,
             ),
+            (
+                self.locale.get("MainWindowCommands.Rename").to_owned(),
+                true,
+            ),
+            (
+                self.locale
+                    .get("MainWindowCommands.TabBackground")
+                    .to_owned(),
+                true,
+            ),
+            (self.locale.get("Surface.Colors").to_owned(), true),
         ];
         let choices = entries
             .into_iter()
@@ -378,6 +389,9 @@ impl Desktop {
             }
             Some(4) if tab_actions => return self.release_tab(id, false),
             Some(5) if tab_actions => return self.release_tab(id, true),
+            Some(6) if tab_actions => return self.rename_workspace(self.window, id),
+            Some(7) if tab_actions => return self.edit_tab_background(id),
+            Some(8) if tab_actions => return self.edit_tab_surface(id),
             _ => {}
         }
         Ok(false)
@@ -586,6 +600,10 @@ impl Desktop {
                 ),
                 true,
             ),
+            (
+                self.locale.get("MainWindowCommands.SetUpHooks").to_owned(),
+                true,
+            ),
         ];
         // SAFETY: The control ID came from a live child of this checked workspace host.
         let anchor = unsafe { GetDlgItem(host, i32::from(command)) };
@@ -627,6 +645,7 @@ impl Desktop {
                 Ok(false)
             }
             Some(8) => self.toggle_pinned_panel(&panel.id),
+            Some(9) => self.hook_setup_menu_in(host, anchor, Some(&panel.id)),
             _ => Ok(false),
         }
     }

@@ -15,7 +15,7 @@ use windows_sys::Win32::{
 use super::{Desktop, Pane};
 use crate::desktop::{
     appearance::{APPEARANCE_TIMER, Brush, FRAME_MS, Theme, colorref, from_colorref},
-    ui::{Palette, popup, redraw},
+    ui::{Palette, redraw},
 };
 
 pub(in crate::desktop) use picker::THEME_ACTION;
@@ -137,42 +137,11 @@ impl Desktop {
         Ok(true)
     }
 
-    pub(super) fn appearance_menu(&mut self, anchor: HWND) -> io::Result<bool> {
-        let current = &self.session.profile.settings.current().name;
-        let rows = STYLE_ACTIONS.iter().enumerate().map(|(index, key)| {
-            let label = self.locale.get(key);
-            (
-                if index == 5 {
-                    format!("{label} · {current}")
-                } else {
-                    label.to_owned()
-                },
-                true,
-            )
-        });
-        if let Some(index) = popup(self.window, anchor, rows) {
-            return self.style_action(index);
-        }
-        Ok(false)
-    }
-
-    fn style_action(&mut self, index: usize) -> io::Result<bool> {
+    pub(super) fn style_action(&mut self, index: usize) -> io::Result<bool> {
         match index {
             0 => self.open_theme_picker(),
             1 => {
-                let tab = self.session.profile.settings.current();
-                let id = tab.id.clone();
-                let Some(background) = editor::edit_background(self.window, self.locale, tab)?
-                else {
-                    return Ok(false);
-                };
-                if let Some(tab) = self.session.profile.settings.workspace_mut(&id) {
-                    tab.background_mode = background.mode;
-                    tab.background_path = background.path;
-                    tab.background_color = background.color.0 as i32;
-                    self.session.changed();
-                }
-                Ok(true)
+                self.edit_tab_background(&self.session.profile.settings.selected_workspace.clone())
             }
             2 => self.edit_surface(self.window, Target::Header),
             3 => self.edit_surface(self.window, Target::Windows),
@@ -192,6 +161,22 @@ impl Desktop {
 
     pub(super) fn edit_tab_surface(&mut self, tab: &str) -> io::Result<bool> {
         self.edit_surface(self.window, Target::Tab(tab.to_owned()))
+    }
+
+    pub(super) fn edit_tab_background(&mut self, id: &str) -> io::Result<bool> {
+        let Some(tab) = self.session.profile.settings.workspace(id) else {
+            return Ok(false);
+        };
+        let Some(background) = editor::edit_background(self.window, self.locale, tab)? else {
+            return Ok(false);
+        };
+        if let Some(tab) = self.session.profile.settings.workspace_mut(id) {
+            tab.background_mode = background.mode;
+            tab.background_path = background.path;
+            tab.background_color = background.color.0 as i32;
+            self.session.changed();
+        }
+        Ok(true)
     }
 
     fn open_theme_picker(&mut self) -> io::Result<bool> {

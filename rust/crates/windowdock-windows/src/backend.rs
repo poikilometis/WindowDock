@@ -262,6 +262,14 @@ impl DockHost {
             .is_some_and(|record| record.owned_by(record.dock_host.hwnd()))
     }
 
+    /// The original identity of the window still owned by this dock host.
+    pub fn docked_candidate(&self, window: WindowHandle) -> Option<&WindowCandidate> {
+        self.windows
+            .get(&window)
+            .filter(|record| record.owned_by(record.dock_host.hwnd()))
+            .map(|record| &record.candidate)
+    }
+
     pub fn title(&self, window: WindowHandle) -> Option<String> {
         self.is_alive(window).then(|| window_title(window.hwnd()))
     }

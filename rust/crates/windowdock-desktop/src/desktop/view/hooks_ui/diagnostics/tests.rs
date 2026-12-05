@@ -108,7 +108,7 @@ fn fresh_profile_can_toggle_remembering_and_wait_for_a_live_hook() {
         );
 
         desktop
-            .hook_test_dialog(&setup, &worker_project, provider)
+            .hook_test_dialog(host.0, &setup, &worker_project, provider, Some(&id))
             .unwrap();
         let until = Instant::now() + Duration::from_secs(5);
         loop {

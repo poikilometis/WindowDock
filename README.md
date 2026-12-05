@@ -19,8 +19,8 @@
   [![Delivery](https://github.com/poikilometis/WindowDock/actions/workflows/release.yml/badge.svg)](https://github.com/poikilometis/WindowDock/actions/workflows/release.yml)
   [![Release](https://img.shields.io/github/v/release/poikilometis/WindowDock?color=728e83)](https://github.com/poikilometis/WindowDock/releases)
   [![Windows x64](https://img.shields.io/badge/Windows-x64-64748b?logo=windows)](#requirements)
-  [![.NET 10](https://img.shields.io/badge/.NET-10_LTS-512bd4?logo=dotnet)](#build-from-source)
-  [![Avalonia](https://img.shields.io/badge/UI-Avalonia-8b5cf6)](#architecture)
+  [![Rust](https://img.shields.io/badge/Rust-2024-ce412b?logo=rust)](#build-from-source)
+  [![Win32](https://img.shields.io/badge/UI-Win32-64748b)](#architecture)
   [![Languages](https://img.shields.io/badge/languages-11-578778)](#languages)
   [![MIT](https://img.shields.io/badge/license-MIT-728e83)](LICENSE)
 
@@ -36,12 +36,12 @@ WindowDock groups **existing application windows** into a single workspace. Keep
 ## Quick start
 
 1. Download the Windows x64 portable ZIP. [Latest release](https://github.com/poikilometis/WindowDock/releases/latest)
-2. Extract **the whole archive** into a folder you can write to, then run `WindowDock.exe`. Keep its runtime, language folders, and other files together.
+2. Verify the archive's SHA-256 against its accompanying `.sha256` file. Extract **the whole archive** into a folder you can write to, then run `WindowDock.exe`.
 3. Use **Add windows** to pick applications, or **Collect windows** to group visible windows in one action.
 4. Open **…** for layout, appearance, recovery, projects, and agent settings.
 
 > [!NOTE]
-> The portable ZIP contains an unsigned executable. Before extracting it, compare the output of `Get-FileHash` with the release's `.sha256` file. If Microsoft Defender SmartScreen displays “Windows protected your PC”, choose **More info** to review the prompt and **Run anyway** to proceed.
+> Release notes describe the installation and upgrade steps for each published build. The source in this checkout builds the native Rust package.
 
 Close WindowDock to return the docked windows to the desktop while their sessions keep running. See [Updates, profiles, and uninstall](#updates-profiles-and-uninstall) when upgrading an existing copy.
 
@@ -57,7 +57,7 @@ Scoop adds a Start menu shortcut and the `WindowDock` command. Use `scoop update
 ### Requirements
 
 - Windows x64 with a graphical desktop. The release is tested on Windows 11.
-- The portable ZIP bundles the .NET 10 runtime.
+- The Rust portable package uses Windows system libraries and includes all interface languages.
 - Run WindowDock and the windows it manages at the same privilege level. Use a standard Windows session for everyday docking.
 
 <details>
@@ -95,7 +95,7 @@ Edit the default bindings in **View → Global shortcuts**, or clear a binding t
 - Search both your workspace and open desktop windows with `Ctrl+Alt+K`. Use **Link without docking** to keep an app in its own window and open it from its panel. To return the whole group to the desktop, choose **… → Return all windows and pause capture**.
 - Choose a grid, one main window on the left, two main windows on top, or a stack. **Adaptive grid** switches to a stack when space gets tight. Use **Pin beside the stack** to keep a second window visible when there is room. **Layout → Grid columns** offers automatic sizing or 1–6 columns. **Sizes and limit** sets the minimum panel dimensions and a capacity of 1–25 windows per tab.
 - Use **Split area** to add a region beside or below a panel. Drag dividers to resize the layout and use **Reset proportions** to restore the default sizes. Choose **Custom layout** to return to saved splits.
-- Right-click tabs to rename them and drag to reorder them. Double-click a panel header to zoom or return to the layout. The toolbar's **Grid** button shows all panels in an evenly sized automatic grid and closes gaps between them. Drop a panel onto another to swap positions, or move it across tabs to fill the first empty slot. Each tab remembers its last active panel.
+- Double-click or right-click a tab to rename it, and drag tabs to reorder them. Scroll the tab strip when it overflows. Double-click a panel header to zoom or return to the layout. The toolbar's **Grid** button shows all panels in an evenly sized automatic grid and closes gaps between them. Drop a panel onto another to swap positions, or move it across tabs to fill the first empty slot. Each tab remembers its last active panel.
 - Rename a panel in its menu or select several panels and move them into an existing or new tab, or return them to the desktop together. Use a tab's menu to undock all of its windows at once. **Undo** reverses supported changes. **View → Scroll on hover** keeps keyboard focus in place when you scroll over a compatible window.
 
 ### Use multiple displays and layouts
@@ -111,7 +111,7 @@ Edit the default bindings in **View → Global shortcuts**, or clear a binding t
 - Under **… → Projects → Manage projects**, save launch commands with a program, arguments, working folder, and optional environment and title matching. Open a project to preview which windows can be reused and choose whether to start missing commands. A panel's **Link to project command** action associates a running window with its launcher.
 - Save the original Windows `.lnk` in **Launch shortcut** when a terminal or app opens through a custom, elevated, or sandboxed launcher. Turn on **Restore on startup** to reopen it. If the shortcut launches a different host, provide its exact startup window title.
 - To resume an agent conversation, turn on **Remember agent conversations for recovery** and use a project with supported hooks. Enable the project's startup option, or select **Start missing commands** and **Use configured resume arguments** when opening a project with custom resume arguments. **Pending windows** reports whether the expected session ID was confirmed and offers a saved conversation or a fresh start. [Conversation recovery setup](docs/AGENT-INTEGRATIONS.md#resume-after-a-reboot)
-- **Restore terminal workspace** can enable Windows Terminal's own window, tab, and pane persistence in a settings file you select. WindowDock keeps a backup of that file. **Save terminal history** captures available scrollback from a classic console or active Windows Terminal pane. Enable automatic text snapshots per panel and read the last capture from its panel or **Workspaces → Pending windows** after a restart. [Terminal layout and history](docs/AGENT-INTEGRATIONS.md#navigate-and-restore-windows-terminal)
+- **Restore terminal workspace** can enable Windows Terminal's own window, tab, and pane persistence in a settings file you select. WindowDock keeps a backup of that file. With automatic reopening enabled, you can retry an ordinary Windows Terminal entry from **Pending windows**. **Save terminal history** captures available scrollback from a classic console or active Windows Terminal pane. Enable automatic text snapshots per panel and read the last capture from its panel or **Workspaces → Pending windows** after a restart. [Terminal layout and history](docs/AGENT-INTEGRATIONS.md#navigate-and-restore-windows-terminal)
 
 ### Start a task and review its changes
 
@@ -124,7 +124,7 @@ Install Git and make it available on `PATH`. When a project command or hook supp
 
 ### Change appearance and keep Windows awake
 
-- **… → View → Appearance** previews Graphite, Light, Frosted glass, Clear glass, and animated Light Beams. Use **Tab background** to select a color, image, GIF, or transparency. The color picker supports HEX, RGB, HSV, and opacity.
+- **… → View → Appearance** previews Graphite, Light, Frosted glass, Clear glass, and animated Light Beams. Open **View → Tab background** to select a color, image, GIF, or transparency. The color picker supports HEX, RGB, HSV, and opacity.
 - **View → Color and transparency** styles the toolbar, tabs, and window panels with solid colors or static and animated gradients. Set individual overrides in a panel or tab menu. Window panels also offer a title text color and opacity for compatible docked applications.
 - Use **… → Prevent sleep** while WindowDock is open, while a window is in the workspace, or while a connected agent reports that it is working. Windows can still turn off the display.
 
@@ -161,7 +161,9 @@ Open **… → Agent services** for these integrations. [Credentials and setup](
 
 Use **Update** in the toolbar to check for a stable Windows x64 release. WindowDock checks on startup and every four hours. The update card links to the changelog and returns after 24 hours or the next launch if dismissed. Choose **Install** to verify the ZIP and restart in the same folder with your saved groups and settings. WindowDock opens a **What's new** tab afterward.
 
-For a manual upgrade, back up the active profile, close WindowDock, and extract the full archive into the existing program folder. Keep `data/` or continue launching with your custom profile path. Keeping the executable path lets already configured hooks find it. If you move it, run **Agent integrations → Set up** again. Use `scoop update windowdock` for installations managed by Scoop.
+For a manual upgrade within the Rust builds, back up the active profile, close WindowDock, and extract the full archive into the existing program folder. Keep `data/` or continue launching with your custom profile path. Keeping the executable path lets already configured hooks find it. If you move it, run **Agent integrations → Set up** again. Use `scoop update windowdock` for installations managed by Scoop.
+
+To switch an existing .NET portable installation to Rust, close it and run `--migrate-portable` from the extracted Rust package. Migration keeps the original executable path and profile, and saves the previous program files for rollback. [Portable migration guide](rust/PORTABLE.md#migrate-a-net-portable-installation)
 
 ### Reset profile data
 
@@ -177,7 +179,7 @@ To undo hook setup before removal, use **… → Agent integrations → Remove s
 
 ## Languages
 
-The interface follows your **OS display language at startup**, with English as the fallback. Numbers and dates follow your regional preferences.
+The interface follows your **OS display language at startup**, with English as the fallback.
 
 | Language | Resource code | Examples |
 | --- | --- | --- |
@@ -201,7 +203,7 @@ Run `WindowDock.exe --version` to see the installed version. New features advanc
 
 ## Builds and releases
 
-CI runs the shared core, native window, and localization tests on Windows. A matching version tag builds and publishes portable and source ZIPs with SHA-256 checksums and GitHub provenance attestations. [Publishing and delivery](docs/PUBLISHING.md)
+CI checks both supported Rust toolchains and tests the desktop against the extracted Windows x64 package. A matching version tag builds and publishes portable and source ZIPs with SHA-256 checksums and GitHub provenance attestations. [Publishing and delivery](docs/PUBLISHING.md)
 
 ### Follow WindowDock
 
@@ -211,7 +213,7 @@ Share how you organize your terminals and apps. If an app is difficult to dock, 
 
 ## Build from source
 
-Install the .NET 10 SDK, Git, and PowerShell. `Directory.Packages.props` pins package versions and `global.json` selects the SDK family. [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+On Windows x64, install Rust through rustup, the Visual Studio C++ Build Tools, a Windows SDK, Git, and PowerShell 7. The checkout selects its Rust toolchain from `rust-toolchain.toml` and resolves dependencies from `Cargo.lock`.
 
 ```powershell
 git clone https://github.com/poikilometis/WindowDock.git
@@ -219,44 +221,44 @@ cd WindowDock
 .\build.ps1 -Test
 ```
 
-To build a portable Windows distribution using the installed official .NET 10 runtime:
+To build and test a portable Windows distribution:
 
 ```powershell
-.\build.ps1 -Publish -BundleInstalledRuntime -Test
+.\build.ps1 -Publish -Test
 ```
 
-The build writes the app to `dist/WindowDock/`. ZIP the **entire folder**, including hidden `.runtime`, when distributing it. The package includes licenses and third-party notices. Omit `-BundleInstalledRuntime` for a standard self-contained .NET publish. Restoring that runtime pack uses network access.
+The build writes `dist/WindowDock-<version>-rust-win-x64.zip` and its SHA-256 file. The ZIP contains `WindowDock.exe`, the hook files, the uninstall script, and licensing notices. Run `./tools/Package-Source.ps1` to archive the committed Rust workspace. [Rust development and packaging](rust/README.md)
 
 <details>
 <summary><strong>Direct build and isolated test commands</strong></summary>
 
 ```powershell
-dotnet restore WindowDock.sln
-dotnet build WindowDock.sln -c Release --no-restore
-dotnet run --project tests/WindowDock.Tests -c Release --no-build --no-restore
-.\src\WindowDock.Desktop\bin\Release\net10.0\WindowDock.exe --self-test
+cargo build --locked --release -p windowdock-desktop
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
 ```
 
-The core suite covers layouts, persistence, group restore, rules, hooks, IPC, and localization. The Windows desktop suite creates its own disposable fixture applications and isolated profile. Reports and screenshots go to `artifacts/`. Use an interactive Windows desktop for native tests.
+The core suite covers layouts, persistence, group restore, rules, hooks, IPC, and localization. The Windows desktop suite creates disposable fixture applications and isolated profiles. Use an interactive Windows desktop for native tests.
 
 Use a separate profile for manual UI testing.
 
 ```powershell
-.\src\WindowDock.Desktop\bin\Release\net10.0\WindowDock.exe --data-dir .\artifacts\manual-profile --language en
+.\target\release\windowdock.exe --data-dir .\artifacts\manual-profile --language en
 ```
 
 </details>
 
 ## Architecture
 
-| Project | Responsibility |
+| Crates | Responsibility |
 | --- | --- |
-| `WindowDock.Core` | Workspace model, layouts, rules, persistence, project launch, agent routing, translations |
-| `WindowDock.Platform.Windows` | Win32 window ownership, placement, clipping, focus, hover scroll, global shortcuts, recovery |
-| `WindowDock.Desktop` | Avalonia shell, panels, dialogs, themes, backgrounds, native integration tests |
-| `WindowDock.Tests` | Dependency-free executable test suite for the shared core |
-
-The current stack is **.NET 10 LTS, C# 14, and Avalonia 12.1.6**.
+| `windowdock-desktop` | Native Win32 shell, panels, dialogs, shortcuts, and desktop integration tests |
+| `windowdock-windows` | Window ownership, batched placement, clipping, focus, scrolling, terminal control, and recovery |
+| `windowdock-layout`, `windowdock-profile` | Workspace geometry, local profile, migration, snapshots, and display profiles |
+| `windowdock-projects`, `windowdock-agent`, `windowdock-hook-setup` | Project launch, Git worktrees, agent routing, local IPC, and hook setup |
+| `windowdock-services`, `windowdock-updates` | Optional services, portable packaging, migration, updates, and rollback |
+| `windowdock-appearance`, `windowdock-l10n` | Window styling, image decoding, animation, and locale catalogs |
 
 ## Limits and recovery
 
@@ -280,4 +282,4 @@ Bug reports, compatibility findings, translations, and focused pull requests are
 
 ## License
 
-WindowDock uses the MIT License. Packaged builds include `THIRD-PARTY-NOTICES.txt` and the official .NET runtime notices. [MIT License](LICENSE)
+WindowDock uses the MIT License. Packaged Rust builds include `THIRD-PARTY-NOTICES.txt` and the Rust standard-library notices. [MIT License](LICENSE)

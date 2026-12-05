@@ -184,8 +184,8 @@ impl Session {
         }
     }
 
-    pub fn add_tab(&mut self) {
-        let name = format!("Tab {}", self.profile.settings.workspaces.len() + 1);
+    pub fn add_tab(&mut self, tab_label: &str) {
+        let name = format!("{tab_label} {}", self.profile.settings.workspaces.len() + 1);
         let id = self.profile.settings.new_workspace(name).id.clone();
         self.select(&id);
     }
@@ -399,10 +399,6 @@ impl Session {
         choose_layout_slot(&occupied, &reserved, preferred)
     }
 
-    pub fn reconnect(&mut self) -> io::Result<usize> {
-        self.reconnect_scoped(None)
-    }
-
     pub fn reconnect_scoped(&mut self, roles: Option<&HashSet<String>>) -> io::Result<usize> {
         let candidates = self.catalog_including_minimized(true)?;
         let mut attached = 0;
@@ -446,8 +442,17 @@ impl Session {
             .collect::<Vec<_>>();
         let shortcuts = read_shortcuts(&self.profile).map_err(io::Error::other)?;
         let matches = match_running_roles_where(&restorable, &observations, |role, candidate| {
-            find_shortcut(role, &shortcuts)
-                .is_none_or(|shortcut| shortcut_allows_reattach(role, shortcut, candidate))
+            if let Some(shortcut) = find_shortcut(role, &shortcuts) {
+                shortcut_allows_reattach(role, shortcut, candidate)
+            } else {
+                role.recovery_shortcut_id.is_none()
+                    || is_original_window(
+                        role,
+                        candidate.handle,
+                        candidate.process.pid,
+                        candidate.process.start_ticks,
+                    )
+            }
         });
         Ok(matches
             .into_iter()
@@ -509,7 +514,12 @@ impl Session {
         }
         let panel = &mut self.profile.groups.panels[index];
         panel.order = slot;
-        if !is_original_window(panel, candidate) {
+        if !is_original_window(
+            panel,
+            candidate.handle.0 as i64,
+            candidate.process_id,
+            candidate.process_start_ticks as i64,
+        ) {
             panel.agent_id = None;
         }
         identify_panel(panel, candidate);
@@ -725,11 +735,11 @@ fn identify_panel(panel: &mut SavedPanel, candidate: &WindowCandidate) {
     }
 }
 
-fn is_original_window(panel: &SavedPanel, candidate: &WindowCandidate) -> bool {
-    panel.handle == candidate.handle.0 as i64
-        && panel.process_id == candidate.process_id
+fn is_original_window(panel: &SavedPanel, handle: i64, pid: u32, start_ticks: i64) -> bool {
+    panel.handle == handle
+        && panel.process_id == pid
         && panel.process_start_ticks > 0
-        && panel.process_start_ticks == candidate.process_start_ticks as i64
+        && panel.process_start_ticks == start_ticks
 }
 
 pub(super) fn observe_window(candidate: &WindowCandidate) -> WindowObservation {

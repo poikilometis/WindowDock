@@ -105,6 +105,12 @@ impl Desktop {
         let Some(source) = source else {
             return false;
         };
+        if message == WM_LBUTTONDBLCLK
+            && let Source::Tab(id) = &source
+        {
+            self.rename_tab_control(id);
+            return true;
+        }
         let mut keep_selection = false;
         if let Source::Panel(id) = &source {
             if message == WM_LBUTTONDBLCLK {

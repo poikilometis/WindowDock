@@ -45,10 +45,24 @@ impl<'de> Deserialize<'de> for Catalog {
     }
 }
 
+fn placeholders(message: &str) -> Vec<&str> {
+    let mut keys = message
+        .split('{')
+        .skip(1)
+        .filter_map(|segment| segment.split_once('}').map(|(key, _)| key))
+        .filter(|key| {
+            matches!(*key, "agentId" | "sessionId")
+                || !key.is_empty() && key.bytes().all(|byte| byte.is_ascii_digit())
+        })
+        .collect::<Vec<_>>();
+    keys.sort_unstable();
+    keys
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("locales");
     let mut output = String::new();
-    let mut default_keys = Vec::new();
+    let mut reference = BTreeMap::<String, String>::new();
     for (index, language) in LANGUAGES.iter().enumerate() {
         let path = source.join(format!("{language}.json"));
         println!("cargo:rerun-if-changed={}", path.display());
@@ -59,9 +73,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 format!("{}: {error}", path.display()),
             )
         })?;
-        if index == 0 {
-            default_keys = entries.keys().cloned().collect();
-        } else if entries.keys().ne(default_keys.iter()) {
+        if index != 0 && entries.keys().ne(reference.keys()) {
             return Err(
                 io::Error::other(format!("Catalog keys differ in {}", path.display())).into(),
             );
@@ -70,13 +82,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             output,
             "const CATALOG_{index}: &[&str; MESSAGE_KEYS.len()] = &["
         )?;
-        for value in entries.into_values() {
+        for (key, value) in &entries {
+            if value.trim().is_empty() {
+                return Err(io::Error::other(format!("Empty message {language}/{key}")).into());
+            }
+            if reference
+                .get(key)
+                .is_some_and(|baseline| placeholders(baseline) != placeholders(value))
+            {
+                return Err(
+                    io::Error::other(format!("Changed placeholders in {language}/{key}")).into(),
+                );
+            }
             writeln!(output, "    {value:?},")?;
         }
         output.push_str("];\n");
+        if index == 0 {
+            reference = entries;
+        }
     }
     output.push_str("const MESSAGE_KEYS: &[&str] = &[\n");
-    for key in default_keys {
+    for key in reference.keys() {
         writeln!(output, "    {key:?},")?;
     }
     output.push_str("];\nconst CATALOGS: &[(&str, &[&str])] = &[\n");

@@ -3,6 +3,10 @@
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -44,6 +48,69 @@ fn rust_pipe_accepts_and_rejects_v1_statuses_after_idle_cancellation() {
     });
     drop(server);
     assert!(PipeServer::bind(data.path(), &profile).is_ok());
+}
+
+#[test]
+fn four_readers_acknowledge_a_burst_of_twenty_clients() {
+    let data = tempdir().unwrap();
+    let installation = data.path();
+    let profile = installation.join("data");
+    let servers = PipeServer::bind_parallel(installation, &profile).unwrap();
+    assert_eq!(servers.len(), 4);
+    assert!(PipeServer::bind_parallel(installation, &profile).is_err());
+
+    let stop = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let (ready, observed) = mpsc::channel();
+        let releases = servers
+            .into_iter()
+            .map(|mut server| {
+                let ready = ready.clone();
+                let stop = &stop;
+                let (release, wait) = mpsc::sync_channel(1);
+                scope.spawn(move || {
+                    let request = server.receive(Duration::from_secs(2)).unwrap().unwrap();
+                    ready.send(request.signal().handle).unwrap();
+                    wait.recv_timeout(Duration::from_secs(2)).unwrap();
+                    request.respond(true).unwrap();
+                    while !stop.load(Ordering::Acquire) {
+                        if let Some(request) = server.receive(Duration::from_millis(100)).unwrap() {
+                            request.respond(true).unwrap();
+                        }
+                    }
+                });
+                release
+            })
+            .collect::<Vec<_>>();
+        let clients = (0..20)
+            .map(|index| {
+                let profile = &profile;
+                scope.spawn(move || {
+                    let signal = AgentSignal {
+                        handle: 671 + index,
+                        ..raw_status(Status::Waiting)
+                    };
+                    send_status(installation, profile, &signal)
+                })
+            })
+            .collect::<Vec<_>>();
+
+        let simultaneous = (0..4)
+            .map(|_| observed.recv_timeout(Duration::from_secs(1)))
+            .collect::<Result<std::collections::HashSet<_>, _>>();
+        for release in releases {
+            let _ = release.send(());
+        }
+        let outcomes = clients
+            .into_iter()
+            .map(|client| client.join().ok())
+            .collect::<Vec<_>>();
+        stop.store(true, Ordering::Release);
+
+        assert_eq!(simultaneous.unwrap().len(), 4);
+        assert_eq!(outcomes, vec![Some(0); 20]);
+    });
+    assert!(PipeServer::bind(installation, &profile).is_ok());
 }
 
 #[test]

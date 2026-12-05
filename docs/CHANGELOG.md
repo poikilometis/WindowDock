@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Run WindowDock as a native Rust application.** The Windows x64 portable build uses Win32 controls and embeds its eleven language catalogs. The workspace keeps window placement, project launchers, integration settings, and agent routing in the existing profile format.
+- **Keep your shortcuts and hooks when moving from 0.3.0.** The portable migration command upgrades the files at the existing executable path, keeps the profile, and saves the previous program files for rollback. [Migration guide](../rust/PORTABLE.md#migrate-a-net-portable-installation)
+- **Keep a panel's assigned size when it scrolls out of view.** The workspace clips the visible area while the application keeps the bounds assigned by the layout.
+- **Reach the right tab with a compact toolbar.** Scroll the tab strip, jump to either end with the keyboard, or double-click a tab to rename it. Layout, workspace, and view commands have their own sections in the settings menu.
+- **Retry a saved Windows Terminal layout from Pending windows.** WindowDock uses the shortcut or project assigned to a saved terminal when one is configured. Other Windows Terminal entries can reopen their saved layout when terminal recovery is enabled.
+- **Handle agent events arriving together.** WindowDock can receive several hook callbacks concurrently. A notification remains unread until the destination window and its assigned terminal pane are confirmed.
+
 ## 0.3.0 — Pick up where you left off
 
 WindowDock 0.3.0 helps you return to your work after a reboot, follow up on agents that finished while the app was closed, and switch between a laptop and a multi-monitor setup.

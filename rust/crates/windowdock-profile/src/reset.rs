@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::model::{GROUPS_VERSION, SETTINGS_VERSION};
 use crate::store::{
     GROUPS_FILE, MAX_DOCUMENT_BYTES, SETTINGS_FILE, disk_error, invalid_document, load_document,
-    plain_path, read_bounded_document, stage_document,
+    load_document_or_else, plain_path, read_bounded_document, stage_document,
 };
 use crate::{MAX_CAPACITY, Profile, ProfileError, ProfileStore, Settings, UNASSIGNED_SLOT};
 
@@ -435,12 +435,18 @@ impl ProfileStore {
 
         if config_changed || groups_changed {
             let all = options == ResetOptions::ALL;
-            let mut state = Profile::default();
+            let mut state = Profile {
+                settings: self.default_settings(),
+                groups: Default::default(),
+            };
             if config_changed {
                 plain_path(&config_path, false)?;
                 if !all {
-                    state.settings = load_document(&config_path, SETTINGS_VERSION)?.0;
-                    state.settings.normalize();
+                    state.settings = load_document_or_else(&config_path, SETTINGS_VERSION, || {
+                        self.default_settings()
+                    })?
+                    .0;
+                    state.settings.normalize(self.default_workspace_name());
                 }
             }
             if groups_changed {

@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::model::{GROUPS_VERSION, SETTINGS_VERSION};
+use crate::model::{DEFAULT_WORKSPACE_NAME, GROUPS_VERSION, SETTINGS_VERSION};
 use crate::{Groups, Profile, Settings, new_id};
 
 pub(crate) const MAX_DOCUMENT_BYTES: u64 = 32 * 1024 * 1024;
@@ -111,13 +111,30 @@ pub(crate) fn invalid_document(
 #[derive(Clone, Debug)]
 pub struct ProfileStore {
     directory: PathBuf,
+    default_workspace: Option<String>,
 }
 
 impl ProfileStore {
     pub fn new(directory: impl Into<PathBuf>) -> Self {
         Self {
             directory: directory.into(),
+            default_workspace: None,
         }
+    }
+
+    pub fn with_default_workspace(mut self, name: &str) -> Self {
+        self.default_workspace = Some(name.to_owned());
+        self
+    }
+
+    pub(crate) fn default_settings(&self) -> Settings {
+        Settings::with_default_workspace(self.default_workspace_name())
+    }
+
+    pub(crate) fn default_workspace_name(&self) -> &str {
+        self.default_workspace
+            .as_deref()
+            .unwrap_or(DEFAULT_WORKSPACE_NAME)
     }
 
     pub fn preview_default() -> io::Result<Self> {
@@ -133,11 +150,14 @@ impl ProfileStore {
     }
 
     pub fn load(&self) -> Result<LoadedProfile, ProfileError> {
-        let (mut settings, settings_warning): (Settings, _) =
-            load_document(&self.directory.join(SETTINGS_FILE), SETTINGS_VERSION)?;
+        let (mut settings, settings_warning) = load_document_or_else(
+            &self.directory.join(SETTINGS_FILE),
+            SETTINGS_VERSION,
+            || self.default_settings(),
+        )?;
         let (groups, groups_warning): (Groups, _) =
             load_document(&self.directory.join(GROUPS_FILE), GROUPS_VERSION)?;
-        settings.normalize();
+        settings.normalize(self.default_workspace_name());
         Ok(LoadedProfile {
             profile: Profile { settings, groups },
             warnings: [settings_warning, groups_warning]
@@ -265,6 +285,14 @@ pub(crate) fn load_document<T: Default + DeserializeOwned>(
     path: &Path,
     supported: i32,
 ) -> Result<(T, Option<ProfileWarning>), ProfileError> {
+    load_document_or_else(path, supported, T::default)
+}
+
+pub(crate) fn load_document_or_else<T: DeserializeOwned>(
+    path: &Path,
+    supported: i32,
+    default: impl FnOnce() -> T,
+) -> Result<(T, Option<ProfileWarning>), ProfileError> {
     let failure = match read_document(path, supported) {
         Ok(Some((document, _))) => return Ok((document, None)),
         Ok(None) => None,
@@ -273,7 +301,7 @@ pub(crate) fn load_document<T: Default + DeserializeOwned>(
     };
     let backup = suffix(path, ".bak");
     match (failure, read_document::<T>(&backup, supported)) {
-        (None, Ok(None)) => Ok((T::default(), None)),
+        (None, Ok(None)) => Ok((default(), None)),
         (None, Err(error)) | (Some(error), Ok(None)) => Err(error),
         (Some(primary), Err(backup)) => Err(ProfileError::Recovery {
             primary: Box::new(primary),

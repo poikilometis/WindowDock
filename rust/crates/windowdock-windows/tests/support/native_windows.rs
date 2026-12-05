@@ -33,6 +33,10 @@ pub fn run() -> std::io::Result<()> {
         return result;
     }
     match args.as_slice() {
+        [command, executable] if command == "--terminal-fixture" => {
+            terminal_fixture::run(Path::new(executable))
+        }
+        [command, marker] if command == "--terminal-fixture-pane" => terminal_fixture::pane(marker),
         [command, journal] if command == "--native-guard" => run_guardian(Path::new(journal)),
         [command] if command == "--fixture-windows" => {
             foreign_window_fixture();
@@ -889,3 +893,4 @@ fn guardian_restores_after_host_termination() {
     assert_eq!(original_region(foreign.0 as HWND), initial_region);
     assert!(candidate_for(foreign, true).is_some());
 }
+mod terminal_fixture;

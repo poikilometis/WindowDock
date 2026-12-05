@@ -47,6 +47,21 @@ impl Locale {
             .binary_search(&key)
             .map_or(key, |index| CATALOGS[self.0].1[index])
     }
+
+    pub fn columns(self, count: usize) -> String {
+        let key = if self.name() == "ru" {
+            match (count % 10, count % 100) {
+                (1, last_two) if last_two != 11 => "Counts.Columns.One",
+                (2..=4, last_two) if !(12..=14).contains(&last_two) => "Counts.Columns.Few",
+                _ => "MainWindowCommands.Columns",
+            }
+        } else if count == 1 {
+            "Counts.Columns.One"
+        } else {
+            "MainWindowCommands.Columns"
+        };
+        self.get(key).replace("{0}", &count.to_string())
+    }
 }
 
 #[cfg(test)]
@@ -80,5 +95,22 @@ mod tests {
             Locale::from_name("en").get("MainWindow.AddWindows"),
             "Add windows"
         );
+    }
+
+    #[test]
+    fn column_count_uses_the_local_plural_form() {
+        let russian = Locale::from_name("ru");
+        for (count, label) in [
+            (1, "1 столбец"),
+            (2, "2 столбца"),
+            (5, "5 столбцов"),
+            (11, "11 столбцов"),
+            (12, "12 столбцов"),
+            (21, "21 столбец"),
+        ] {
+            assert_eq!(russian.columns(count), label);
+        }
+        assert_eq!(Locale::default().columns(1), "1 column");
+        assert_eq!(Locale::default().columns(2), "2 columns");
     }
 }

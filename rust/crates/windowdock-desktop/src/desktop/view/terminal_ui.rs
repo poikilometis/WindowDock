@@ -1,6 +1,6 @@
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::{self, File, OpenOptions},
     io::{self, ErrorKind, Read, Write},
     os::windows::fs::MetadataExt,
@@ -39,15 +39,16 @@ use crate::desktop::{
 };
 
 const CLASSIC: &str = "ConsoleWindowClass";
-const TERMINAL: &str = "CASCADIA_HOSTING_WINDOW_CLASS";
+pub(super) const TERMINAL: &str = "CASCADIA_HOSTING_WINDOW_CLASS";
 const HISTORY_LIMIT: u64 = 960_000;
 const AUTO_INTERVAL: Duration = Duration::from_secs(180);
 const SCAN_INTERVAL: Duration = Duration::from_secs(2);
 const REPARSE_POINT: u32 = 0x400;
 
 pub(super) struct TerminalUi {
-    operation: Option<Work>,
-    automatic: Option<Work>,
+    operation: Option<Work<Completion>>,
+    automatic: Option<Work<Completion>>,
+    reopening: Option<LayoutRecovery>,
     last_capture: HashMap<String, Instant>,
     next_scan: Option<Instant>,
     checked_startup: bool,
@@ -58,6 +59,7 @@ impl Default for TerminalUi {
         Self {
             operation: None,
             automatic: None,
+            reopening: None,
             last_capture: HashMap::new(),
             next_scan: Some(Instant::now() + AUTO_INTERVAL),
             checked_startup: false,
@@ -67,21 +69,27 @@ impl Default for TerminalUi {
 
 impl TerminalUi {
     pub(super) fn busy(&self) -> bool {
-        self.operation.is_some() || self.automatic.is_some()
+        self.operation.is_some() || self.automatic.is_some() || self.reopening.is_some()
+    }
+
+    pub(super) fn reopening_role(&self, id: &str) -> bool {
+        self.reopening
+            .as_ref()
+            .is_some_and(|recovery| recovery.roles.contains(id))
     }
 }
 
-struct Work {
+struct Work<T> {
     panel: Option<String>,
-    result: mpsc::Receiver<io::Result<Completion>>,
+    result: mpsc::Receiver<io::Result<T>>,
     cancelled: Arc<AtomicBool>,
 }
 
-impl Work {
+impl<T: Send + 'static> Work<T> {
     fn start(
         owner: HWND,
         panel: Option<String>,
-        operation: impl FnOnce(&AtomicBool) -> io::Result<Completion> + Send + 'static,
+        operation: impl FnOnce(&AtomicBool) -> io::Result<T> + Send + 'static,
     ) -> io::Result<Self> {
         let cancelled = Arc::new(AtomicBool::new(false));
         let cancel = Arc::clone(&cancelled);
@@ -105,7 +113,17 @@ impl Work {
     }
 }
 
-impl Drop for Work {
+impl<T> Work<T> {
+    fn ready(&self) -> Option<io::Result<T>> {
+        match self.result.try_recv() {
+            Ok(result) => Some(result),
+            Err(mpsc::TryRecvError::Empty) => None,
+            Err(mpsc::TryRecvError::Disconnected) => Some(Err(terminal_unavailable())),
+        }
+    }
+}
+
+impl<T> Drop for Work<T> {
     fn drop(&mut self) {
         self.cancelled.store(true, Ordering::Release);
     }
@@ -125,8 +143,17 @@ enum Completion {
         key: String,
         tabs: Vec<String>,
     },
-    Startup,
-    StartupReconnect,
+}
+
+struct LayoutRecovery {
+    roles: HashSet<String>,
+    work: Work<LayoutReopen>,
+    manual: bool,
+}
+
+pub(super) enum LayoutReopen {
+    AlreadyRunning,
+    Requested,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -265,30 +292,71 @@ impl Desktop {
 
     pub(in crate::desktop) fn reopen_terminal_at_startup(&mut self) {
         let settings = &self.session.profile.settings;
-        let ordinary_pending = settings.restore_groups
-            && self
-                .session
-                .profile
-                .restorable_panels(now_utc_ticks())
-                .any(|panel| {
-                    panel.class_name == TERMINAL
-                        && !self.session.live.contains_key(&panel.id)
-                        && panel.recovery_shortcut_id.is_none()
-                        && (panel.project_id.is_none() || panel.command_id.is_none())
-                });
         if std::mem::replace(&mut self.terminal_ui.checked_startup, true)
             || !settings.reopen_terminal
-            || !ordinary_pending && !settings.recovery_shortcuts.is_empty()
             || self.session.profile.groups.panels.iter().any(|panel| {
                 panel.class_name == TERMINAL && self.session.live.contains_key(&panel.id)
             })
         {
             return;
         }
-        match Work::start(self.window, None, reopen_if_missing) {
-            Ok(work) => self.terminal_ui.automatic = Some(work),
-            Err(error) => self.terminal_error("RecoveryReport.TerminalFailed", &error),
+        let default_launch = settings.recovery_shortcuts.is_empty()
+            && (!settings.restore_groups
+                || !self
+                    .session
+                    .profile
+                    .restorable_panels(now_utc_ticks())
+                    .any(|panel| {
+                        panel.class_name == TERMINAL && !self.session.live.contains_key(&panel.id)
+                    }));
+        let roles = if settings.restore_groups {
+            self.pending_terminal_layout_roles(None)
+        } else {
+            Ok(HashSet::new())
+        };
+        let result = roles.and_then(|roles| {
+            if roles.is_empty() && !default_launch {
+                return Ok(());
+            }
+            self.start_terminal_layout_recovery(roles, false)
+        });
+        if let Err(error) = result {
+            self.terminal_error("RecoveryReport.TerminalFailed", &error);
         }
+    }
+
+    pub(super) fn start_terminal_layout_recovery(
+        &mut self,
+        roles: HashSet<String>,
+        manual: bool,
+    ) -> io::Result<()> {
+        if let Some(active) = &mut self.terminal_ui.reopening {
+            active.roles.extend(roles.iter().cloned());
+            active.manual |= manual;
+        } else if self.session.profile.groups.panels.iter().any(|panel| {
+            panel.class_name == TERMINAL
+                && self
+                    .session
+                    .live
+                    .get(&panel.id)
+                    .is_some_and(|handle| self.session.native_alive(*handle))
+        }) {
+            self.mark_terminal_layout_starting(&roles);
+            return self.finish_terminal_layout_recovery(
+                roles,
+                manual,
+                Ok(LayoutReopen::AlreadyRunning),
+            );
+        } else {
+            let work = Work::start(self.window, None, reopen_if_missing)?;
+            self.terminal_ui.reopening = Some(LayoutRecovery {
+                roles: roles.clone(),
+                work,
+                manual,
+            });
+        }
+        self.mark_terminal_layout_starting(&roles);
+        Ok(())
     }
 
     pub(in crate::desktop) fn poll_terminal_ui(&mut self) {
@@ -299,19 +367,18 @@ impl Desktop {
                 self.terminal_error("Recovery.TerminalUnavailable", &error);
             }
         }
-        let startup = self
+        let _ = take_ready(&mut self.terminal_ui.automatic);
+        let reopened = self
             .terminal_ui
-            .automatic
+            .reopening
             .as_ref()
-            .is_some_and(|work| work.panel.is_none());
-        if let Some(result) = take_ready(&mut self.terminal_ui.automatic)
-            && startup
+            .and_then(|recovery| recovery.work.ready());
+        if let Some(result) = reopened
+            && let Some(recovery) = self.terminal_ui.reopening.take()
+            && let Err(error) =
+                self.finish_terminal_layout_recovery(recovery.roles, recovery.manual, result)
         {
-            let completed =
-                result.and_then(|completion| self.finish_terminal_operation(completion));
-            if let Err(error) = completed {
-                self.terminal_error("RecoveryReport.TerminalFailed", &error);
-            }
+            self.terminal_error("RecoveryReport.TerminalFailed", &error);
         }
         let now = Instant::now();
         if self.terminal_ui.automatic.is_none()
@@ -391,13 +458,6 @@ impl Desktop {
                 key,
                 tabs,
             } => self.finish_terminal_mapping(&panel, identity, &key, tabs)?,
-            Completion::StartupReconnect if self.session.profile.settings.restore_groups => {
-                let connected = self.session.reconnect()?;
-                if connected > 0 {
-                    self.update_controls();
-                }
-            }
-            Completion::Startup | Completion::StartupReconnect => (),
         }
         Ok(())
     }
@@ -607,14 +667,14 @@ impl Desktop {
     }
 }
 
-fn reopen_if_missing(cancelled: &AtomicBool) -> io::Result<Completion> {
+fn reopen_if_missing(cancelled: &AtomicBool) -> io::Result<LayoutReopen> {
     let terminal_is_visible = || -> io::Result<bool> {
         Ok(enumerate_windows(true)?
             .into_iter()
             .any(|candidate| candidate.class_name == TERMINAL))
     };
     if terminal_is_visible()? {
-        return Ok(Completion::Startup);
+        return Ok(LayoutReopen::AlreadyRunning);
     }
     check_cancelled(cancelled)?;
     reopen_terminal_layout()?;
@@ -622,19 +682,15 @@ fn reopen_if_missing(cancelled: &AtomicBool) -> io::Result<Completion> {
     while Instant::now() < deadline {
         check_cancelled(cancelled)?;
         if terminal_is_visible()? {
-            return Ok(Completion::StartupReconnect);
+            break;
         }
         thread::sleep(Duration::from_millis(180));
     }
-    Ok(Completion::Startup)
+    Ok(LayoutReopen::Requested)
 }
 
-fn take_ready(work: &mut Option<Work>) -> Option<io::Result<Completion>> {
-    let result = match work.as_ref()?.result.try_recv() {
-        Ok(result) => result,
-        Err(mpsc::TryRecvError::Empty) => return None,
-        Err(mpsc::TryRecvError::Disconnected) => Err(terminal_unavailable()),
-    };
+fn take_ready<T>(work: &mut Option<Work<T>>) -> Option<io::Result<T>> {
+    let result = work.as_ref()?.ready()?;
     *work = None;
     Some(result)
 }

@@ -358,7 +358,7 @@ impl AgentWorker {
         let window = window as isize;
         let profile = profile.to_path_buf();
         let thread = thread::Builder::new()
-            .name("windowdock-agent-pipe".into())
+            .name("windowdock-agent-outbox".into())
             .spawn(move || {
                 receive_events(window, profile, ready, send, receiver_stop);
             })?;
@@ -390,18 +390,42 @@ fn receive_events(
     send: mpsc::SyncSender<Request>,
     stop: Arc<AtomicBool>,
 ) {
-    let opened = install_dir().and_then(|install| PipeServer::bind(&install, &profile));
-    let mut server = match opened {
-        Ok(server) => server,
+    let opened = install_dir().and_then(|install| PipeServer::bind_parallel(&install, &profile));
+    let servers = match opened {
+        Ok(servers) => servers,
         Err(error) => {
             let _ = ready.send(Err(error));
             return;
         }
     };
-    if ready.send(Ok(())).is_err() {
-        return;
-    }
-    let outbox = Outbox::open(&profile).ok();
+    let stop = stop.as_ref();
+    let send = &send;
+    thread::scope(|scope| {
+        for (index, server) in servers.into_iter().enumerate() {
+            let worker = thread::Builder::new()
+                .name(format!("windowdock-agent-pipe-{}", index + 1))
+                .spawn_scoped(scope, move || receive_live(window, server, send, stop));
+            if let Err(error) = worker {
+                stop.store(true, Ordering::Release);
+                let _ = ready.send(Err(error));
+                return;
+            }
+        }
+        if ready.send(Ok(())).is_err() {
+            stop.store(true, Ordering::Release);
+            return;
+        }
+        replay_outbox(window, &profile, send, stop);
+    });
+}
+
+fn replay_outbox(
+    window: isize,
+    profile: &Path,
+    send: &mpsc::SyncSender<Request>,
+    stop: &AtomicBool,
+) {
+    let outbox = Outbox::open(profile).ok();
     let mut poll_at = Instant::now();
     let mut replay: Option<(Vec<OutboxItem>, mpsc::Receiver<bool>)> = None;
     while !stop.load(Ordering::Acquire) {
@@ -426,7 +450,7 @@ fn receive_events(
                 let (reply, response) = mpsc::sync_channel(1);
                 if enqueue(
                     window,
-                    &send,
+                    send,
                     Request::Replay {
                         items: items.clone(),
                         reply,
@@ -436,6 +460,17 @@ fn receive_events(
                 }
             }
         }
+        thread::sleep(RECEIVE_INTERVAL);
+    }
+}
+
+fn receive_live(
+    window: isize,
+    mut server: PipeServer,
+    send: &mpsc::SyncSender<Request>,
+    stop: &AtomicBool,
+) {
+    while !stop.load(Ordering::Acquire) {
         match server.receive(RECEIVE_INTERVAL) {
             Ok(Some(mut connection)) => {
                 let signal = connection.take_signal();
@@ -443,7 +478,7 @@ fn receive_events(
                 let expires = Instant::now() + Duration::from_millis(950);
                 let queued = enqueue(
                     window,
-                    &send,
+                    send,
                     Request::Live {
                         signal,
                         expires,
@@ -452,7 +487,7 @@ fn receive_events(
                 );
                 // A disconnected pipe tells the callback to use its outbox. A negative ACK
                 // is reserved for processed events without a valid live destination.
-                if queued && let Some(accepted) = wait_reply(response, expires, &stop) {
+                if queued && let Some(accepted) = wait_reply(response, expires, stop) {
                     let _ = connection.respond(accepted);
                 }
             }

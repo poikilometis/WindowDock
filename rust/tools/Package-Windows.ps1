@@ -1,11 +1,16 @@
 #Requires -Version 7.0
-param([string]$OutputDirectory = (Join-Path $PSScriptRoot '../../dist/rust'))
+param(
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../dist/rust'),
+    [switch]$Offline
+)
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $target = 'x86_64-pc-windows-msvc'
 $staticRuntime = "target.$target.rustflags=['-C','target-feature=+crt-static']"
+$locked = @('--locked')
+if ($Offline) { $locked += '--offline' }
 $output = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
 if ((Get-Item -LiteralPath $output).Attributes -band [IO.FileAttributes]::ReparsePoint) {
     throw 'Choose a regular output directory.'
@@ -57,8 +62,10 @@ function Write-ThirdPartyNotices($Metadata, [string]$Directory) {
 $stage = Join-Path $output ('.stage-' + [Guid]::NewGuid().ToString('N'))
 Push-Location -LiteralPath $repo
 try {
-    cargo build --locked --release --target $target --config $staticRuntime -p windowdock-desktop -p windowdock-updates --bins
-    $metadata = cargo metadata --format-version 1 --locked --filter-platform $target | ConvertFrom-Json -AsHashtable
+    cargo build @locked --release --target $target --config $staticRuntime -p windowdock-desktop -p windowdock-updates --bins
+    if ($LASTEXITCODE -ne 0) { throw 'The Rust portable build failed.' }
+    $metadata = cargo metadata @locked --format-version 1 --filter-platform $target | ConvertFrom-Json -AsHashtable
+    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the locked Rust dependencies.' }
     $build = Join-Path $metadata.target_directory "$target/release"
     New-Item -ItemType Directory -Path $stage | Out-Null
     Copy-Item -LiteralPath (Join-Path $build 'windowdock.exe') -Destination (Join-Path $stage 'WindowDock.exe')
@@ -69,6 +76,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Uninstall-WindowDock.ps1') -Destination $stage
     Write-ThirdPartyNotices $metadata $stage
     & (Join-Path $build 'windowdock-package.exe') build $stage $output
+    if ($LASTEXITCODE -ne 0) { throw 'The Rust portable package could not be written.' }
 } finally {
     Pop-Location
     if (Test-Path -LiteralPath $stage) {

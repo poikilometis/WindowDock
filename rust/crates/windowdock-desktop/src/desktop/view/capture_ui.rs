@@ -80,10 +80,7 @@ impl Desktop {
             5 => self.undo_layout(),
             6 => self.return_all_windows(),
             7 => {
-                let enabled = !self.session.profile.settings.magnet;
-                self.magnet.set(enabled)?;
-                self.session.profile.settings.magnet = enabled;
-                self.session.changed();
+                self.set_magnet(!self.session.profile.settings.magnet)?;
                 Ok(false)
             }
             _ => Ok(false),
@@ -544,8 +541,7 @@ impl Desktop {
             .session
             .checkpoint(self.locale.get("WorkspaceSession.UndockWindows"));
         self.session.profile.settings.automatic_rules = false;
-        self.magnet.set(false)?;
-        self.session.profile.settings.magnet = false;
+        self.set_magnet(false)?;
         self.session.changed();
         let live: Vec<_> = self.session.live.keys().cloned().collect();
         let mut failed = None;
@@ -698,7 +694,7 @@ impl Desktop {
                 let frame = self
                     .session
                     .checkpoint(self.locale.get("WorkspaceSession.NewTab"));
-                self.session.add_tab();
+                self.session.add_tab(self.locale.get("Models.Tab"));
                 self.session.record(frame);
                 self.scroll = 0;
                 Ok(true)
@@ -707,17 +703,18 @@ impl Desktop {
                 self.select_all_panels();
                 Ok(false)
             }
+            4 => self.show_help(),
             _ => self.run_shortcut(id),
         };
         self.finish_capture(result);
     }
 
-    fn run_shortcut(&mut self, id: i32) -> io::Result<bool> {
+    pub(super) fn run_shortcut(&mut self, id: i32) -> io::Result<bool> {
         match id {
             hotkeys::FIRST_WORKSPACE..=hotkeys::LAST_WORKSPACE => {
                 let index = (id - hotkeys::FIRST_WORKSPACE) as usize;
                 if let Some(tab) = self.session.profile.settings.workspaces.get(index) {
-                    self.session.select(&tab.id.clone());
+                    self.select_tab(&tab.id.clone());
                     self.show_workspace();
                     self.scroll = 0;
                     return Ok(true);
@@ -782,7 +779,7 @@ impl Desktop {
         }
     }
 
-    fn previous_panel(&self) -> Option<String> {
+    pub(super) fn previous_panel(&self) -> Option<String> {
         let active = self
             .session
             .profile

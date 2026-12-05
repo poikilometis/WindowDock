@@ -30,7 +30,7 @@ use windows_sys::{
                 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow,
                 SetProcessDpiAwarenessContext,
             },
-            Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_ESCAPE, VK_MENU},
+            Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_ESCAPE, VK_F1, VK_MENU},
             WindowsAndMessaging::*,
         },
     },
@@ -72,7 +72,10 @@ pub(super) fn run(options: crate::LaunchOptions) -> io::Result<()> {
     let locale = launch_locale(options.language);
     let mut desktop = Desktop::new(
         window.0,
-        Session::open(WindowHandle(window.0 as _), store)?,
+        Session::open(
+            WindowHandle(window.0 as _),
+            store.with_default_workspace(locale.get("Models.Agents")),
+        )?,
         locale,
     )?;
     let restored = desktop.initialize_workspace_displays();
@@ -318,8 +321,17 @@ fn message_loop(window: HWND, state: &State) -> io::Result<()> {
                         let key = message.wParam as u16;
                         let control = GetKeyState(i32::from(VK_CONTROL)) < 0;
                         let alt = GetKeyState(i32::from(VK_MENU)) < 0;
+                        if !control
+                            && !alt
+                            && let Ok(mut slot) = state.desktop.try_borrow_mut()
+                            && let Some(desktop) = slot.as_mut()
+                            && desktop.tab_keyboard(message.hwnd, key)
+                        {
+                            continue;
+                        }
                         let command = match key {
                             VK_ESCAPE => Some(1),
+                            VK_F1 if !control && !alt => Some(4),
                             0x4e if control && !alt => Some(2),
                             0x41 if control && !alt => Some(3),
                             0x4b if control && !alt => Some(hotkeys::FIND),
@@ -518,8 +530,11 @@ unsafe extern "system" fn window_proc(
                 return 0;
             }
             WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
-                if desktop.session.host.forward_wheel(message, wparam, lparam)
-                    || desktop.scroll(i32::from((wparam >> 16) as i16), message == WM_MOUSEHWHEEL)
+                let delta = i32::from((wparam >> 16) as i16);
+                let horizontal = message == WM_MOUSEHWHEEL;
+                if desktop.scroll_tab_strip(delta, horizontal, lparam)
+                    || desktop.session.host.forward_wheel(message, wparam, lparam)
+                    || desktop.scroll(delta, horizontal)
                 {
                     return 0;
                 }

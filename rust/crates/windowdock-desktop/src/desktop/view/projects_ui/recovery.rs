@@ -1,4 +1,4 @@
-use std::{io, path::Path};
+use std::{collections::HashSet, io, path::Path};
 
 use windowdock_agent::{ResumeExpectation, SavedAgentSession, valid_session_key};
 use windowdock_l10n::Locale;
@@ -12,6 +12,7 @@ use windows_sys::Win32::Foundation::HWND;
 
 use super::{ConversationCheck, Desktop, JobKey, command_key, observe_window};
 use crate::desktop::ui::popup;
+use crate::desktop::view::terminal_ui::{LayoutReopen, TERMINAL};
 
 mod dialog;
 
@@ -106,10 +107,19 @@ impl Desktop {
     }
 
     pub(in crate::desktop) fn reconnect_saved_windows(&mut self) -> io::Result<usize> {
+        self.reconnect_saved_scoped(None)
+    }
+
+    fn reconnect_saved_scoped(&mut self, only: Option<&HashSet<String>>) -> io::Result<usize> {
         let projects = read_projects(&self.session.profile).map_err(io::Error::other)?;
         let candidates = self.session.catalog_including_minimized(true)?;
         let mut attached = 0;
-        for matched in self.session.saved_window_matches(&candidates)? {
+        for matched in self
+            .session
+            .saved_window_matches(&candidates)?
+            .into_iter()
+            .filter(|matched| only.is_none_or(|roles| roles.contains(&matched.id)))
+        {
             let role = self.saved_role(&matched.id)?;
             if self.recovering_role(&role) {
                 continue;
@@ -144,6 +154,75 @@ impl Desktop {
             }
         }
         Ok(attached)
+    }
+
+    pub(in crate::desktop::view) fn pending_terminal_layout_roles(
+        &self,
+        only: Option<&HashSet<String>>,
+    ) -> io::Result<HashSet<String>> {
+        let profile = &self.session.profile;
+        if !profile.settings.reopen_terminal {
+            return Ok(HashSet::new());
+        }
+        let projects = read_projects(profile).map_err(io::Error::other)?;
+        let shortcuts = read_shortcuts(profile).map_err(io::Error::other)?;
+        let pending = profile
+            .restorable_panels(now_utc_ticks())
+            .filter(|role| !self.session.live.contains_key(&role.id));
+        Ok(terminal_layout_roles(pending, &projects, &shortcuts, only))
+    }
+
+    pub(in crate::desktop::view) fn mark_terminal_layout_starting(
+        &mut self,
+        roles: &HashSet<String>,
+    ) {
+        for id in roles {
+            self.projects
+                .reports
+                .insert(id.clone(), Report::new("RecoveryReport.TerminalStarting"));
+        }
+    }
+
+    pub(in crate::desktop::view) fn finish_terminal_layout_recovery(
+        &mut self,
+        requested: HashSet<String>,
+        manual: bool,
+        result: io::Result<LayoutReopen>,
+    ) -> io::Result<()> {
+        let roles = self.pending_terminal_layout_roles(Some(&requested))?;
+        self.projects.reports.retain(|id, report| {
+            report.key != "RecoveryReport.TerminalStarting"
+                || !requested.contains(id)
+                || roles.contains(id)
+        });
+        let result = result.and_then(|outcome| {
+            if !roles.is_empty() {
+                let frame = manual.then(|| {
+                    self.session
+                        .checkpoint(self.locale.get("RecoveryReport.RestoreAll"))
+                });
+                if self.reconnect_saved_scoped(Some(&roles))? > 0 {
+                    if let Some(frame) = frame {
+                        self.session.record(frame);
+                    }
+                    self.update_controls();
+                }
+            }
+            Ok(outcome)
+        });
+        let report = match &result {
+            Ok(LayoutReopen::AlreadyRunning) => Report::new("RecoveryReport.NoMatch"),
+            Ok(LayoutReopen::Requested) => Report::new("RecoveryReport.TerminalTimedOut"),
+            Err(error) => Report::with_detail("RecoveryReport.TerminalFailed", error.to_string()),
+        };
+        for id in roles {
+            if let Some(current) = self.projects.reports.get_mut(&id)
+                && current.key == "RecoveryReport.TerminalStarting"
+            {
+                *current = report.clone();
+            }
+        }
+        result.map(|_| ())
     }
 
     pub(in crate::desktop::view) fn panel_recovery_shortcut(
@@ -346,6 +425,11 @@ impl Desktop {
                         Report::new("RecoveryReport.ShortcutManual"),
                     );
                 }
+            } else if role.recovery_shortcut_id.is_some() {
+                self.projects.reports.insert(
+                    role.id.clone(),
+                    Report::new("RecoveryReport.ShortcutUnavailable"),
+                );
             }
         }
         self.advance_shortcut_queue();
@@ -358,6 +442,7 @@ impl Desktop {
         let candidates = self.session.catalog_including_minimized(true)?;
         let ids = self.session.saved_window_matches(&candidates)?;
         let mut attached = 0;
+        let mut reopen_terminal = HashSet::new();
         let frame = self
             .session
             .checkpoint(self.locale.get("RecoveryReport.RestoreAll"));
@@ -466,6 +551,12 @@ impl Desktop {
                 }
             } else if let Some(shortcut) = find_shortcut(&role, &shortcuts) {
                 self.schedule_shortcut(&role, shortcut.clone(), false);
+            } else if role.recovery_shortcut_id.is_some() {
+                self.projects
+                    .reports
+                    .insert(role.id, Report::new("RecoveryReport.ShortcutUnavailable"));
+            } else if self.session.profile.settings.reopen_terminal && role.class_name == TERMINAL {
+                reopen_terminal.insert(role.id);
             } else {
                 self.projects
                     .reports
@@ -475,6 +566,9 @@ impl Desktop {
         self.advance_shortcut_queue();
         if attached > 0 {
             self.session.record(frame);
+        }
+        if !reopen_terminal.is_empty() {
+            self.start_terminal_layout_recovery(reopen_terminal, true)?;
         }
         let pending = self
             .session
@@ -597,9 +691,11 @@ impl Desktop {
     }
 
     fn recovering_role(&self, role: &SavedPanel) -> bool {
-        self.projects
-            .jobs
-            .contains_key(&JobKey::Shortcut(role.id.clone()))
+        self.terminal_ui.reopening_role(&role.id)
+            || self
+                .projects
+                .jobs
+                .contains_key(&JobKey::Shortcut(role.id.clone()))
             || self
                 .projects
                 .queued_shortcuts
@@ -779,6 +875,24 @@ impl Desktop {
     }
 }
 
+fn terminal_layout_roles<'a>(
+    pending: impl Iterator<Item = &'a SavedPanel>,
+    projects: &[ProjectProfile],
+    shortcuts: &[RecoveryShortcut],
+    only: Option<&HashSet<String>>,
+) -> HashSet<String> {
+    pending
+        .filter(|role| {
+            role.class_name == TERMINAL
+                && only.is_none_or(|roles| roles.contains(&role.id))
+                && role.recovery_shortcut_id.is_none()
+                && project_command(projects, role).is_none()
+                && find_shortcut(role, shortcuts).is_none()
+        })
+        .map(|role| role.id.clone())
+        .collect()
+}
+
 pub(super) fn project_command<'a>(
     projects: &'a [ProjectProfile],
     role: &SavedPanel,
@@ -828,5 +942,86 @@ fn new_shortcut(role: &SavedPanel) -> RecoveryShortcut {
         executable_path: role.executable_path.clone(),
         reopen_on_startup: true,
         ..RecoveryShortcut::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terminal_layout_reopen_respects_manual_scope_and_dedicated_launchers() {
+        let terminal = SavedPanel {
+            id: "selected".into(),
+            class_name: TERMINAL.into(),
+            process_name: "WindowsTerminal".into(),
+            ..SavedPanel::default()
+        };
+        let other_terminal = SavedPanel {
+            id: "other".into(),
+            ..terminal.clone()
+        };
+        let private = SavedPanel {
+            id: "private".into(),
+            executable_path: Some(r"C:\fixtures\private\WindowsTerminal.exe".into()),
+            ..terminal.clone()
+        };
+        let missing_shortcut = SavedPanel {
+            id: "missing shortcut".into(),
+            recovery_shortcut_id: Some("lost".into()),
+            ..terminal.clone()
+        };
+        let configured_shortcut = RecoveryShortcut {
+            id: "legacy".into(),
+            path: r"C:\fixtures\private.lnk".into(),
+            executable_path: private.executable_path.clone(),
+            process_name: private.process_name.clone(),
+            class_name: private.class_name.clone(),
+            ..RecoveryShortcut::default()
+        };
+        let command = ProjectCommand {
+            executable: "wt.exe".into(),
+            ..ProjectCommand::new()
+        };
+        let project = ProjectProfile {
+            commands: vec![command.clone()],
+            ..ProjectProfile::new("workspace")
+        };
+        let project_terminal = SavedPanel {
+            id: "project".into(),
+            project_id: Some(project.id.clone()),
+            command_id: Some(command.id),
+            ..terminal.clone()
+        };
+        let unrelated = SavedPanel {
+            id: "editor".into(),
+            class_name: "EditorClass".into(),
+            ..terminal.clone()
+        };
+        let panels = [
+            terminal,
+            other_terminal,
+            private,
+            project_terminal,
+            unrelated,
+            missing_shortcut,
+        ];
+        let projects = [project];
+        let shortcuts = [configured_shortcut];
+        let selected = HashSet::from([
+            "selected".to_owned(),
+            "private".to_owned(),
+            "project".to_owned(),
+            "missing shortcut".to_owned(),
+        ]);
+
+        assert_eq!(
+            terminal_layout_roles(panels.iter(), &projects, &shortcuts, Some(&selected)),
+            HashSet::from(["selected".to_owned()])
+        );
+        assert_eq!(
+            terminal_layout_roles(panels.iter(), &projects, &shortcuts, None),
+            HashSet::from(["selected".to_owned(), "other".to_owned()])
+        );
     }
 }

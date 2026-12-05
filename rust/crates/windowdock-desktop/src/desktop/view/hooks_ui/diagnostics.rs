@@ -31,9 +31,11 @@ const RECEIVED: u16 = 25;
 impl Desktop {
     pub(super) fn hook_test_dialog(
         &mut self,
+        owner: HWND,
         setup: &HookSetup,
         project: &Path,
         provider: Provider,
+        suggested_panel: Option<&str>,
     ) -> io::Result<()> {
         let locale = self.locale;
         let previous = self
@@ -71,7 +73,8 @@ impl Desktop {
                     },
                 )
         };
-        let expected = previous.and_then(|test| test.expected_panel.as_ref());
+        let expected =
+            suggested_panel.or_else(|| previous.and_then(|test| test.expected_panel.as_deref()));
         let selected = expected
             .and_then(|id| choices.iter().position(|(candidate, _)| id == candidate))
             .map_or(0, |index| index + 1);
@@ -114,7 +117,7 @@ impl Desktop {
             locale.get("BasicDialogs.Close"),
         );
         let attempt = RefCell::new(None);
-        widgets::show(self.window, template, &|dialog, event| match event {
+        widgets::show(owner, template, &|dialog, event| match event {
             widgets::Event::Init => {
                 dialog.options(
                     DESTINATION,

@@ -9,11 +9,11 @@ Search existing issues. For a large feature or native backend, open an issue des
 ## Development
 
 1. Fork and clone the repository on Windows x64.
-2. Install the .NET 10 SDK and PowerShell.
+2. Install rustup, the Visual Studio C++ Build Tools, a Windows SDK, Git, and PowerShell 7.
 3. Run `./build.ps1 -Test` from the repository root.
 4. Use a separate profile for manual work: `WindowDock.exe --data-dir ./artifacts/dev-profile`.
 
-`src/WindowDock.Desktop/bin/Release/net10.0/WindowDock.exe` is the developer executable. Run the core tests with `dotnet run --project tests/WindowDock.Tests -c Release`. Core checks can also run on Linux; native window integration tests require Windows with a graphical desktop.
+`target/release/windowdock.exe` is the developer executable. Use the pinned toolchain for development and keep code compatible with the minimum version declared in the Cargo workspace. Native window integration tests require an interactive Windows desktop. [Rust workspace guide](rust/README.md)
 
 ## Changes and validation
 
@@ -25,7 +25,7 @@ Search existing issues. For a large feature or native backend, open an issue des
 - For integration changes, preserve unrelated hooks, backup integrity, idempotence, and explicit agent trust. Do not send live model requests in automated tests.
 - Put every user-facing application message in the resource catalogs. See [LOCALIZATION.md](docs/LOCALIZATION.md).
 
-The desktop `--self-test` command creates and closes its own test applications, including an intentionally unresponsive fixture. Never point tests at your regular data folder. Test reports and screenshots are written under `artifacts/`.
+The desktop integration suite creates and closes fixture applications and uses a separate profile. `./build.ps1 -Test` verifies the portable package and runs the desktop tests against its extracted executable. Use a disposable profile for manual scenarios too.
 
 ## Pull requests
 
