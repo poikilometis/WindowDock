@@ -18,7 +18,7 @@ use windowdock_agent::{
 };
 use windowdock_l10n::Locale;
 
-use super::workspace::Session;
+use super::{accessibility, workspace::Session};
 
 pub(super) struct Agents {
     incoming: mpsc::Receiver<AgentRequest>,
@@ -204,14 +204,22 @@ impl Agents {
             ui.push_id(&entry.id, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(status_text(locale, entry.status));
-                    if let Some(label) = entry.panel_label.as_ref().or(entry.project_label.as_ref())
-                    {
+                    let target = entry
+                        .panel_label
+                        .as_deref()
+                        .or(entry.project_label.as_deref());
+                    if let Some(label) = target {
                         ui.label(label);
                     }
                     if let Some(provider) = entry.provider {
                         ui.weak(provider.as_str());
                     }
-                    if ui.button(locale.get("Workflow.Open")).clicked() {
+                    let label = locale.get("Workflow.Open");
+                    let open = ui.button(label);
+                    if let Some(target) = target {
+                        accessibility::action_name(&open, label, target);
+                    }
+                    if open.clicked() {
                         let panels = panel_identities(session);
                         let panel = resolve_inbox_panel(entry, &panels, |panel| panel.live)
                             .map(|panel| panel.id.to_owned());

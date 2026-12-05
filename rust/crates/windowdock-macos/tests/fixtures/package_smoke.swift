@@ -17,6 +17,9 @@ struct PackageSmoke {
         } catch is DesktopUnavailable {
             print("A logged-in WindowServer session with an active display is required for the desktop smoke test.")
             exit(77)
+        } catch let unavailable as VoiceOverUnavailable {
+            print(unavailable.reason)
+            exit(77)
         } catch {
             FileHandle.standardError.write(Data("WindowDock desktop smoke: \(error.localizedDescription)\n".utf8))
             exit(EXIT_FAILURE)
@@ -26,8 +29,9 @@ struct PackageSmoke {
     private static func run() async throws {
         let arguments = CommandLine.arguments
         let testAccessibility = arguments.count == 4 && arguments[2] == "--workspace-accessibility"
-        guard arguments.count == 2 || testAccessibility else {
-            throw SmokeError(reason: "Pass WindowDock.app and optionally --workspace-accessibility CATALOG_DIRECTORY.")
+        let testVoiceOver = arguments.count == 4 && arguments[2] == "--voiceover"
+        guard arguments.count == 2 || testAccessibility || testVoiceOver else {
+            throw SmokeError(reason: "Pass WindowDock.app and optionally --workspace-accessibility or --voiceover with CATALOG_DIRECTORY.")
         }
         let bundle = URL(fileURLWithPath: arguments[1], isDirectory: true).resolvingSymlinksInPath()
         let identifier = "io.github.poikilometis.WindowDock"
@@ -40,7 +44,16 @@ struct PackageSmoke {
         guard try onScreenWindows() != nil, CGMainDisplayID() != kCGNullDirectDisplay else {
             throw DesktopUnavailable()
         }
-        if testAccessibility {
+        if testVoiceOver {
+            try HostedVoiceOver.requireHostedAccess()
+            let catalogs = try WorkspaceAccessibility.catalogs(at: URL(fileURLWithPath: arguments[3]))
+            guard let english = catalogs.first(where: { $0.language == "en" }) else {
+                throw SmokeError(reason: "The VoiceOver probe requires the English localization catalog.")
+            }
+            try await smoke(bundle, language: "en", activate: true) { application in
+                try await HostedVoiceOver.verify(english, application: application)
+            }
+        } else if testAccessibility {
             guard WorkspaceAccessibility.isTrusted else {
                 print("The macOS workspace Accessibility check requires an existing Accessibility grant.")
                 exit(77)

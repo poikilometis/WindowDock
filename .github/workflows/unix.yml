@@ -63,6 +63,7 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET=13.0 xcrun swiftc -swift-version 6 -parse-as-library \
             rust/crates/windowdock-macos/tests/fixtures/package_smoke.swift \
             rust/crates/windowdock-macos/tests/fixtures/workspace_accessibility.swift \
+            rust/crates/windowdock-macos/tests/fixtures/hosted_voiceover.swift \
             -o "$RUNNER_TEMP/windowdock-package-smoke"
       - name: Install Linux build and desktop fixture dependencies
         if: runner.os == 'Linux'
@@ -263,6 +264,43 @@ jobs:
       - name: Require macOS Accessibility fixture success
         if: runner.os == 'macOS' && steps.macos_accessibility.outcome == 'failure'
         run: exit 1
+
+  macos-voiceover:
+    name: Verify VoiceOver speech on macOS
+    if: github.event_name == 'push' && github.ref_type == 'branch'
+    needs: native
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-macos-arm64
+          path: candidate
+      - name: Verify spoken labels in the extracted WindowDock package
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          fixtures="$GITHUB_WORKSPACE/rust/crates/windowdock-macos/tests/fixtures"
+          MACOSX_DEPLOYMENT_TARGET=13.0 xcrun swiftc -swift-version 6 -parse-as-library \
+            "$fixtures/package_smoke.swift" "$fixtures/workspace_accessibility.swift" \
+            "$fixtures/hosted_voiceover.swift" -o "$RUNNER_TEMP/windowdock-voiceover"
+          cd candidate
+          shasum -a 256 -c -- *.sha256
+          archives=(WindowDock-*-macos-arm64.zip)
+          test "${#archives[@]}" = 1
+          unpack="$RUNNER_TEMP/windowdock-voiceover-candidate"
+          ditto -x -k "${archives[0]}" "$unpack"
+          codesign --verify --deep --strict "$unpack/WindowDock.app"
+          status=0
+          "$RUNNER_TEMP/windowdock-voiceover" "$unpack/WindowDock.app" --voiceover \
+            "$GITHUB_WORKSPACE/rust/crates/windowdock-l10n/locales" || status=$?
+          if [[ $status == 77 ]]; then
+            printf '%s\n' '::notice::The hosted environment did not permit verification of VoiceOver speech. See the probe output for the reason.'
+          else
+            test "$status" = 0
+          fi
 
   notarize-macos:
     name: Notarize macOS ${{ matrix.arch }}

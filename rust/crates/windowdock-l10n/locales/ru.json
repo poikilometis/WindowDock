@@ -13,7 +13,7 @@
   "Platform.LayoutX": "Положение по горизонтали (X)",
   "Platform.LayoutY": "Положение по вертикали (Y)",
   "Platform.NewProject": "Новый проект",
-  "Platform.Opacity": "Прозрачность окон",
+  "Platform.Opacity": "Непрозрачность окон",
   "Platform.RequestAccessibility": "Разрешить управление окнами",
   "Platform.Save": "Сохранить",
   "Platform.Supported": "Доступно",

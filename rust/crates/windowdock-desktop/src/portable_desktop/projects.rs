@@ -52,26 +52,39 @@ impl Projects {
                 ui.push_id(&project.id, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.strong(&project.name);
-                        if ui.button(locale.get("ProjectDialogs.Edit")).clicked() {
+                        if accessibility::action(
+                            ui,
+                            locale.get("ProjectDialogs.Edit"),
+                            &project.name,
+                        )
+                        .clicked()
+                        {
                             self.draft = Some(project.clone());
                         }
                         for command in &project.commands {
                             let label = locale
                                 .get("MainWindowCommands.Launch")
                                 .replace("{0}", &command.name);
-                            if ui.button(label).clicked() {
+                            if accessibility::action(ui, &label, &project.name).clicked() {
                                 outcome =
                                     self.launch(session, project, command, ResumeChoice::Normal);
                             }
-                            if !command.resume_arguments.is_empty()
-                                && ui.button(locale.get("SessionDialogs.Restore")).clicked()
-                            {
-                                outcome = self.launch(
-                                    session,
-                                    project,
-                                    command,
-                                    ResumeChoice::Configured,
+                            if !command.resume_arguments.is_empty() {
+                                let restore = locale.get("SessionDialogs.Restore");
+                                let response = ui.button(restore);
+                                accessibility::action_name(
+                                    &response,
+                                    restore,
+                                    format_args!("{}, {}", command.name, project.name),
                                 );
+                                if response.clicked() {
+                                    outcome = self.launch(
+                                        session,
+                                        project,
+                                        command,
+                                        ResumeChoice::Configured,
+                                    );
+                                }
                             }
                         }
                     })

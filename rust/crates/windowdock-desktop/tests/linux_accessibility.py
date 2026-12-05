@@ -18,6 +18,7 @@ from gi.repository import Atspi, GLib
 
 WIDTH, HEIGHT = 480, 300
 FIXTURE_WINDOWS = 12
+TWIN_TITLE = "Fixture terminal twin"
 LOCALES = {
     "en": "en_US", "de": "de_DE", "es": "es_MX", "ja": "ja_JP",
     "ko": "ko_KR", "ru": "ru_RU", "th": "th_TH", "tr": "tr_TR",
@@ -170,6 +171,19 @@ def check_keyboard(app, profile):
         lambda: groups.is_file() and last_window in groups.read_text(),
         "Keyboard activation did not save the selected window",
     )
+    target = command("xdotool", "search", "--onlyvisible", "--name", f"^{last_window}$")
+    app.activate(f"Open, {last_window}", role.PUSH_BUTTON)
+    wait_for(lambda: command("xdotool", "getactivewindow") == target, "The named action focused the wrong window")
+    command("xdotool", "windowactivate", "--sync", app.window)
+
+    app.focus("Find window…", role.ENTRY)
+    command("xdotool", "type", TWIN_TITLE)
+    app.activate("Select visible", role.PUSH_BUTTON)
+    app.activate("Add windows to this tab", role.PUSH_BUTTON)
+    app.require(f"Open, {TWIN_TITLE} (2)", role.PUSH_BUTTON)
+    app.require(f"Open, {TWIN_TITLE} (3)", role.PUSH_BUTTON)
+    app.activate(f"Remove, {TWIN_TITLE} (2)", role.PUSH_BUTTON)
+    app.require(f"Open, {TWIN_TITLE}", role.PUSH_BUTTON)
 
     app.activate("Projects", role.TOGGLE_BUTTON)
     app.activate("New project", role.PUSH_BUTTON)
@@ -221,7 +235,8 @@ def run_fixture(executable, scratch):
         )
         guests = [
             processes.enter_context(process(
-                ["xmessage", "-title", f"Fixture terminal {index:02}", "WindowDock test window"],
+                ["xmessage", "-title", TWIN_TITLE if index < 2 else f"Fixture terminal {index:02}",
+                 "WindowDock test window"],
                 scratch / f"guest-{index}.log",
             ))
             for index in range(FIXTURE_WINDOWS)

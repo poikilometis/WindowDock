@@ -1,4 +1,9 @@
-use std::{collections::BTreeSet, env, io, time::Duration};
+use std::{
+    borrow::Cow,
+    collections::{BTreeSet, HashMap},
+    env, io,
+    time::Duration,
+};
 
 use eframe::egui;
 use windowdock_agent::AgentServer;
@@ -441,10 +446,21 @@ impl Desktop {
     }
 
     fn panels(&mut self, ui: &mut egui::Ui) {
+        fn panel_title(panel: &windowdock_profile::SavedPanel) -> &str {
+            if panel.alias.is_empty() {
+                &panel.title
+            } else {
+                &panel.alias
+            }
+        }
         let locale = self.locale;
         let workspace = self.session.profile.settings.current().clone();
         let mut panels: Vec<_> = self.session.members(&workspace.id).cloned().collect();
         panels.sort_by_key(|panel| panel.order);
+        let mut title_counts = HashMap::new();
+        for panel in &panels {
+            *title_counts.entry(panel_title(panel)).or_insert(0_usize) += 1;
+        }
         let targets: Vec<_> = self
             .session
             .profile
@@ -455,13 +471,15 @@ impl Desktop {
             .map(|tab| (tab.id.clone(), tab.name.clone()))
             .collect();
         ui.strong(&workspace.name);
-        for panel in panels {
+        let capabilities = self.capabilities();
+        for (index, panel) in panels.iter().enumerate() {
             ui.push_id(&panel.id, |ui| {
                 let live = self.session.linked.contains_key(&panel.id);
-                let title = if panel.alias.is_empty() {
-                    &panel.title
+                let title = panel_title(panel);
+                let target = if title_counts[title] > 1 {
+                    Cow::Owned(format!("{title} ({})", index + 1))
                 } else {
-                    &panel.alias
+                    Cow::Borrowed(title)
                 };
                 ui.label(egui::RichText::new(title).strong());
                 if let Some(activity) = self.agents.activity.panel(&panel.id) {
@@ -469,31 +487,36 @@ impl Desktop {
                 }
                 ui.horizontal_wrapped(|ui| {
                     if live {
-                        if ui
-                            .add_enabled(
-                                self.capabilities().focus,
-                                egui::Button::new(locale.get("Workflow.Open")),
-                            )
-                            .clicked()
-                        {
+                        let label = locale.get("Workflow.Open");
+                        let open = ui.add_enabled(capabilities.focus, egui::Button::new(label));
+                        accessibility::action_name(&open, label, &target);
+                        if open.clicked() {
                             let outcome = self.session.focus(&panel.id);
                             self.outcome(outcome);
                         }
-                        if self.capabilities().arrange
-                            && ui.button(locale.get("MainWindowCommands.Zoom")).clicked()
+                        if capabilities.arrange
+                            && accessibility::action(
+                                ui,
+                                locale.get("MainWindowCommands.Zoom"),
+                                &target,
+                            )
+                            .clicked()
                         {
                             let outcome = self.session.apply(self.area, false, Some(&panel.id));
                             self.outcome(outcome);
                         }
                     } else {
                         ui.small(locale.get("SessionDialogs.PendingWindows"));
-                        if ui.button(locale.get("SessionDialogs.Link")).clicked() {
+                        if accessibility::action(ui, locale.get("SessionDialogs.Link"), &target)
+                            .clicked()
+                        {
                             self.relink = Some(panel.id.clone());
                             self.selection.clear();
                         }
                     }
                     if !targets.is_empty() {
-                        ui.menu_button(locale.get("MainWindowCommands.MoveToTab"), |ui| {
+                        let label = locale.get("MainWindowCommands.MoveToTab");
+                        let menu = ui.menu_button(label, |ui| {
                             for (id, name) in &targets {
                                 if ui.button(name).clicked() {
                                     let outcome = self.session.move_panel(&panel.id, id);
@@ -502,9 +525,11 @@ impl Desktop {
                                 }
                             }
                         });
+                        accessibility::action_name(&menu.response, label, &target);
                     }
-                    if live && self.capabilities().transparency {
-                        ui.menu_button(locale.get("Platform.Opacity"), |ui| {
+                    if live && capabilities.transparency {
+                        let label = locale.get("Platform.Opacity");
+                        let menu = ui.menu_button(label, |ui| {
                             for percent in [100, 85, 65, 45] {
                                 if ui.button(format!("{percent}%")).clicked() {
                                     let outcome = self.session.opacity(&panel.id, percent);
@@ -513,8 +538,11 @@ impl Desktop {
                                 }
                             }
                         });
+                        accessibility::action_name(&menu.response, label, &target);
                     }
-                    if ui.button(locale.get("ProjectDialogs.Remove")).clicked() {
+                    if accessibility::action(ui, locale.get("ProjectDialogs.Remove"), &target)
+                        .clicked()
+                    {
                         let outcome = self.session.remove(&panel.id);
                         self.outcome(outcome);
                     }

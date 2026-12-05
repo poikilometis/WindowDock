@@ -37,7 +37,7 @@ use toolbar::{GRID, MAGNET, STACK, ToolbarExtras};
 use update_ui::{CHECK, CLOSE_NOTES, NOTES, UpdateUi};
 pub(super) use update_ui::{UPDATE_ACTION, UpdateAction};
 
-use std::{io, time::Instant};
+use std::{borrow::Cow, collections::HashMap, io, time::Instant};
 
 use windowdock_l10n::Locale;
 use windowdock_layout::{
@@ -293,6 +293,10 @@ impl Desktop {
         self.cancel_gesture();
         self.reconcile_custom_layout()?;
         let panels = self.session.panels();
+        let mut title_counts = HashMap::new();
+        for panel in &panels {
+            *title_counts.entry(panel_caption(panel)).or_insert(0_usize) += 1;
+        }
         let mut added = Vec::new();
         let mut added_links = Vec::new();
         // Allocate any missing controls before modifying those on screen. The native
@@ -333,7 +337,7 @@ impl Desktop {
         for (index, link) in added_links {
             self.panes[index].open_link = Some(link);
         }
-        for (pane, panel) in self.panes.iter_mut().zip(panels) {
+        for (index, (pane, panel)) in self.panes.iter_mut().zip(panels).enumerate() {
             pane.id.clone_from(&panel.id);
             pane.slot = panel.order;
             pane.handle = self.session.live[&panel.id];
@@ -342,8 +346,18 @@ impl Desktop {
                 caption.clone_into(&mut pane.caption);
                 pane.header.label(pane.caption.clone());
             }
+            let target = if title_counts[caption] > 1 {
+                Cow::Owned(format!("{caption} ({})", index + 1))
+            } else {
+                Cow::Borrowed(caption)
+            };
+            let actions = self.locale.get("PanelCard.WindowActions");
+            pane.menu.label(format!("{actions}, {target}"));
             if !panel.linked {
                 pane.open_link = None;
+            } else if let Some(link) = &mut pane.open_link {
+                let open = self.locale.get("Compatibility.OpenLinked");
+                link.label(format!("{open}, {target}"));
             }
         }
         self.layout_dirty = true;
@@ -922,6 +936,8 @@ impl Desktop {
                 ""
             } else if item.CtlID as u16 >= FIRST_PANE_MENU {
                 "…"
+            } else if item.CtlID as u16 >= FIRST_LINK {
+                self.locale.get("Compatibility.OpenLinked")
             } else {
                 &button.label
             };

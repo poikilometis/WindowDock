@@ -39,7 +39,12 @@ enum WorkspaceAccessibility {
         }
     }
 
-    static func verify(_ catalog: Catalog, application: NSRunningApplication, keyboard: Bool) async throws {
+    static func verify(
+        _ catalog: Catalog,
+        application: NSRunningApplication,
+        keyboard: Bool,
+        onFocus: (@MainActor (String) async throws -> Void)? = nil
+    ) async throws {
         let language = catalog.language
         let expected = try Set(workspaceControls.map { key, role in
             guard let title = catalog.labels[key], !title.isEmpty else {
@@ -82,7 +87,9 @@ enum WorkspaceAccessibility {
             _ = try await waitFor("\(language): WindowDock did not become the foreground app.") {
                 application.isActive ? true : nil
             }
-            try await checkTabOrder(expected, root: root, application: application, viewport: viewport, language: language)
+            try await checkTabOrder(
+                expected, root: root, application: application, viewport: viewport, language: language, onFocus: onFocus
+            )
         }
     }
 
@@ -91,21 +98,22 @@ enum WorkspaceAccessibility {
         root: AXUIElement,
         application: NSRunningApplication,
         viewport: CGRect,
-        language: String
+        language: String,
+        onFocus: (@MainActor (String) async throws -> Void)?
     ) async throws {
         let clock = ContinuousClock()
         let pid = application.processIdentifier
         let source = CGEventSource(stateID: .privateState)
         var missing = expected
         for _ in 0..<80 {
-            if let value = attribute(root, kAXFocusedUIElementAttribute), CFGetTypeID(value) == AXUIElementGetTypeID() {
-                let focused = value as! AXUIElement
+            if let focused = focusedElement(root) {
                 if let control = control(focused), missing.contains(control) {
                     _ = try await waitFor("\(language): Tab focused \(control.title) outside the compact viewport.") {
                         frame(focused).flatMap { bounds in
                             !bounds.isEmpty && viewport.insetBy(dx: -1, dy: -1).contains(bounds) ? true : nil
                         }
                     }
+                    try await onFocus?(control.title)
                     missing.remove(control)
                 }
             }
@@ -125,9 +133,20 @@ enum WorkspaceAccessibility {
         throw SmokeError(reason: "\(language): Tab did not reach \(describe(missing)).")
     }
 
-    private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+    static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    }
+
+    static func focusedTitle(for application: NSRunningApplication) -> String? {
+        focusedElement(AXUIElementCreateApplication(application.processIdentifier))
+            .flatMap(control)?.title
+    }
+
+    private static func focusedElement(_ root: AXUIElement) -> AXUIElement? {
+        guard let value = attribute(root, kAXFocusedUIElementAttribute), CFGetTypeID(value) == AXUIElementGetTypeID()
+        else { return nil }
+        return (value as! AXUIElement)
     }
 
     private static func control(_ element: AXUIElement) -> Control? {

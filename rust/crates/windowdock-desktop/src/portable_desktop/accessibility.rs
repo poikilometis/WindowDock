@@ -1,3 +1,5 @@
+use std::fmt::Display;
+
 use eframe::egui;
 
 /// Supplies a persistent accessible name for a compact or icon-only control.
@@ -5,6 +7,18 @@ pub(super) fn name(response: &egui::Response, label: &str) {
     response
         .ctx
         .accesskit_node_builder(response.id, |node| node.set_label(label));
+}
+
+pub(super) fn action_name(response: &egui::Response, action: &str, target: impl Display) {
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_label(format!("{action}, {target}"))
+    });
+}
+
+pub(super) fn action(ui: &mut egui::Ui, action: &str, target: &str) -> egui::Response {
+    let response = ui.button(action);
+    action_name(&response, action, target);
+    response
 }
 
 pub(super) fn prompt(ui: &mut egui::Ui, value: &mut String, label: &str, width: f32) {
