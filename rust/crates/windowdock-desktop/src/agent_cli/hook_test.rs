@@ -1,7 +1,6 @@
 use std::{
     ffi::{OsStr, OsString},
     io::{self, Read, Write},
-    os::windows::{ffi::OsStringExt as _, process::CommandExt as _},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::mpsc,
@@ -10,10 +9,13 @@ use std::{
 };
 
 use serde_json::json;
+#[cfg(windows)]
+use std::os::windows::{ffi::OsStringExt as _, process::CommandExt as _};
 use windowdock_agent::{
     AgentSignal, PROFILE_VARIABLE, Provider, Status, TestStep, current_ticks, send_signal,
 };
 use windowdock_hook_setup::HookSetup;
+#[cfg(windows)]
 use windows_sys::Win32::System::{
     SystemInformation::GetSystemDirectoryW, Threading::CREATE_NO_WINDOW,
 };
@@ -46,9 +48,16 @@ pub(crate) fn test_hook(args: &[OsString]) -> u8 {
         return 2;
     }
 
+    #[cfg(windows)]
     let locale = crate::desktop::launch_locale(None);
-    let (Ok(install), Ok(profile)) = (install_dir(), profile_store(Some(PathBuf::from(profile))))
-    else {
+    #[cfg(not(windows))]
+    let locale = crate::portable_desktop::os_locale();
+    #[cfg(windows)]
+    let install = install_dir();
+    #[cfg(not(windows))]
+    let install =
+        std::env::current_exe().and_then(|executable| install_dir(&executable).map(Path::to_owned));
+    let (Ok(install), Ok(profile)) = (install, profile_store(Some(PathBuf::from(profile)))) else {
         return 3;
     };
     let stage = |step| {
@@ -99,23 +108,21 @@ pub(crate) fn test_hook(args: &[OsString]) -> u8 {
         print("HookTest.ExecutionFailed");
         return 4;
     }
-    stage(TestStep::Finished);
-    print("HookTest.ReadResult");
+    let received = stage(TestStep::Finished);
+    if cfg!(windows) {
+        print("HookTest.ReadResult");
+    } else if received {
+        print("HookTest.Received");
+    } else {
+        print("HookTest.CallbackMissing");
+        return 4;
+    }
     0
 }
 
 fn run_adapter(encoded: &str, profile: &Path, payload: Vec<u8>) -> io::Result<()> {
-    let common = system_powershell()?;
     let deadline = Instant::now() + Duration::from_secs(7);
-    let mut child = Command::new(common)
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-EncodedCommand",
-            encoded,
-        ])
-        .creation_flags(CREATE_NO_WINDOW)
+    let mut child = adapter_command(encoded)?
         .env(PROFILE_VARIABLE, profile)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -173,6 +180,30 @@ fn process_stream_error() -> io::Error {
     io::Error::other("Could not open the hook test adapter streams")
 }
 
+#[cfg(windows)]
+fn adapter_command(encoded: &str) -> io::Result<Command> {
+    let mut command = Command::new(system_powershell()?);
+    command
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-EncodedCommand",
+            encoded,
+        ])
+        .creation_flags(CREATE_NO_WINDOW);
+    Ok(command)
+}
+
+#[cfg(not(windows))]
+fn adapter_command(configured: &str) -> io::Result<Command> {
+    // The setup library has matched the installed callback against our exact generated command.
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", configured]);
+    Ok(command)
+}
+
+#[cfg(windows)]
 fn system_powershell() -> io::Result<PathBuf> {
     let mut buffer = vec![0_u16; 32_768];
     // SAFETY: the owned UTF-16 buffer is writable for exactly the supplied size.

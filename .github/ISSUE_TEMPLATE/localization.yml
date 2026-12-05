@@ -1,0 +1,24 @@
+name: Translation or accessibility feedback
+description: Report wording, display, keyboard, or screen reader issues in WindowDock.
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: Language, OS, and WindowDock version
+      placeholder: Japanese, Linux X11, WindowDock 0.4.0
+    validations:
+      required: true
+  - type: textarea
+    id: location
+    attributes:
+      label: Screen and steps
+      description: Include display scale, keyboard actions, or screen reader details as applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Current result and suggested correction
+      description: Use sample content in screenshots and examples.
+    validations:
+      required: true

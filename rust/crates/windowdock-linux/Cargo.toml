@@ -1,0 +1,17 @@
+[package]
+name = "windowdock-linux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1.1.6", features = ["net", "process"] }
+serde.workspace = true
+serde_json.workspace = true
+windowdock-platform = { path = "../windowdock-platform" }
+x11rb = { version = "0.14.0", features = ["res", "shape"] }
+
+[lints]
+workspace = true

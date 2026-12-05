@@ -4,7 +4,7 @@
 pub mod cloud;
 #[cfg(windows)]
 mod http_json;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod mcp;
 #[cfg(windows)]
 pub mod summary;

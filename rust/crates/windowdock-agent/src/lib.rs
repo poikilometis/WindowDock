@@ -8,8 +8,14 @@ mod outbox;
 mod payload;
 #[cfg(windows)]
 mod pipe;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod posix_process;
 mod resume;
 mod signal;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod socket;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod transport;
 
 pub use activity::{
     Activity, ActivityTracker, Observation, PanelActivity, PanelIdentity, resolve_inbox_panel,
@@ -22,9 +28,12 @@ pub use inbox::{DirectoryHint, Inbox, InboxContext, InboxEntry, InboxMode, MAX_I
 pub use outbox::{MAX_OUTBOX_ENTRIES, OUTBOX_DIRECTORY, Outbox, OutboxItem};
 pub use payload::{HookContext, MAX_HOOK_BYTES, parse_hook_payload};
 #[cfg(windows)]
-pub use pipe::{
-    ContextQuery, ContextServer, HookDelivery, PipeRequest, PipeServer, deliver_hook,
-    query_context, send_signal, send_status,
+pub use pipe::{ContextServer, PipeRequest, PipeServer, query_context, send_signal};
+#[cfg(windows)]
+pub use pipe::{PipeRequest as AgentRequest, PipeServer as AgentServer};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use posix_process::{
+    ProcessTree, parent_chain, process_directory, process_executable, process_identity,
 };
 pub use resume::{ResumeExpectation, ResumeVerdict, SavedAgentSession, WindowIdentity};
 pub use signal::{
@@ -32,3 +41,7 @@ pub use signal::{
     current_ticks, decode_signal, encode_frame, profile_pipe_name, read_frame, session_key,
     valid_event_ticks, valid_session_key,
 };
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use socket::{AgentRequest, AgentServer, ContextServer, query_context, send_signal};
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub use transport::{ContextQuery, HookDelivery, deliver_hook, send_status};

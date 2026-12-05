@@ -3,15 +3,19 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
+#[cfg(windows)]
+use serde_json::Value;
+use serde_json::json;
 use windowdock_agent::{Provider, session_key};
 use windowdock_profile::{Profile, SavedPanel, new_id};
+#[cfg(windows)]
+use windowdock_projects::LaunchMatch;
 use windowdock_projects::{
-    LaunchContext, LaunchMatch, ProcessIdentity, ProjectCommand, ProjectProfile, ProjectState,
-    RecoveryShortcut, ResumeChoice, ShortcutState, WindowObservation, find_shortcut,
-    match_running_roles, match_running_roles_with_shortcuts, plan_project,
-    plan_project_with_shortcuts, prepare_launch, read_projects, read_shortcuts,
-    shortcut_allows_reattach, shortcut_plan, start_launch, write_projects, write_shortcuts,
+    LaunchContext, ProcessIdentity, ProjectCommand, ProjectProfile, ProjectState, RecoveryShortcut,
+    ResumeChoice, ShortcutState, WindowObservation, find_shortcut, match_running_roles,
+    match_running_roles_with_shortcuts, plan_project, plan_project_with_shortcuts, prepare_launch,
+    read_projects, read_shortcuts, shortcut_allows_reattach, shortcut_plan, start_launch,
+    write_projects, write_shortcuts,
 };
 
 struct Scratch(PathBuf);
@@ -37,6 +41,78 @@ impl Drop for Scratch {
         }
         let _ = std::fs::remove_dir(&self.0);
     }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn unix_launcher_preserves_argv_and_tracks_a_live_process() {
+    use windowdock_projects::EnvironmentEntry;
+
+    let scratch = Scratch::new();
+    let script = scratch.join("fixture with spaces.sh");
+    let output = scratch.join("argv");
+    std::fs::write(
+        &script,
+        r#"printf '%s\n' "$PWD" "$WINDOWDOCK_DATA_DIR" "$WINDOWDOCK_AGENT_ID" "${WINDOWDOCK_STATUS_SCRIPT-unset}" "$@" > argv.tmp
+/bin/mv argv.tmp argv
+/bin/sleep 1
+"#,
+    )
+    .unwrap();
+    let profile = scratch.join("profile");
+    let root = scratch.0.to_str().unwrap();
+    let project = ProjectProfile::new("workspace");
+    let mut command = ProjectCommand {
+        id: "portable".to_owned(),
+        executable: "/bin/sh".to_owned(),
+        arguments: format!(
+            "\"{}\" 'one two' \"\" literal\\ value '$HOME;#' 日本語",
+            script.display()
+        ),
+        directory: root.to_owned(),
+        environment: vec![EnvironmentEntry {
+            key: "WINDOWDOCK_STATUS_SCRIPT".to_owned(),
+            value: "obsolete PowerShell path".to_owned(),
+            ..EnvironmentEntry::default()
+        }],
+        ..ProjectCommand::default()
+    };
+    let context = LaunchContext::new(scratch.join("windowdock"), &profile).unwrap();
+    let prepared =
+        prepare_launch(&project, &command, &context, None, ResumeChoice::Normal).unwrap();
+    let launched = start_launch(prepared).unwrap();
+    assert!(launched.process.unwrap().still_running());
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let record = loop {
+        match std::fs::read_to_string(&output) {
+            Ok(record) => break record,
+            Err(error) if error.kind() == io::ErrorKind::NotFound && Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) => panic!("missing launched arguments: {error}"),
+        }
+    };
+    let lines: Vec<_> = record.lines().collect();
+    assert_eq!(
+        Path::new(lines[0]).canonicalize().unwrap(),
+        scratch.0.canonicalize().unwrap()
+    );
+    assert_eq!(lines[1], profile.to_str().unwrap());
+    assert_eq!(lines[2], launched.token);
+    assert_eq!(
+        &lines[3..],
+        ["unset", "one two", "", "literal value", "$HOME;#", "日本語"]
+    );
+    while !launched.can_retry() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(launched.can_retry());
+
+    command.arguments = "'unclosed".into();
+    let error =
+        prepare_launch(&project, &command, &context, None, ResumeChoice::Normal).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
 }
 
 #[test]

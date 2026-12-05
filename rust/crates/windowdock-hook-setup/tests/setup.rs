@@ -58,7 +58,12 @@ fn preview_and_idempotent_setup_restore_original_bytes_for_all_providers() {
             );
             assert!(contents.contains(provider.events()[0]));
             let script = installer.callback_preview(provider);
-            assert!(script.contains("Owner''s program @@profile@@"));
+            let quoted = if cfg!(windows) {
+                "Owner''s program @@profile@@"
+            } else {
+                "Owner'\"'\"'s program @@profile@@"
+            };
+            assert!(script.contains(quoted));
             assert!(script.contains("WindowDock.integration.json"));
             assert!(script.contains("WINDOWDOCK_DATA_DIR"));
         }
@@ -134,6 +139,7 @@ fn edited_file_keeps_foreign_handlers_and_jsonc_comments_after_removal() {
         assert!(restored.contains(text), "missing {text:?}");
     }
     assert!(!restored.contains("-EncodedCommand"));
+    assert!(!restored.contains("WindowDock managed hook"));
     assert!(!installer.preview(&[provider], HookAction::Remove).unwrap()[0].changed);
 }
 
@@ -149,7 +155,8 @@ fn copilot_removal_preserves_mixed_shell_handlers() {
         1
     );
     let mut installed: Value = serde_json::from_slice(&fs::read(&settings).unwrap()).unwrap();
-    installed["hooks"]["agentStop"][0]["bash"] = json!("user-custom.sh");
+    let user_shell = if cfg!(windows) { "bash" } else { "powershell" };
+    installed["hooks"]["agentStop"][0][user_shell] = json!("user-custom");
     let mixed = installed["hooks"]["agentStop"][0].clone();
     write(&settings, serde_json::to_vec_pretty(&installed).unwrap());
     installer.apply(&[provider], HookAction::Remove).unwrap();
@@ -162,6 +169,89 @@ fn copilot_removal_preserves_mixed_shell_handlers() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn posix_callback_preserves_literal_paths_and_stdin() {
+    use std::{
+        io::Write as _,
+        os::unix::fs::PermissionsExt as _,
+        process::{Command, Stdio},
+    };
+
+    let project = tempdir().unwrap();
+    let root = project.path();
+    let executable = root.join("Owner's windowdock $(literal)");
+    let profile = root.join("Owner's data");
+    write(
+        &executable,
+        b"#!/bin/sh\nprintf '%s\\n' \"$WINDOWDOCK_DATA_DIR\" \"$@\" > argv\n/bin/cat > payload\n",
+    );
+    fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+    write(
+        &root.join("WindowDock.integration.json"),
+        r#"{"product":"WindowDock","hookProtocol":1}"#,
+    );
+    let installer = HookSetup::new(root, &executable, &profile).unwrap();
+    for provider in [Provider::Claude, Provider::Copilot] {
+        installer.apply(&[provider], HookAction::Install).unwrap();
+        let callback = installer.verification_command(provider).unwrap().unwrap();
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", &callback])
+            .current_dir(root)
+            .env_remove("WINDOWDOCK_DATA_DIR")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let payload = br#"{"session_id":"fixture"}"#;
+        child.stdin.take().unwrap().write_all(payload).unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success());
+        assert_eq!(result.stdout, b"{}");
+        assert_eq!(fs::read(root.join("payload")).unwrap(), payload);
+        let argv = fs::read_to_string(root.join("argv")).unwrap();
+        assert_eq!(
+            argv.lines().collect::<Vec<_>>(),
+            [
+                profile.to_str().unwrap(),
+                "--agent-hook",
+                provider.as_str(),
+                "--event",
+                provider.events()[0],
+                "--protocol",
+                "1",
+            ]
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn setup_preserves_provider_modes_and_creates_private_journal_files() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let project = tempdir().unwrap();
+    let root = project.path();
+    let provider = Provider::Claude;
+    let settings = root.join(provider_config_path(provider));
+    write(&settings, r#"{"userSetting":1}"#);
+    fs::set_permissions(&settings, fs::Permissions::from_mode(0o640)).unwrap();
+    let installer = setup(root);
+    installer.apply(&[provider], HookAction::Install).unwrap();
+
+    let file_mode =
+        |path: &std::path::Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let journal = root.join(".windowdock/integrations/claude.json");
+    let record: Value = serde_json::from_slice(&fs::read(&journal).unwrap()).unwrap();
+    let backup = std::path::Path::new(record["BackupPath"].as_str().unwrap());
+    assert_eq!(file_mode(&settings), 0o640);
+    assert_eq!(file_mode(&journal), 0o600);
+    assert_eq!(file_mode(backup), 0o600);
+
+    installer.apply(&[provider], HookAction::Remove).unwrap();
+    assert_eq!(file_mode(&settings), 0o640);
 }
 
 #[test]

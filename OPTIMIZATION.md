@@ -6,6 +6,8 @@ WindowDock batches foreign-window moves with `DeferWindowPos`. It synchronizes p
 
 WindowDock reuses native tab and panel controls as their captions and positions change. Moving the host reuses the buffer for screen coordinates. Animation invalidates the visible controls that use flowing gradients. Background autosave keeps one profile write in flight, and the inbox acknowledges pending callbacks after their shared write completes.
 
+The Unix desktop refreshes window discovery on demand and operates on the last snapshot while users type or switch views. Agent sockets wait on workers, coalesce inbox persistence after a batch, and wake the interface only when an event arrives. Read-only MCP responses use cached summaries rebuilt on workspace or agent changes. X11 caches the desktop compositor capability between scans.
+
 Run `./build.ps1 -Test -Publish` to exercise geometry, focus-preserving scrolling, recovery, local agent delivery, and portable installation using isolated Windows fixtures. Comparing end-to-end speed against 0.3.0 requires the same workload and display configuration on both builds.
 
 ## Historical .NET builds

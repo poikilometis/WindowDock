@@ -7,7 +7,7 @@
       <img src="docs/images/windowdock-banner-light.svg" width="640" alt="WindowDock">
     </picture>
   </h1>
-  <p><strong>One Windows workspace for your open terminals and apps</strong></p>
+  <p><strong>One workspace for your open terminals and apps</strong></p>
 
   https://github.com/user-attachments/assets/f9a60bc5-be52-4aaa-8a09-5c505acf3cfb
 
@@ -31,7 +31,7 @@
 
 WindowDock groups **existing application windows** into a single workspace. Keep several agent sessions visible, enlarge the one you are working with, and move or minimize the group together. Each application continues to run in its own process.
 
-**Published builds support native window docking on Windows x64.** Linux and macOS window backends are on the roadmap. [Platform roadmap](docs/ROADMAP.md)
+**The published Windows x64 build supports native docking.** Linux and macOS builds from this source tree use platform-specific window controls. See [platform support](docs/PLATFORMS.md) for what each desktop supports, or [build a Linux or macOS package](docs/UNIX-PACKAGING.md).
 
 ## Quick start
 
@@ -44,6 +44,8 @@ WindowDock groups **existing application windows** into a single workspace. Keep
 > Version 0.4.0 is the first native Rust release. Upgrading from a .NET portable copy uses a one-time migration command that keeps your profile and executable path. [Migration guide](rust/PORTABLE.md#migrate-a-net-portable-installation)
 
 Close WindowDock to return the docked windows to the desktop while their sessions keep running. See [Updates, profiles, and uninstall](#updates-profiles-and-uninstall) when upgrading an existing copy.
+
+On Linux or macOS, use **Add windows** to select live windows and **Arrange windows** to place them in the chosen area. X11 also offers a dedicated docking board. macOS requests Accessibility access when you choose to grant it. [Linux and macOS quick start](docs/PLATFORMS.md#linux-and-macos)
 
 ### Install with Scoop
 

@@ -46,9 +46,13 @@ pub enum ResumeChoice {
 pub struct PreparedLaunch {
     pub(crate) program: PathBuf,
     pub(crate) arguments: String,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(crate) argv: Vec<String>,
     pub(crate) directory: PathBuf,
+    #[cfg(windows)]
     pub(crate) keep_shortcut_directory: bool,
     pub(crate) is_shortcut: bool,
+    #[cfg(windows)]
     pub(crate) provider_shim: bool,
     pub(crate) opencode_standalone: bool,
     pub(crate) integration: Option<Provider>,
@@ -128,6 +132,7 @@ pub fn prepare_launch(
     if configured_directory.contains('\0') {
         return Err(invalid("The working folder contains an invalid character."));
     }
+    #[cfg(windows)]
     let keep_shortcut_directory = shortcut && configured_directory.trim().is_empty();
     let directory = if configured_directory.trim().is_empty() {
         std::path::absolute(&context.working_directory)?
@@ -204,13 +209,19 @@ pub fn prepare_launch(
     }
     let token = new_id();
     let arguments = arguments.replace("{agentId}", &token);
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let argv = crate::posix::parse_arguments(&arguments)?;
     let title_pattern = command.title_pattern.replace("{agentId}", &token);
     Ok(PreparedLaunch {
         program,
         arguments,
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        argv,
         directory,
+        #[cfg(windows)]
         keep_shortcut_directory,
         is_shortcut: shortcut,
+        #[cfg(windows)]
         provider_shim,
         opencode_standalone,
         integration,
@@ -284,24 +295,20 @@ fn start_process(launch: &PreparedLaunch) -> io::Result<Option<ProcessIdentity>>
     crate::win32::start_process(launch)
 }
 
-#[cfg(not(windows))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn start_process(launch: &PreparedLaunch) -> io::Result<Option<ProcessIdentity>> {
-    if launch.is_shortcut || launch.keep_shortcut_directory || launch.provider_shim {
-        return Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "This launcher requires Windows.",
-        ));
-    }
-    let mut command = std::process::Command::new(&launch.program);
-    command.args(parse_arguments(&launch.arguments));
-    configure_environment(&mut command, launch);
-    let child = command.spawn()?;
-    Ok(Some(ProcessIdentity {
-        pid: child.id(),
-        start_ticks: 0,
-    }))
+    crate::posix::start_process(launch).map(Some)
 }
 
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+fn start_process(_: &PreparedLaunch) -> io::Result<Option<ProcessIdentity>> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "Project launch is unavailable on this platform.",
+    ))
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub(crate) fn configure_environment(command: &mut std::process::Command, launch: &PreparedLaunch) {
     use windowdock_agent::{AGENT_ID_VARIABLE, PROFILE_VARIABLE};
 
@@ -309,16 +316,21 @@ pub(crate) fn configure_environment(command: &mut std::process::Command, launch:
     for variable in &launch.environment {
         command.env(&variable.key, &variable.value);
     }
-    let status_script = launch
-        .context
-        .windowdock_exe
-        .with_file_name("agent-status.ps1");
     command
         .env(AGENT_ID_VARIABLE, &launch.token)
         .env("WINDOWDOCK_EXE", &launch.context.windowdock_exe)
         .env(PROFILE_VARIABLE, &launch.context.profile_dir)
-        .env("WINDOWDOCK_STATUS_SCRIPT", status_script)
         .env_remove("WINDOWDOCK_OPENCODE_STANDALONE");
+    #[cfg(windows)]
+    command.env(
+        "WINDOWDOCK_STATUS_SCRIPT",
+        launch
+            .context
+            .windowdock_exe
+            .with_file_name("agent-status.ps1"),
+    );
+    #[cfg(not(windows))]
+    command.env_remove("WINDOWDOCK_STATUS_SCRIPT");
     if launch.opencode_standalone {
         command.env("WINDOWDOCK_OPENCODE_STANDALONE", "1");
     }
@@ -443,8 +455,9 @@ pub(crate) fn same_directory(left: &Path, right: &Path) -> bool {
         return false;
     }
     let normalized = |path: &Path| -> io::Result<PathBuf> {
-        let path = PathBuf::from(expand_environment(&path.to_string_lossy()));
-        std::fs::canonicalize(&path).or_else(|_| std::path::absolute(path))
+        #[cfg(windows)]
+        let path = &PathBuf::from(expand_environment(&path.to_string_lossy()));
+        std::fs::canonicalize(path).or_else(|_| std::path::absolute(path))
     };
     normalized(left)
         .ok()
@@ -459,6 +472,15 @@ pub(crate) fn same_directory(left: &Path, right: &Path) -> bool {
 }
 
 pub fn expand_environment(input: &str) -> String {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return crate::posix::expand_path(input);
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    expand_windows_environment(input)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn expand_windows_environment(input: &str) -> String {
     let mut expanded = String::new();
     let mut remainder = input;
     while let Some((head, rest)) = remainder.split_once('%') {
@@ -481,7 +503,11 @@ pub fn expand_environment(input: &str) -> String {
     expanded
 }
 
-fn resolve_program(executable: &Path, directory: &Path, allow_shim: bool) -> io::Result<PathBuf> {
+pub(crate) fn resolve_program(
+    executable: &Path,
+    directory: &Path,
+    allow_shim: bool,
+) -> io::Result<PathBuf> {
     if executable.is_absolute() {
         return resolve_name(executable, allow_shim);
     }
@@ -542,13 +568,24 @@ fn require_program(path: PathBuf, allow_shim: bool) -> io::Result<PathBuf> {
             && ["cmd", "bat", "ps1"]
                 .iter()
                 .any(|suffix| extension(&path, suffix)));
-    if !allowed || !path.is_file() || is_shortcut_path(&path) {
+    if !allowed || !executable_file(&path) || is_shortcut_path(&path) {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
             "The launcher executable is unavailable.",
         ));
     }
     Ok(path)
+}
+
+fn executable_file(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        path.metadata()
+            .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    path.is_file()
 }
 
 fn extension(path: &Path, expected: &str) -> bool {
@@ -558,46 +595,4 @@ fn extension(path: &Path, expected: &str) -> bool {
 
 fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
-}
-
-#[cfg(not(windows))]
-fn parse_arguments(arguments: &str) -> Vec<String> {
-    let mut characters = arguments.chars().peekable();
-    let mut results = Vec::new();
-    while characters.peek().is_some() {
-        if characters
-            .peek()
-            .is_some_and(|character| character.is_whitespace())
-        {
-            characters.next();
-            continue;
-        }
-        let mut current = String::new();
-        let mut quoted = false;
-        while let Some(character) = characters.peek().copied() {
-            if !quoted && character.is_whitespace() {
-                break;
-            }
-            let mut escapes = 0;
-            while characters.next_if_eq(&'\\').is_some() {
-                escapes += 1;
-            }
-            if characters.next_if_eq(&'"').is_some() {
-                current.extend(std::iter::repeat_n('\\', escapes / 2));
-                if escapes % 2 != 0 {
-                    current.push('"');
-                } else if quoted && characters.next_if_eq(&'"').is_some() {
-                    current.push('"');
-                } else {
-                    quoted = !quoted;
-                }
-            } else if escapes != 0 {
-                current.extend(std::iter::repeat_n('\\', escapes));
-            } else {
-                current.push(characters.next().expect("next argument character exists"));
-            }
-        }
-        results.push(current);
-    }
-    results
 }

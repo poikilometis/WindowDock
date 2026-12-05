@@ -7,6 +7,8 @@ mod git;
 mod issue;
 mod launch;
 mod models;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod posix;
 mod recovery;
 mod task_services;
 #[cfg(windows)]

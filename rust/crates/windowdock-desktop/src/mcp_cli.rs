@@ -7,9 +7,21 @@ pub(super) fn run(args: &[OsString]) -> io::Result<u8> {
     if options.update_restart {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     }
-    let install = crate::agent_cli::install_dir()?;
-    let store = crate::agent_cli::profile_store(options.profile)?;
-    let locale = crate::desktop::launch_locale(options.language);
+    #[cfg(windows)]
+    let (install, store, locale) = (
+        crate::agent_cli::install_dir()?,
+        crate::agent_cli::profile_store(options.profile)?,
+        crate::desktop::launch_locale(options.language),
+    );
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let (install, store, locale) = (
+        crate::unix_cli::install_dir(&std::env::current_exe()?)?.to_owned(),
+        crate::unix_cli::profile_store(options.profile)?,
+        options
+            .language
+            .as_deref()
+            .map_or_else(crate::portable_desktop::os_locale, Locale::from_name),
+    );
     serve_with_locale(&install, store.path(), locale)?;
     Ok(0)
 }

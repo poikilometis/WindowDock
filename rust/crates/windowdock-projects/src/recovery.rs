@@ -23,7 +23,11 @@ impl ProcessIdentity {
     pub fn still_running(self) -> bool {
         #[cfg(windows)]
         return self.verified() && crate::win32::query_process(self.pid) == Some(self);
-        #[cfg(not(windows))]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        return self.verified()
+            && windowdock_agent::process_identity(self.pid)
+                .is_some_and(|process| process.start_ticks == self.start_ticks);
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         false
     }
 }

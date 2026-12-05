@@ -8,6 +8,7 @@ use crate::{HookError, Provider};
 
 pub(crate) const COMMAND_PREFIX: &str =
     "powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ";
+const POSIX_COMMAND_PREFIX: &str = "/bin/sh -c ";
 const COMMAND_MARKER: &str = "# WindowDock managed hook v1";
 pub(crate) const PLUGIN_MARKER: &str = "// WindowDock managed OpenCode v2 bridge";
 const CLAUDE_PERMISSION_MATCHER: &str = "permission_prompt|elicitation_dialog";
@@ -42,7 +43,8 @@ impl Target {
     pub fn event(&self, provider: Provider, name: &str) -> String {
         let command = self.command(provider, name);
         if provider == Provider::Copilot {
-            return json!({"type":"command","powershell":command,"timeoutSec":5}).to_string();
+            let shell = if cfg!(windows) { "powershell" } else { "bash" };
+            return json!({"type":"command",(shell):command,"timeoutSec":5}).to_string();
         }
         let short = matches!(name, "SessionEnd" | "Interrupt");
         let timeout = if provider == Provider::Gemini {
@@ -53,7 +55,7 @@ impl Target {
             5
         };
         let mut handler = json!({"type":"command","command":command,"timeout":timeout});
-        if provider == Provider::Codex {
+        if cfg!(windows) && provider == Provider::Codex {
             handler["commandWindows"] = Value::String(command);
         }
         if provider == Provider::Gemini {
@@ -69,7 +71,12 @@ impl Target {
     }
 
     pub fn command(&self, provider: Provider, name: &str) -> String {
-        encoded_command(&self.script(provider, name))
+        let script = self.script(provider, name);
+        if cfg!(windows) {
+            encoded_command(&script)
+        } else {
+            format!("{POSIX_COMMAND_PREFIX}{}", posix_string(&script))
+        }
     }
 
     pub fn released_command(&self, provider: Provider, name: &str, legacy: bool) -> String {
@@ -116,6 +123,20 @@ impl Target {
     }
 
     pub fn script(&self, provider: Provider, name: &str) -> String {
+        if !cfg!(windows) {
+            return render(
+                include_str!("adapter.sh"),
+                &[
+                    ("marker", COMMAND_MARKER),
+                    ("provider", provider.as_str()),
+                    ("event", name),
+                    ("protocol", &HOOK_PROTOCOL.to_string()),
+                    ("executable", &posix_string(&self.executable)),
+                    ("manifest", &posix_string(&self.manifest)),
+                    ("profile", &posix_string(&self.profile)),
+                ],
+            );
+        }
         render(
             include_str!("adapter.ps1"),
             &[
@@ -142,6 +163,10 @@ impl Target {
             ],
         )
     }
+}
+
+pub(crate) fn posix_string(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\"'\"'"))
 }
 
 fn encoded_command(script: &str) -> String {
@@ -189,6 +214,12 @@ fn render(template: &str, values: &[(&str, &str)]) -> String {
 }
 
 pub(crate) fn owns_command(command: &str, provider: Provider) -> bool {
+    let marker = format!("{COMMAND_MARKER}; provider={}; event=", provider.as_str());
+    if let Some(script) = command.strip_prefix(POSIX_COMMAND_PREFIX) {
+        return script
+            .strip_prefix('\'')
+            .is_some_and(|text| text.starts_with(&marker));
+    }
     let Some(prefix) = command.get(..COMMAND_PREFIX.len()) else {
         return false;
     };
@@ -202,7 +233,6 @@ pub(crate) fn owns_command(command: &str, provider: Provider) -> bool {
     if !extra.is_empty() {
         return false;
     }
-    let marker = format!("{COMMAND_MARKER}; provider={}; event=", provider.as_str());
     pairs
         .iter()
         .map(|&pair| u16::from_le_bytes(pair))

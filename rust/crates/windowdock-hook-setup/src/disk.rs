@@ -187,7 +187,20 @@ fn bounded_read(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, HookError> {
     Ok(Some(bytes))
 }
 
-pub(crate) fn acquire_lock(root: &Path) -> Result<File, HookError> {
+pub(crate) struct ProjectLock {
+    _file: File,
+}
+
+#[cfg(not(windows))]
+impl Drop for ProjectLock {
+    fn drop(&mut self) {
+        // A child launching elsewhere in the process can briefly hold an inherited
+        // descriptor until exec. Release the shared flock at the end of the operation.
+        let _ = self._file.unlock();
+    }
+}
+
+pub(crate) fn acquire_lock(root: &Path) -> Result<ProjectLock, HookError> {
     let relative = Path::new(".windowdock/integrations/setup.lock");
     let path = project_file(root, relative)?;
     create_parent(&path).map_err(|error| {
@@ -214,14 +227,6 @@ pub(crate) fn acquire_lock(root: &Path) -> Result<File, HookError> {
             error,
         )
     })?;
-    #[cfg(not(windows))]
-    file.try_lock().map_err(|error| {
-        HookError::io(
-            &path,
-            "Could not acquire the project integration lock",
-            error.into(),
-        )
-    })?;
     let metadata = file.metadata().map_err(|error| {
         HookError::io(
             &path,
@@ -235,7 +240,15 @@ pub(crate) fn acquire_lock(root: &Path) -> Result<File, HookError> {
             "The project integration lock is not an ordinary file",
         ));
     }
-    Ok(file)
+    #[cfg(not(windows))]
+    file.try_lock().map_err(|error| {
+        HookError::io(
+            &path,
+            "Could not acquire the project integration lock",
+            error.into(),
+        )
+    })?;
+    Ok(ProjectLock { _file: file })
 }
 
 #[cfg(windows)]
@@ -257,20 +270,42 @@ fn create_parent(path: &Path) -> io::Result<&Path> {
 }
 
 fn atomic_write(path: &Path, existing: bool, bytes: &[u8]) -> io::Result<()> {
+    #[cfg(unix)]
+    use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+
     let directory = create_parent(path)?;
     let id = Uuid::new_v4().simple().to_string();
     let temporary = directory.join(format!(".windowdock-{id}.tmp"));
-    let mut file = File::options()
-        .create_new(true)
-        .write(true)
-        .open(&temporary)?;
+    let mut options = File::options();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options.open(&temporary)?;
     let result = (|| {
         file.write_all(bytes)?;
+        #[cfg(unix)]
+        if existing {
+            let metadata = fs::symlink_metadata(path)?;
+            if !metadata.is_file() || reparse(&metadata) {
+                return Err(io::Error::other(
+                    "The settings path is no longer an ordinary file",
+                ));
+            }
+            let mode = metadata.permissions().mode() & 0o777;
+            file.set_permissions(fs::Permissions::from_mode(mode))?;
+        }
         file.sync_all()?;
         drop(file);
         replace_file(path, &temporary, existing)?;
         #[cfg(unix)]
-        File::open(directory)?.sync_all()?;
+        if let Err(error) = File::open(directory)?.sync_all()
+            && !matches!(
+                error.kind(),
+                io::ErrorKind::InvalidInput | io::ErrorKind::Unsupported
+            )
+        {
+            return Err(error);
+        }
         Ok(())
     })();
     if result.is_err() {

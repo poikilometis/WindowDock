@@ -4,6 +4,7 @@
 mod backend;
 mod catalog;
 mod console;
+mod diagnostics;
 mod external;
 mod guardian;
 mod hover;
@@ -16,6 +17,7 @@ mod virtual_desktop;
 
 pub use backend::{DockHost, Placement};
 pub use catalog::{WindowCandidate, candidate_for, enumerate_windows, foreground_window};
+pub use diagnostics::diagnostics_cli;
 pub use external::{ExternalMove, ExternalPlacement, place_external};
 pub use guardian::{recover_orphans, run_guardian};
 pub use native::{Rect, WindowHandle};

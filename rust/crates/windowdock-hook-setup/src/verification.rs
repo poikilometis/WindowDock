@@ -25,13 +25,19 @@ pub(crate) fn configured_callback(
     let (_, text) = decode(&bytes, &snapshot.path)?;
     let event = provider.events()[0];
     let current = target.command(provider, event);
-    let encoded = |command: &str| command.strip_prefix(COMMAND_PREFIX).map(str::to_owned);
+    let callback = |command: &str| {
+        if cfg!(windows) {
+            command.strip_prefix(COMMAND_PREFIX).map(str::to_owned)
+        } else {
+            Some(command.to_owned())
+        }
+    };
 
     if provider == Provider::OpenCode {
         // The plugin calls this same CLI bridge. Running the real OpenCode
         // subscription is independently checked by the live-event mode.
         return Ok((text == target.plugin())
-            .then(|| encoded(&current))
+            .then(|| callback(&current))
             .flatten());
     }
 
@@ -64,12 +70,14 @@ pub(crate) fn configured_callback(
         })
     };
     if configured(&current) {
-        return Ok(encoded(&current));
+        return Ok(callback(&current));
     }
-    for legacy in [false, true] {
-        let released = target.released_command(provider, event, legacy);
-        if configured(&released) {
-            return Ok(encoded(&released));
+    if cfg!(windows) {
+        for legacy in [false, true] {
+            let released = target.released_command(provider, event, legacy);
+            if configured(&released) {
+                return Ok(callback(&released));
+            }
         }
     }
     Ok(None)
@@ -80,8 +88,9 @@ fn matches_command(handler: &Object, provider: Provider, expected: &str) -> bool
         return false;
     }
     let field = match provider {
-        Provider::Copilot => handler.get("powershell"),
-        Provider::Codex => handler
+        Provider::Copilot if cfg!(windows) => handler.get("powershell"),
+        Provider::Copilot => handler.get("bash"),
+        Provider::Codex if cfg!(windows) => handler
             .get("commandWindows")
             .or_else(|| handler.get("command_windows"))
             .or_else(|| handler.get("command")),

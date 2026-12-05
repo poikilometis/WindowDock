@@ -97,19 +97,17 @@ pub struct ProjectCommand {
 impl ProjectCommand {
     pub fn new() -> Self {
         let windows = cfg!(windows);
+        #[cfg(windows)]
+        let (executable, arguments) = ("powershell.exe".into(), "-NoExit".into());
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let (executable, arguments) = crate::posix::default_terminal();
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+        let (executable, arguments) = (String::new(), String::new());
         Self {
             id: new_id(),
             name: "Terminal".into(),
-            executable: if windows {
-                "powershell.exe".into()
-            } else {
-                std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into())
-            },
-            arguments: if windows {
-                "-NoExit".into()
-            } else {
-                String::new()
-            },
+            executable,
+            arguments,
             directory: std::env::var(if windows { "USERPROFILE" } else { "HOME" })
                 .unwrap_or_default(),
             ..Self::default()

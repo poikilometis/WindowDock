@@ -51,8 +51,8 @@ impl HookSetup {
         }
     }
 
-    /// Returns only a built-in PowerShell adapter matching the callback installed
-    /// for this executable and profile. Project-provided command text is never run.
+    /// Returns the matching built-in adapter as an encoded PowerShell command on
+    /// Windows or a shell command on Unix. Project-provided text is never returned.
     pub fn verification_command(&self, provider: Provider) -> Result<Option<String>, HookError> {
         crate::verification::configured_callback(&self.project, &self.target, provider)
     }
@@ -62,20 +62,32 @@ impl HookSetup {
         provider: Provider,
         test_id: &str,
     ) -> Result<String, HookError> {
-        use crate::commands::{path_text, powershell_string};
+        use crate::commands::{path_text, posix_string, powershell_string};
         if Uuid::try_parse(test_id)
             .ok()
             .is_none_or(|id| id.is_nil() || id.simple().to_string() != test_id)
         {
             return Err(HookError::new(None, "The hook test ID is invalid"));
         }
-        Ok(format!(
-            "& {} --test-agent-hook {} {} {test_id} --data-dir {} | Out-Host",
-            powershell_string(self.target.executable()),
-            provider.as_str(),
-            powershell_string(&path_text(&self.project)?),
-            powershell_string(self.target.profile()),
-        ))
+        let project = path_text(&self.project)?;
+        let command = if cfg!(windows) {
+            format!(
+                "& {} --test-agent-hook {} {} {test_id} --data-dir {} | Out-Host",
+                powershell_string(self.target.executable()),
+                provider.as_str(),
+                powershell_string(&project),
+                powershell_string(self.target.profile()),
+            )
+        } else {
+            format!(
+                "{} --test-agent-hook {} {} {test_id} --data-dir {}",
+                posix_string(self.target.executable()),
+                provider.as_str(),
+                posix_string(&project),
+                posix_string(self.target.profile()),
+            )
+        };
+        Ok(command)
     }
 
     /// Applies setup to the selected providers and returns the number of changed settings files.

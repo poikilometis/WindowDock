@@ -13,10 +13,10 @@ path = "src/package_main.rs"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11.3"
-uuid.workspace = true
 zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(windows)'.dependencies]
+uuid.workspace = true
 url = "2.5.8"
 windowdock-http = { path = "../windowdock-http" }
 windows-sys = { workspace = true, features = [

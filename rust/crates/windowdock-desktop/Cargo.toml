@@ -13,6 +13,9 @@ path = "src/main.rs"
 [build-dependencies]
 embed-resource = "3.0.12"
 
+[dependencies]
+windowdock-platform = { path = "../windowdock-platform" }
+
 [target.'cfg(windows)'.dependencies]
 serde_json.workspace = true
 windowdock-agent = { path = "../windowdock-agent" }
@@ -50,6 +53,24 @@ windows-sys = { workspace = true, features = [
 
 [target.'cfg(windows)'.dev-dependencies]
 tempfile = "3.27.0"
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+eframe = { version = "0.35.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+serde_json.workspace = true
+skrifa = { version = "0.42.1", default-features = false }
+windowdock-agent = { path = "../windowdock-agent" }
+windowdock-hook-setup = { path = "../windowdock-hook-setup" }
+windowdock-l10n = { path = "../windowdock-l10n" }
+windowdock-layout = { path = "../windowdock-layout" }
+windowdock-profile = { path = "../windowdock-profile" }
+windowdock-projects = { path = "../windowdock-projects" }
+windowdock-services = { path = "../windowdock-services" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+windowdock-linux = { path = "../windowdock-linux" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+windowdock-macos = { path = "../windowdock-macos" }
 
 [lints]
 workspace = true

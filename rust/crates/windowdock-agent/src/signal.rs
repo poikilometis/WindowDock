@@ -212,6 +212,7 @@ pub enum TestStep {
 #[serde(rename_all = "PascalCase")]
 pub struct HookProcess {
     pub id: i32,
+    /// Process creation identity in the platform's protocol representation.
     pub start_ticks: i64,
 }
 
@@ -381,17 +382,19 @@ pub(crate) fn hash_hex(bytes: &[u8]) -> String {
 pub fn profile_pipe_name(install_dir: &Path, profile: &Path) -> io::Result<String> {
     let installation = absolute_path(install_dir)?;
     let directory = absolute_path(profile)?;
-    let installation = installation.to_string_lossy();
-    let install_hash = hash_hex(
-        invariant_upper(installation.trim_end_matches(std::path::MAIN_SEPARATOR)).as_bytes(),
-    );
-    let profile = directory.to_string_lossy();
-    let identity = if cfg!(windows) {
-        invariant_upper(&profile)
-    } else {
-        profile.into_owned()
+    #[cfg(windows)]
+    let (install_hash, profile_hash) = {
+        let installation = installation.to_string_lossy();
+        (
+            hash_hex(invariant_upper(installation.trim_end_matches('\\')).as_bytes()),
+            hash_hex(invariant_upper(&directory.to_string_lossy()).as_bytes()),
+        )
     };
-    let profile_hash = hash_hex(identity.as_bytes());
+    #[cfg(not(windows))]
+    let (install_hash, profile_hash) = (
+        hash_hex(installation.as_os_str().as_encoded_bytes()),
+        hash_hex(directory.as_os_str().as_encoded_bytes()),
+    );
     Ok(format!(
         "WindowDock.{}.{}",
         &install_hash[..24],

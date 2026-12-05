@@ -1,17 +1,27 @@
+#[cfg(windows)]
 use std::collections::HashSet;
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::time::Duration;
-
-use crate::archive::{
-    StagedPackage, create_plain_directories, normalized, open_plain, plain_path, read_file_bounded,
-    valid_windows_name,
+use std::{fs, io, path::Path};
+#[cfg(windows)]
+use std::{
+    fs::{File, OpenOptions},
+    io::Write,
+    path::PathBuf,
 };
-use crate::release::{UpdateNotes, bounded_utf16, invalid};
+
+#[cfg(windows)]
+use crate::archive::{
+    StagedPackage, create_plain_directories, normalized, open_plain, valid_windows_name,
+};
+use crate::archive::{plain_path, read_file_bounded};
+#[cfg(windows)]
+use crate::release::bounded_utf16;
+use crate::release::{UpdateNotes, invalid};
 #[cfg(windows)]
 use crate::win32::move_new;
 
+#[cfg(windows)]
 const PROFILE_FILES: &[&str] = &[
     "settings.json",
     "groups.json",
@@ -22,18 +32,21 @@ const PROFILE_FILES: &[&str] = &[
 const NOTES_FILE: &str = "update-notes.json";
 const FAILURE_FILE: &str = "update-failed.txt";
 
+#[cfg(windows)]
 #[derive(Debug)]
 struct Backup {
     original: PathBuf,
     saved: Option<PathBuf>,
 }
 
+#[cfg(windows)]
 #[derive(Debug)]
 struct Change {
     source: PathBuf,
     backup: Backup,
 }
 
+#[cfg(windows)]
 #[derive(Debug)]
 pub(crate) struct Deployment {
     root: PathBuf,
@@ -44,6 +57,7 @@ pub(crate) struct Deployment {
     wrote_notes: bool,
 }
 
+#[cfg(windows)]
 impl Deployment {
     pub(crate) fn prepare(
         root: &Path,
@@ -188,6 +202,7 @@ impl Deployment {
     }
 }
 
+#[cfg(windows)]
 fn restore(root: &Path, backup: &Backup) -> io::Result<()> {
     require_parent_directories(root, &backup.original)?;
     if let Some(saved) = &backup.saved {
@@ -199,6 +214,7 @@ fn restore(root: &Path, backup: &Backup) -> io::Result<()> {
     }
 }
 
+#[cfg(windows)]
 fn require_parent_directories(root: &Path, target: &Path) -> io::Result<()> {
     let parents = target
         .parent()
@@ -212,6 +228,7 @@ fn require_parent_directories(root: &Path, target: &Path) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
 pub(crate) fn resolve_profile(profile: &Path) -> io::Result<PathBuf> {
     if !profile.is_absolute() {
         return Err(invalid(
@@ -230,6 +247,7 @@ pub(crate) fn resolve_profile(profile: &Path) -> io::Result<PathBuf> {
     Ok(profile)
 }
 
+#[cfg(windows)]
 pub(crate) fn record_failure(profile: &Path, message: &str) -> io::Result<()> {
     let profile = resolve_profile(profile)?;
     write_atomic(
@@ -261,6 +279,7 @@ pub fn take_notes(profile: &Path, current_version: &str) -> io::Result<Option<Up
     Ok((notes.version == current_version).then_some(notes))
 }
 
+#[cfg(windows)]
 pub(crate) fn copy_durable(source: &Path, target: &Path) -> io::Result<()> {
     let mut input = open_plain(source)?;
     let mut output = create_new(target)?;
@@ -269,6 +288,7 @@ pub(crate) fn copy_durable(source: &Path, target: &Path) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
 fn install_file(source: &Path, target: &Path, replace_existing: bool) -> io::Result<()> {
     let mut source = open_plain(source)?;
     write_atomic_with(target, replace_existing, |output| {
@@ -276,10 +296,12 @@ fn install_file(source: &Path, target: &Path, replace_existing: bool) -> io::Res
     })
 }
 
+#[cfg(windows)]
 pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> io::Result<()> {
     write_atomic_with(target, true, |file| file.write_all(bytes))
 }
 
+#[cfg(windows)]
 fn write_atomic_with(
     target: &Path,
     replace_existing: bool,
@@ -298,10 +320,7 @@ fn write_atomic_with(
     drop(output);
     written?;
     if !replace_existing {
-        #[cfg(windows)]
         return move_new(&cleanup.0, target);
-        #[cfg(not(windows))]
-        return fs::hard_link(&cleanup.0, target);
     }
     for step in 0..=12 {
         plain_path(target, false)?;
@@ -314,19 +333,23 @@ fn write_atomic_with(
     unreachable!()
 }
 
+#[cfg(windows)]
 fn retryable(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::PermissionDenied
         || error
             .raw_os_error()
-            .is_some_and(|error| cfg!(windows) && matches!(error, 32 | 33))
+            .is_some_and(|error| matches!(error, 32 | 33))
 }
 
+#[cfg(windows)]
 fn create_new(path: &Path) -> io::Result<File> {
     OpenOptions::new().write(true).create_new(true).open(path)
 }
 
+#[cfg(windows)]
 struct TempFile(PathBuf);
 
+#[cfg(windows)]
 impl Drop for TempFile {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);

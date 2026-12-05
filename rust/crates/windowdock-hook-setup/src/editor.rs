@@ -281,16 +281,20 @@ fn owns_flat_handler(node: &Node, provider: Provider) -> bool {
     let Some(handler) = node.object() else {
         return false;
     };
-    [
-        "bash",
-        "command",
-        "exec",
-        "commandWindows",
-        "command_windows",
-    ]
-    .iter()
-    .all(|key| handler.get(key).is_none())
-        && handler
-            .string("powershell")
-            .is_some_and(|command| owns_command(command, provider))
+    if ["command", "exec", "commandWindows", "command_windows"]
+        .iter()
+        .any(|key| handler.get(key).is_some())
+    {
+        return false;
+    }
+    let mut commands = ["bash", "powershell"]
+        .iter()
+        .filter_map(|key| handler.get(key))
+        .peekable();
+    commands.peek().is_some()
+        && commands.all(|command| {
+            command
+                .string()
+                .is_some_and(|command| owns_command(command, provider))
+        })
 }

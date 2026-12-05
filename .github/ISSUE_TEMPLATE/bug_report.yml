@@ -30,7 +30,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Windows version, affected app and version, display scaling/monitors, OS display language, and normal/admin privilege level.
+      description: OS version and architecture, window system, affected app, display scaling, OS language, and privilege level if relevant.
     validations:
       required: true
   - type: textarea

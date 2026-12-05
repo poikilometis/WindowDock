@@ -18,23 +18,20 @@ use windows_sys::Win32::System::Pipes::{
     PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT, WaitNamedPipeW,
 };
 
+use crate::transport::{CLIENT_TIMEOUT, PARALLEL_READERS, REQUEST_TIMEOUT};
 use crate::{
-    AgentSignal, MAX_SIGNAL_BYTES, Outbox, current_ticks, encode_frame, profile_pipe_name,
-    read_frame,
+    AgentSignal, MAX_SIGNAL_BYTES, current_ticks, encode_frame, profile_pipe_name, read_frame,
 };
 
 mod context;
 mod overlapped;
 mod security;
 
-pub use context::{ContextQuery, ContextServer, query_context};
+pub use context::{ContextServer, query_context};
 
 use overlapped::{Stream, complete, remaining_millis};
 use security::Identity;
 
-const CLIENT_TIMEOUT: Duration = Duration::from_millis(1800);
-const REQUEST_TIMEOUT: Duration = Duration::from_millis(1400);
-const PARALLEL_READERS: usize = 4;
 // Every reader can hold an accepted connection and a replacement listener at once.
 const SERVER_INSTANCES: u32 = 2 * PARALLEL_READERS as u32;
 
@@ -168,13 +165,6 @@ impl PipeRequest {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HookDelivery {
-    Delivered,
-    Unmatched,
-    Queued,
-}
-
 /// Sends one event and waits for the application's v1 acknowledgement.
 pub fn send_signal(install_dir: &Path, profile: &Path, signal: &AgentSignal) -> io::Result<bool> {
     let data = encode_frame(signal, current_ticks())?;
@@ -202,43 +192,6 @@ fn with_client<T>(
         deadline,
     };
     request(&mut stream)
-}
-
-/// Preserves the standalone `--agent-status` exit-code contract.
-pub fn send_status(install_dir: &Path, profile: &Path, signal: &AgentSignal) -> i32 {
-    match send_signal(install_dir, profile, signal) {
-        Ok(true) => 0,
-        Ok(false) => 4,
-        Err(error) if invalid_input(&error) => 2,
-        Err(_) => 3,
-    }
-}
-
-/// Queues eligible events if transport is unavailable. Rejections are reported as unmatched.
-pub fn deliver_hook(
-    install_dir: &Path,
-    profile: &Path,
-    signal: &AgentSignal,
-) -> io::Result<HookDelivery> {
-    match send_signal(install_dir, profile, signal) {
-        Ok(true) => Ok(HookDelivery::Delivered),
-        Ok(false) => Ok(HookDelivery::Unmatched),
-        Err(error) if invalid_input(&error) => Err(error),
-        Err(error) => {
-            if Outbox::open(profile)?.enqueue(signal, current_ticks())? {
-                Ok(HookDelivery::Queued)
-            } else {
-                Err(error)
-            }
-        }
-    }
-}
-
-fn invalid_input(error: &io::Error) -> bool {
-    matches!(
-        error.kind(),
-        io::ErrorKind::InvalidData | io::ErrorKind::InvalidInput
-    )
 }
 
 fn pipe_path(install_dir: &Path, profile: &Path, suffix: &str) -> io::Result<Vec<u16>> {

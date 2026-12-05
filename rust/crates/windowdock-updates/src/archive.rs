@@ -1,17 +1,25 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
+#[cfg(windows)]
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+#[cfg(windows)]
 use serde::{Deserialize, Serialize};
 use zip::{CompressionMethod, ZipArchive};
 
-use crate::release::{copy_hashed, invalid, is_digest, verify_archive};
+#[cfg(windows)]
+use crate::release::{copy_hashed, is_digest};
+use crate::release::{invalid, verify_archive};
 
 pub(crate) const MAX_EXTRACT_BYTES: u64 = 420 * 1024 * 1024;
 pub(crate) const MAX_ENTRIES: usize = 4096;
+#[cfg(windows)]
 pub(crate) const INVENTORY_NAME: &str = "WindowDock.uninstall.json";
+#[cfg(windows)]
 pub(crate) const INTEGRATION_NAME: &str = "WindowDock.integration.json";
+#[cfg(windows)]
 pub(crate) const EXE_NAME: &str = "WindowDock.exe";
 const END_RECORD: [u8; 4] = *b"PK\x05\x06";
 const ENTRY_RECORD: [u8; 4] = *b"PK\x01\x02";
@@ -48,6 +56,7 @@ impl StagedPackage {
         Ok(())
     }
 
+    #[cfg(windows)]
     fn verify_inventory(&self) -> io::Result<FileInventory> {
         verify_hook_manifest(&self.directory.join(INTEGRATION_NAME))?;
         let inventory = FileInventory::read(&self.directory)?;
@@ -72,6 +81,7 @@ impl StagedPackage {
     }
 }
 
+#[cfg(windows)]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct HookManifest {
@@ -79,6 +89,7 @@ struct HookManifest {
     hook_protocol: u32,
 }
 
+#[cfg(windows)]
 pub(crate) fn verify_hook_manifest(path: &Path) -> io::Result<()> {
     let manifest: HookManifest = serde_json::from_slice(&read_file_bounded(path, 32 * 1024)?)?;
     if manifest.product != "WindowDock" || manifest.hook_protocol != 1 {
@@ -89,6 +100,7 @@ pub(crate) fn verify_hook_manifest(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FileInventory {
@@ -102,6 +114,7 @@ pub(crate) struct FileInventory {
     pub(crate) file_sha256: BTreeMap<String, String>,
 }
 
+#[cfg(windows)]
 impl FileInventory {
     pub(crate) fn read(root: &Path) -> io::Result<Self> {
         let path = root.join(INVENTORY_NAME);
@@ -179,10 +192,12 @@ impl FileInventory {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn digest_file(path: &Path) -> io::Result<String> {
     copy_hashed(open_plain(path)?, io::sink(), MAX_EXTRACT_BYTES).map(|(_, digest)| digest)
 }
 
+#[cfg(windows)]
 pub(crate) fn verify_parents(root: &Path, path: &Path) -> io::Result<()> {
     let mut current = root.to_path_buf();
     let relative = path.strip_prefix(root).map_err(invalid)?;
