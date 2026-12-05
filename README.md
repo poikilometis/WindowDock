@@ -154,7 +154,7 @@ Open **… → Agent services** for these integrations. [Credentials and setup](
 | --- | --- |
 | GitHub Copilot cloud agent | See existing tasks for selected repositories and open a task or its pull request. |
 | Claude Managed Agents | See session activity, filter for work that needs attention, and open the session in Claude Console. |
-| Ollama | Preview the agent events and Git filenames for a project or workspace. Generate a summary using a model installed in your local Ollama instance. |
+| Ollama | Preview agent events and Git filenames, then generate a summary with an installed model. WindowDock verifies the model and asks Ollama to run it locally. |
 | Local MCP | Enable the integration and copy its VS Code configuration for read-only access to the active profile's workspaces and agent statuses. The MCP client connects over stdio and WindowDock uses a same-user named pipe. |
 
 ## Updates, profiles, and uninstall

@@ -16,6 +16,7 @@ use crate::desktop::ui::popup;
 pub(super) struct ServicesUi {
     cloud: cloud::CloudUi,
     mcp: Option<mcp::McpWorker>,
+    mcp_start_attempted: bool,
 }
 
 impl Desktop {

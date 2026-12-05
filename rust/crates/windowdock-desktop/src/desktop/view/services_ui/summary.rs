@@ -15,7 +15,7 @@ use windows_sys::Win32::{
     UI::{Controls::EM_SETLIMITTEXT, WindowsAndMessaging::*},
 };
 
-use super::{Desktop, Failure, controls::*, failure_text, localized_state};
+use super::{Desktop, controls::*, failure_text, localized_state};
 use crate::desktop::dialogs::DialogTemplate;
 
 const SCOPE: u16 = 101;
@@ -211,7 +211,7 @@ fn truncate(mut content: String, characters: usize) -> String {
 
 enum ResultText {
     Preview(String),
-    Answer(Result<String, Failure>),
+    Answer(Result<String, summary::Failure>),
 }
 
 struct SummaryEditor {
@@ -265,7 +265,9 @@ impl SummaryEditor {
         let Some(pending) = &self.pending else { return };
         let result = match pending.try_recv() {
             Ok(result) => result,
-            Err(TryRecvError::Disconnected) => ResultText::Answer(Err(Failure::Unavailable)),
+            Err(TryRecvError::Disconnected) => {
+                ResultText::Answer(Err(super::Failure::Unavailable.into()))
+            }
             Err(TryRecvError::Empty) => return,
         };
         self.pending = None;
@@ -282,7 +284,12 @@ impl SummaryEditor {
                     &answer.replace("\r\n", "\n").replace('\n', "\r\n"),
                 );
             }
-            ResultText::Answer(Err(error)) => {
+            ResultText::Answer(Err(summary::Failure::LocalModelRequired)) => set_text(
+                window,
+                STATUS,
+                self.locale.get("AgentServices.OllamaLocalModelRequired"),
+            ),
+            ResultText::Answer(Err(summary::Failure::Request(error))) => {
                 set_text(window, STATUS, &failure_text(self.locale, "Ollama", error))
             }
         }

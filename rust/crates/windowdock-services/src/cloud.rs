@@ -148,6 +148,22 @@ pub struct CloudResult {
     pub errors: Vec<SourceError>,
 }
 
+impl CloudResult {
+    pub fn notification_changes<'a>(
+        &'a self,
+        previous: &'a Self,
+        notify_on_completion: bool,
+    ) -> impl Iterator<Item = &'a Agent> {
+        self.agents.iter().filter(move |item| {
+            (item.state.needs_attention() || notify_on_completion && item.state == State::Done)
+                && previous
+                    .agents
+                    .iter()
+                    .any(|old| old.same_session(item) && old.state != item.state)
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SourceError {
     pub source: String,
@@ -515,6 +531,49 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn refresh_exposes_every_eligible_transition_once() {
+        let agent = |id: &str, state| Agent {
+            provider: Provider::Copilot,
+            id: id.into(),
+            title: String::new(),
+            state,
+            repository: "owner/repo".into(),
+            updated: None,
+            session_url: None,
+            pull_request_url: None,
+            checked: None,
+        };
+        let before = CloudResult {
+            agents: vec![
+                agent("prompt", State::Working),
+                agent("failure", State::Working),
+                agent("completed", State::Working),
+                agent("unchanged", State::Waiting),
+            ],
+            errors: Vec::new(),
+        };
+        let after = CloudResult {
+            agents: vec![
+                agent("prompt", State::Waiting),
+                agent("failure", State::Error),
+                agent("completed", State::Done),
+                agent("unchanged", State::Waiting),
+                agent("new", State::Waiting),
+            ],
+            errors: Vec::new(),
+        };
+        let alerts = |completion| {
+            after
+                .notification_changes(&before, completion)
+                .map(|agent| agent.id.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(alerts(false), ["prompt", "failure"]);
+        assert_eq!(alerts(true), ["prompt", "failure", "completed"]);
+        assert_eq!(after.notification_changes(&after, true).count(), 0);
+    }
 
     #[test]
     fn provider_requests_are_read_only_scoped_and_handle_attention_and_cache() {

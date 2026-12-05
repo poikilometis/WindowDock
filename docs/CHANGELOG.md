@@ -17,6 +17,8 @@ If you are upgrading from .NET 0.3.0, use the migration command from a separate 
 - **Retry a saved terminal from Pending windows.** An entry with a saved shortcut or project uses its assigned launcher. The system terminal can reopen its saved layout when terminal recovery is enabled. Display profiles give saved windows priority in their original slots.
 - **Reset only the profile data you select.** WindowDock saves the settings you keep before restarting to apply the reset.
 - **Follow a notification to the right pane.** Hook callbacks can arrive concurrently and share an inbox write. A notification stays unread until Windows confirms the destination and the selected terminal pane.
+- **See each cloud agent status change.** A refresh can report several sessions at once. Each alert opens its own session.
+- **Keep Ollama summaries local.** WindowDock verifies the installed model before sending the preview and rejects cloud models.
 - **Preserve your files during updates.** WindowDock verifies its target installation and rejects collisions with user-owned files. It can roll back program files if the updated copy cannot start.
 
 ## 0.3.0 — Pick up where you left off

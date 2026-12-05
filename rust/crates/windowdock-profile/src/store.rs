@@ -413,7 +413,10 @@ fn prepare_document<T: Default + Serialize + DeserializeOwned>(
             load_document::<T>(path, supported)?;
             let previous = read_document::<T>(&backup, supported)?
                 .map_or(Previous::Unknown, |(_, bytes)| Previous::verified(&bytes));
-            (Some(suffix(path, &format!(".invalid-{}", new_id()))), previous)
+            (
+                Some(suffix(path, &format!(".invalid-{}", new_id()))),
+                previous,
+            )
         }
         Err(error) => return Err(error),
     };

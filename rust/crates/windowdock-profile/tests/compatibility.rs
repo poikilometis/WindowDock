@@ -384,6 +384,153 @@ fn interrupted_profile_save_finishes_both_files_after_releasing_the_groups_lock(
 }
 
 #[test]
+fn lost_save_stage_restores_only_the_verified_previous_pair() {
+    let fixture = Scratch::new();
+    let store = fixture.store();
+    let mut profile = store.load().unwrap().profile;
+    let old_tab = profile.settings.current().id.clone();
+    profile.groups.panels.push(SavedPanel {
+        id: "window".into(),
+        workspace_id: old_tab.clone(),
+        ..SavedPanel::default()
+    });
+    store.save(&profile).unwrap();
+    let old_settings = fs::read(fixture.0.join("settings.json")).unwrap();
+    let old_groups = fs::read(fixture.0.join("groups.json")).unwrap();
+    let new_tab = profile.settings.new_workspace("Destination").id.clone();
+    profile.settings.workspaces.retain(|tab| tab.id == new_tab);
+    profile.settings.selected_workspace.clone_from(&new_tab);
+    profile.groups.panels[0].workspace_id.clone_from(&new_tab);
+    let new_settings = serde_json::to_vec(&profile.settings).unwrap();
+    let new_groups = serde_json::to_vec(&profile.groups).unwrap();
+
+    let journal = ".windowdock-profile-save.json";
+    let settings_stage = format!("settings.json.tmp-{}", new_id());
+    let groups_stage = format!("groups.json.tmp-{}", new_id());
+    fixture.write(journal, &json!({
+        "Version": 2,
+        "Settings": save_entry(&settings_stage, &new_settings, &old_settings, "settings.json.bak"),
+        "Groups": save_entry(&groups_stage, &new_groups, &old_groups, "groups.json.bak")
+    }));
+    // The settings replacement succeeded. The groups stage was later truncated.
+    fs::write(fixture.0.join("settings.json"), &new_settings).unwrap();
+    fs::write(fixture.0.join(&groups_stage), b"corrupt").unwrap();
+    fs::write(fixture.0.join("settings.json.bak"), b"{}").unwrap();
+
+    let error = store.load().unwrap_err().to_string();
+    assert!(error.contains("previous profile pair cannot be verified"));
+    assert!(error.contains("--data-dir"));
+    assert_eq!(
+        fs::read(fixture.0.join("settings.json")).unwrap(),
+        new_settings
+    );
+    assert_eq!(fs::read(fixture.0.join("groups.json")).unwrap(), old_groups);
+    assert!(fixture.0.join(journal).is_file());
+
+    fs::write(fixture.0.join("settings.json.bak"), &old_settings).unwrap();
+    let recovered = store.load().unwrap().profile;
+    assert_eq!(recovered.settings.selected_workspace, old_tab);
+    assert_eq!(recovered.groups.panels[0].workspace_id, old_tab);
+    assert_eq!(
+        fs::read(fixture.0.join("settings.json.bak")).unwrap(),
+        old_settings
+    );
+    assert_eq!(fs::read(fixture.0.join(&groups_stage)).unwrap(), b"corrupt");
+    assert!(!fixture.0.join(journal).exists());
+    assert!(fs::read_dir(&fixture.0).unwrap().flatten().any(|entry| {
+        entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("settings.json.invalid-")
+            && fs::read(entry.path()).unwrap() == new_settings
+    }));
+}
+
+#[test]
+fn interrupted_rollback_stays_on_the_previous_pair_even_if_staging_reappears() {
+    let fixture = Scratch::new();
+    let store = fixture.store();
+    let mut profile = store.load().unwrap().profile;
+    store.save(&profile).unwrap();
+    let old_name = profile.settings.current().name.clone();
+    let old_settings = fs::read(fixture.0.join("settings.json")).unwrap();
+    profile.settings.workspaces[0].name = "New workspace".into();
+    profile.groups.panels.push(SavedPanel {
+        id: "pending".into(),
+        ..SavedPanel::default()
+    });
+    let new_settings = serde_json::to_vec(&profile.settings).unwrap();
+    let new_groups = serde_json::to_vec(&profile.groups).unwrap();
+    let settings_stage = format!("settings.json.tmp-{}", new_id());
+    let groups_stage = format!("groups.json.tmp-{}", new_id());
+    let journal = ".windowdock-profile-save.json";
+    fixture.write(journal, &json!({
+        "Version": 2, "Rollback": true,
+        "Settings": save_entry(&settings_stage, &new_settings, &old_settings, "settings.json.bak"),
+        "Groups": {"Staged": groups_stage, "Retention": null, "Digest": digest(&new_groups), "Previous": "Absent"}
+    }));
+    // The first rollback step already restored settings. The groups file was
+    // absent before the save, but now holds the new data and must be retained.
+    fs::write(fixture.0.join(&settings_stage), &new_settings).unwrap();
+    fs::write(fixture.0.join("groups.json"), &new_groups).unwrap();
+
+    let recovered = store.load().unwrap().profile;
+    assert_eq!(recovered.settings.current().name, old_name);
+    assert!(recovered.groups.panels.is_empty());
+    assert!(!fixture.0.join("groups.json").exists());
+    assert!(!fixture.0.join(journal).exists());
+    assert!(fs::read_dir(&fixture.0).unwrap().flatten().any(|entry| {
+        entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("groups.json.invalid-")
+            && fs::read(entry.path()).unwrap() == new_groups
+    }));
+}
+
+#[test]
+fn completed_prototype_journal_ignores_damaged_duplicate_staging_files() {
+    let fixture = Scratch::new();
+    let store = fixture.store();
+    let profile = store.load().unwrap().profile;
+    store.save(&profile).unwrap();
+    let settings = fs::read(fixture.0.join("settings.json")).unwrap();
+    let groups = fs::read(fixture.0.join("groups.json")).unwrap();
+    let settings_stage = format!("settings.json.tmp-{}", new_id());
+    let groups_stage = format!("groups.json.tmp-{}", new_id());
+    let journal = ".windowdock-profile-save.json";
+    fixture.write(
+        journal,
+        &json!({
+            "Version": 1,
+            "Settings": {"Staged": settings_stage, "Retention": null, "Digest": digest(&settings)},
+            "Groups": {"Staged": groups_stage, "Retention": null, "Digest": digest(&groups)}
+        }),
+    );
+    fs::write(fixture.0.join(&settings_stage), b"damaged copy").unwrap();
+
+    let loaded = store.load().unwrap().profile;
+    assert_eq!(loaded.settings.current().id, profile.settings.current().id);
+    assert_eq!(
+        fs::read(fixture.0.join(settings_stage)).unwrap(),
+        b"damaged copy"
+    );
+    assert!(!fixture.0.join(journal).exists());
+}
+
+fn save_entry(stage: &str, updated: &[u8], previous: &[u8], backup: &str) -> Value {
+    json!({
+        "Staged": stage, "Retention": backup, "Digest": digest(updated),
+        "Previous": {"Verified": digest(previous)}
+    })
+}
+
+fn digest(bytes: &[u8]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes).into()
+}
+
+#[test]
 fn full_reset_recovers_when_an_interrupted_save_cannot_be_read() {
     let fixture = Scratch::new();
     let store = fixture.store().with_default_workspace("Проекты");

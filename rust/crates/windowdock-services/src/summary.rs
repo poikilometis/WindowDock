@@ -95,11 +95,12 @@ fn verified_model(model: &str, endpoint: &Url) -> Result<String, Failure> {
         deadline,
     )?;
     let version = metadata["version"].as_str().and_then(stable_version);
-    // Cloud aliases arrived in 0.12.0. Since 0.18.0, :local is enforced at
-    // inference time even if a model alias changes after this metadata check.
+    // Cloud aliases arrived in 0.12.0. Keep support for the preceding stable
+    // series. Source builds report 0.0.0 by default and cannot use this fallback.
+    // Since 0.18.0, inference enforces :local even if an alias changes later.
     let model = match version {
         Some(version) if version >= (0, 18, 0) => format!("{base}:local"),
-        Some(version) if version < (0, 12, 0) => base.to_owned(),
+        Some((0, 11, 0..=11)) => base.to_owned(),
         _ => return Err(Failure::LocalModelRequired),
     };
 
@@ -111,9 +112,11 @@ fn verified_model(model: &str, endpoint: &Url) -> Result<String, Failure> {
             error.into()
         }
     })?;
-    let remote = ["remote_host", "remote_model"]
-        .iter()
-        .any(|key| details.get(key).is_some_and(|value| value.as_str() != Some("")));
+    let remote = ["remote_host", "remote_model"].iter().any(|key| {
+        details
+            .get(key)
+            .is_some_and(|value| value.as_str() != Some(""))
+    });
     let has_format = details["details"]["format"]
         .as_str()
         .is_some_and(|format| !format.trim().is_empty());
@@ -126,7 +129,11 @@ fn verified_model(model: &str, endpoint: &Url) -> Result<String, Failure> {
 fn stable_version(version: &str) -> Option<(u32, u32, u32)> {
     let (major, version) = version.split_once('.')?;
     let (minor, patch) = version.split_once('.')?;
-    Some((major.parse().ok()?, minor.parse().ok()?, patch.parse().ok()?))
+    Some((
+        major.parse().ok()?,
+        minor.parse().ok()?,
+        patch.parse().ok()?,
+    ))
 }
 
 fn post(url: &Url, body: &Value, deadline: Instant) -> Result<Value, HttpFailure> {
@@ -309,7 +316,7 @@ mod tests {
         for selected in ["test:cloud", "test:8b-ClOuD", "test:8b-cloud:local"] {
             simulate(selected, vec![], Err(Failure::LocalModelRequired));
         }
-        for release in ["0.12.0", "0.17.7", "0.11.11-dev", "unknown"] {
+        for release in ["0.0.0", "0.12.0", "0.17.7", "0.11.11-dev", "unknown"] {
             simulate(
                 TAGGED_MODEL,
                 vec![version(release)],

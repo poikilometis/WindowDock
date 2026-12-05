@@ -78,33 +78,47 @@ impl Drop for McpWorker {
 
 impl Desktop {
     pub(super) fn configure_mcp(&mut self) -> io::Result<bool> {
-        let settings = &self.session.profile.settings;
+        let was_enabled = self.session.profile.settings.workspace_mcp_enabled;
         let config = vscode_configuration(&env::current_exe()?, self.session.path())?;
-        if let Some(enabled) = configure(
-            self.window,
-            self.locale,
-            settings.workspace_mcp_enabled,
-            config,
-        )? && enabled != settings.workspace_mcp_enabled
-        {
+        let Some(enabled) = configure(self.window, self.locale, was_enabled, config)? else {
+            return Ok(false);
+        };
+        if enabled && self.services.mcp.is_none() {
+            self.start_mcp().map_err(|error| {
+                let message = self
+                    .locale
+                    .get("AgentServices.RequestFailed")
+                    .replace("{0}", self.locale.get("AgentServices.Mcp"))
+                    .replace("{1}", &error.to_string());
+                io::Error::new(error.kind(), message)
+            })?;
+        }
+        if enabled != was_enabled {
             self.session.profile.settings.workspace_mcp_enabled = enabled;
             self.session.changed();
-            self.update_mcp();
         }
+        self.update_mcp();
         Ok(false)
     }
 
     pub(super) fn update_mcp(&mut self) {
         if !self.session.profile.settings.workspace_mcp_enabled {
             self.services.mcp.take();
+            self.services.mcp_start_attempted = false;
             return;
         }
-        if self.services.mcp.is_none() {
-            self.services.mcp = McpWorker::start(self.session.path()).ok();
+        if self.services.mcp.is_none() && !self.services.mcp_start_attempted {
+            let _ = self.start_mcp();
         }
         if let Some(worker) = &self.services.mcp {
             worker.update(mcp_data(self));
         }
+    }
+
+    fn start_mcp(&mut self) -> io::Result<()> {
+        self.services.mcp_start_attempted = true;
+        self.services.mcp = Some(McpWorker::start(self.session.path())?);
+        Ok(())
     }
 }
 
@@ -144,7 +158,7 @@ fn mcp_data(desktop: &Desktop) -> ContextData {
             json!({
                 "provider": item.signal.provider.map(|provider| provider.name()),
                 "status": item.signal.status,
-                "label": panel.map(|panel| label(&panel.alias)),
+                "label": panel.map(|panel| panel_label(&panel.alias, &panel.process_name)),
                 "workspace": workspace,
                 "since": timestamp(item.state_since).map(|time| time.to_string()),
             })
@@ -174,6 +188,15 @@ fn mcp_data(desktop: &Desktop) -> ContextData {
 
 fn json_bytes(value: Value) -> Arc<[u8]> {
     value.to_string().into_bytes().into()
+}
+
+fn panel_label(alias: &str, process: &str) -> String {
+    let alias = label(alias);
+    if alias.trim().is_empty() {
+        label(process)
+    } else {
+        alias
+    }
 }
 
 fn label(text: &str) -> String {
@@ -269,5 +292,20 @@ unsafe extern "system" fn editor_proc(
             }
         }
         cancel(window, msg, wparam)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mcp_labels_use_the_process_if_no_alias_was_set() {
+        assert_eq!(panel_label("", "WindowsTerminal"), "WindowsTerminal");
+        assert_eq!(panel_label("\n ", "WindowsTerminal"), "WindowsTerminal");
+        assert_eq!(
+            panel_label("Build\n agent", "WindowsTerminal"),
+            "Build agent"
+        );
     }
 }

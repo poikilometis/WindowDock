@@ -7,7 +7,7 @@ use std::{
 };
 
 use windowdock_l10n::Locale;
-use windowdock_services::cloud::{self, Agent, CloudResult, Sources, State};
+use windowdock_services::cloud::{self, Agent, CloudResult, Sources};
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM, WPARAM},
@@ -111,24 +111,16 @@ impl Desktop {
         {
             if pending.sources == sources {
                 let completion = self.session.profile.settings.notify_on_completion;
-                let changed = result.agents.iter().find(|item| {
-                    (item.state.needs_attention() || completion && item.state == State::Done)
-                        && state
-                            .result
-                            .agents
-                            .iter()
-                            .any(|old| old.same_session(item) && old.state != item.state)
-                });
-                if let Some(changed) = changed
-                    && let Some(tray) = &mut self.tray
-                {
-                    let caption = format!(
-                        "{} · {}\n{}",
-                        changed.provider.name(),
-                        localized_state(self.locale, changed.state.key()),
-                        changed.display_name()
-                    );
-                    tray.notify(TrayAction::Cloud(Box::new(changed.clone())), &caption);
+                if let Some(tray) = &mut self.tray {
+                    for changed in result.notification_changes(&state.result, completion) {
+                        let caption = format!(
+                            "{} · {}\n{}",
+                            changed.provider.name(),
+                            localized_state(self.locale, changed.state.key()),
+                            changed.display_name()
+                        );
+                        tray.notify(TrayAction::Cloud(Box::new(changed.clone())), &caption);
+                    }
                 }
                 state.result = result;
             }
