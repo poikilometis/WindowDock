@@ -11,7 +11,7 @@ use windowdock_projects::{
     start_launch_with_setup, write_projects,
 };
 
-use super::workspace::Session;
+use super::{accessibility, workspace::Session};
 
 pub(super) struct Projects {
     executable: PathBuf,
@@ -40,17 +40,16 @@ impl Projects {
     ) -> io::Result<()> {
         let mut projects = read_projects(&session.profile)?;
         let mut outcome = Ok(());
-        egui::ScrollArea::vertical()
-            .id_salt("projects")
-            .show(ui, |ui| {
-                if ui.button(locale.get("Platform.NewProject")).clicked() {
-                    let mut project =
-                        ProjectProfile::new(session.profile.settings.selected_workspace.clone());
-                    project.name = locale.get("Platform.NewProject").into();
-                    project.commands.push(ProjectCommand::new());
-                    self.draft = Some(project);
-                }
-                for project in &projects {
+        ui.vertical(|ui| {
+            if ui.button(locale.get("Platform.NewProject")).clicked() {
+                let mut project =
+                    ProjectProfile::new(session.profile.settings.selected_workspace.clone());
+                project.name = locale.get("Platform.NewProject").into();
+                project.commands.push(ProjectCommand::new());
+                self.draft = Some(project);
+            }
+            for project in &projects {
+                ui.push_id(&project.id, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.strong(&project.name);
                         if ui.button(locale.get("ProjectDialogs.Edit")).clicked() {
@@ -75,25 +74,26 @@ impl Projects {
                                 );
                             }
                         }
-                    });
+                    })
+                });
+            }
+            if let Some(mut draft) = self.draft.take() {
+                let (save, cancel) = project_editor(ui, locale, &mut draft);
+                if save {
+                    projects.retain(|project| project.id != draft.id);
+                    projects.push(draft);
+                    outcome = write_projects(&mut session.profile, &projects)
+                        .map_err(io::Error::other)
+                        .and_then(|()| session.save());
+                } else if !cancel {
+                    self.draft = Some(draft);
                 }
-                if let Some(mut draft) = self.draft.take() {
-                    let (save, cancel) = project_editor(ui, locale, &mut draft);
-                    if save {
-                        projects.retain(|project| project.id != draft.id);
-                        projects.push(draft);
-                        outcome = write_projects(&mut session.profile, &projects)
-                            .map_err(io::Error::other)
-                            .and_then(|()| session.save());
-                    } else if !cancel {
-                        self.draft = Some(draft);
-                    }
-                }
-                ui.separator();
-                if let Err(error) = self.hooks(ui, locale, session.store.path()) {
-                    outcome = Err(error);
-                }
-            });
+            }
+            ui.separator();
+            if let Err(error) = self.hooks(ui, locale, session.store.path()) {
+                outcome = Err(error);
+            }
+        });
         outcome
     }
 
@@ -131,18 +131,16 @@ impl Projects {
     fn hooks(&mut self, ui: &mut egui::Ui, locale: Locale, profile: &Path) -> io::Result<()> {
         let mut result = Ok(());
         ui.collapsing(locale.get("SessionDialogs.AgentIntegrations"), |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.hook_folder)
-                    .hint_text(locale.get("ProjectDialogs.WorkingFolder"))
-                    .desired_width(f32::INFINITY),
-            );
-            egui::ComboBox::from_id_salt("provider")
+            let folder_label = locale.get("ProjectDialogs.WorkingFolder");
+            accessibility::prompt(ui, &mut self.hook_folder, folder_label, f32::INFINITY);
+            let provider = egui::ComboBox::from_id_salt("provider")
                 .selected_text(self.provider.as_str())
                 .show_ui(ui, |ui| {
                     for provider in Provider::ALL {
                         ui.selectable_value(&mut self.provider, provider, provider.as_str());
                     }
                 });
+            accessibility::name(&provider.response, locale.get("SessionDialogs.Agent"));
             ui.horizontal_wrapped(|ui| {
                 for (key, action) in [
                     ("SessionDialogs.Preview", None),
@@ -172,12 +170,13 @@ impl Projects {
                 }
             });
             if let Some(preview) = &self.preview {
-                ui.add(
+                let preview_field = ui.add(
                     egui::TextEdit::multiline(&mut preview.as_str())
                         .desired_rows(5)
                         .desired_width(f32::INFINITY)
-                        .code_editor(),
+                        .font(egui::TextStyle::Monospace),
                 );
+                accessibility::name(&preview_field, locale.get("SessionDialogs.Preview"));
                 if ui.button(locale.get("Platform.Copy")).clicked() {
                     ui.ctx().copy_text(preview.clone());
                 }
@@ -190,12 +189,16 @@ impl Projects {
 fn project_editor(ui: &mut egui::Ui, locale: Locale, project: &mut ProjectProfile) -> (bool, bool) {
     ui.group(|ui| {
         ui.heading(locale.get("ProjectDialogs.EditProject"));
-        ui.text_edit_singleline(&mut project.name);
+        let project_name = ui.label(locale.get("ProjectModels.Project"));
+        ui.text_edit_singleline(&mut project.name)
+            .labelled_by(project_name.id);
         let mut remove = None;
         for (index, command) in project.commands.iter_mut().enumerate() {
             let id = command.id.clone();
             ui.push_id(id, |ui| {
-                ui.text_edit_singleline(&mut command.name);
+                let command_name = ui.label(locale.get("ProjectDialogs.ProjectCommand"));
+                ui.text_edit_singleline(&mut command.name)
+                    .labelled_by(command_name.id);
                 for (key, field) in [
                     ("ProjectDialogs.Program", &mut command.executable),
                     ("ProjectDialogs.Arguments", &mut command.arguments),
@@ -203,10 +206,11 @@ fn project_editor(ui: &mut egui::Ui, locale: Locale, project: &mut ProjectProfil
                     ("ProjectDialogs.TitlePattern", &mut command.title_pattern),
                     ("Workflow.ResumeArguments", &mut command.resume_arguments),
                 ] {
-                    ui.label(locale.get(key));
-                    ui.add(egui::TextEdit::singleline(field).desired_width(f32::INFINITY));
+                    let label = ui.label(locale.get(key));
+                    ui.add(egui::TextEdit::singleline(field).desired_width(f32::INFINITY))
+                        .labelled_by(label.id);
                 }
-                egui::ComboBox::from_id_salt("hook")
+                let hook = egui::ComboBox::from_id_salt("hook")
                     .selected_text(Provider::parse(&command.integration_id).map_or(
                         locale.get("ProjectDialogs.DoNotConfigure"),
                         Provider::as_str,
@@ -225,6 +229,10 @@ fn project_editor(ui: &mut egui::Ui, locale: Locale, project: &mut ProjectProfil
                             );
                         }
                     });
+                accessibility::name(
+                    &hook.response,
+                    locale.get("ProjectDialogs.AutomaticHookSetup"),
+                );
                 if ui.button(locale.get("ProjectDialogs.Remove")).clicked() {
                     remove = Some(index);
                 }
@@ -239,7 +247,7 @@ fn project_editor(ui: &mut egui::Ui, locale: Locale, project: &mut ProjectProfil
         {
             project.commands.push(ProjectCommand::new());
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let save = ui.button(locale.get("Platform.Save")).clicked();
             let cancel = ui.button(locale.get("Platform.Cancel")).clicked();
             (save, cancel)

@@ -1,10 +1,5 @@
 #[cfg(target_os = "macos")]
 fn main() -> std::io::Result<()> {
-    if std::env::var_os("WINDOWDOCK_MACOS_LIVE_TEST").as_deref() != Some("1".as_ref()) {
-        println!("Set WINDOWDOCK_MACOS_LIVE_TEST=1 to run the macOS desktop fixture.");
-        return Ok(());
-    }
-
     use std::{
         fs, io,
         path::Path,
@@ -13,7 +8,42 @@ fn main() -> std::io::Result<()> {
     };
 
     use objc2_core_foundation::{CFRunLoop, kCFRunLoopDefaultMode};
-    use windowdock_platform::{Permission, Rect};
+    use windowdock_platform::{Permission, Rect, WindowId};
+
+    let mut backend = windowdock_macos::connect()?;
+    let permission = backend.permission();
+    let test_windows = match std::env::var("WINDOWDOCK_MACOS_LIVE_TEST").as_deref() {
+        Ok("1") => true,
+        Ok("if-granted") => permission == Permission::Granted,
+        _ => false,
+    };
+    if !test_windows {
+        if permission == Permission::Required {
+            let unknown = WindowId(u64::MAX);
+            let bounds = Rect {
+                x: 0,
+                y: 0,
+                width: 320,
+                height: 240,
+            };
+            for (operation, result) in [
+                ("discover", backend.windows().map(drop)),
+                ("identify focus", backend.focused().map(drop)),
+                ("arrange", backend.arrange(unknown, bounds)),
+                ("focus", backend.focus(unknown)),
+                ("restore", backend.restore(unknown)),
+            ] {
+                assert_eq!(
+                    result.unwrap_err().kind(),
+                    io::ErrorKind::PermissionDenied,
+                    "Untrusted clients must see a permission error when they {operation}."
+                );
+            }
+            println!("The untrusted backend denied discovery, arrangement, focus and restore.");
+        }
+        println!("Set WINDOWDOCK_MACOS_LIVE_TEST=1 to run the macOS desktop fixture.");
+        return Ok(());
+    }
 
     struct Fixture(Child);
 
@@ -41,9 +71,8 @@ fn main() -> std::io::Result<()> {
         ))
     }
 
-    let mut backend = windowdock_macos::connect()?;
     assert_eq!(
-        backend.permission(),
+        permission,
         Permission::Granted,
         "Grant Accessibility to this test runner before starting the live fixture."
     );

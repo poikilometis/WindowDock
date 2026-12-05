@@ -46,6 +46,16 @@ pub fn run() -> std::io::Result<()> {
             compatibility::run(Path::new(output))
         }
         [command] if command == "--fixture-compatibility-windows" => compatibility::fixture(),
+        [command, window, pid] if command == "--fixture-restricted-attach" => {
+            let window = window
+                .to_str()
+                .and_then(|value| value.parse::<isize>().ok());
+            let pid = pid.to_str().and_then(|value| value.parse::<u32>().ok());
+            let (Some(window), Some(pid)) = (window, pid) else {
+                return Err(io::Error::from(io::ErrorKind::InvalidInput));
+            };
+            std::process::exit(compatibility::restricted_attach(WindowHandle(window), pid));
+        }
         [command, kind, title, result] if command == "--fixture-console" => {
             let result = Path::new(result);
             let outcome = console_fixture(kind == "alternate", title.to_str().unwrap(), result);

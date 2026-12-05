@@ -10,6 +10,42 @@ The Unix desktop refreshes window discovery on demand and operates on the last s
 
 Run `./build.ps1 -Test -Publish` to exercise geometry, focus-preserving scrolling, recovery, local agent delivery, and portable installation using isolated Windows fixtures. Comparing end-to-end speed against 0.3.0 requires the same workload and display configuration on both builds.
 
+## X11 discovery and layout benchmarks
+
+X11 now sends independent metadata requests in batches of 32 windows. It reads current window attributes, ownership, titles, and bounds on every scan. Window changes still verify the live target's identity before applying a move or attaching it to a board.
+
+The table gives p50 and p95 in milliseconds. Each cell reports the median of the corresponding percentiles across three runs with Rust 1.100.1 in release mode on Ubuntu 26.04 x64 under WSL2. The host CPU was an AMD Ryzen 9 9950X. The private 1600 × 900 Xvfb server ran without a window manager. One X11 client created disposable windows, using an EWMH UTF-8 title for three quarters and `WM_NAME` for the rest. The first-scan sample starts after the backend connects and includes observing windows for the first time. The repeated scan uses the same connection and does a fresh read of window metadata. Each run takes 32 first-scan samples and 96 repeated-scan samples per window count.
+
+| Windows | First scan before | First scan batched | Repeated scan before | Repeated scan batched |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 3.55 / 3.74 | 1.17 / 1.34 | 3.01 / 3.24 | 0.57 / 0.66 |
+| 20 | 8.50 / 8.90 | 2.39 / 2.59 | 7.27 / 7.63 | 0.99 / 1.10 |
+| 64 | 26.83 / 28.06 | 7.20 / 7.69 | 22.67 / 23.79 | 2.57 / 2.78 |
+
+The shared layout benchmark cycles through 1920 × 1080, 1100 × 720, and 1440 × 900 viewports, using the Unix workspace's 220 × 120 minimum tile size and 8-unit gap. The custom layout uses a balanced split tree with one panel per leaf. Each run takes 96 timed batches of 384 plans per case. The table gives p50 and p95 of the mean time per plan in microseconds, using the median of three runs.
+
+| Panels | Grid | Adaptive | Custom split |
+| ---: | ---: | ---: | ---: |
+| 8 | 0.153 / 0.175 | 0.154 / 0.180 | 0.164 / 0.190 |
+| 20 | 0.237 / 0.268 | 0.230 / 0.257 | 0.382 / 0.409 |
+| 25 | 0.269 / 0.296 | 0.260 / 0.289 | 0.483 / 0.513 |
+
+From a checkout, run the layout benchmark directly. On Linux, launch discovery on a fresh Xvfb display with `xvfb-run` and `xauth`. Both commands print one JSON record per case.
+
+```sh
+cargo test --locked --release -p windowdock-layout --test performance \
+  profile_workspace_layout -- --ignored --nocapture --test-threads=1
+
+env -u WAYLAND_DISPLAY -u SWAYSOCK -u XDG_SESSION_TYPE \
+  xvfb-run -a -s '-screen 0 1600x900x24 -nolisten tcp -extension GLX' sh -c '
+    export WINDOWDOCK_X11_TEST_DISPLAY="$DISPLAY"
+    cargo test --locked --release -p windowdock-linux profile_x11_discovery \
+      -- --ignored --nocapture --test-threads=1
+  '
+```
+
+These results cover native discovery and geometry planning. Repaint, compositor presentation, and terminal redraw latency require tracing a representative desktop session.
+
 ## Historical .NET builds
 
 ### 0.3.0 workspace and native audit

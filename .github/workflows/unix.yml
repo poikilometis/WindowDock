@@ -59,7 +59,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             dpkg-dev pkg-config libdbus-1-dev libegl1 libgl1 libgl1-mesa-dri \
             libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-dev \
-            fonts-dejavu-core foot openbox sway x11-utils xauth xvfb
+            at-spi2-core dbus-daemon gir1.2-atspi-2.0 libglib2.0-bin python3-gi \
+            fonts-dejavu-core foot openbox sway x11-utils xauth xdotool xvfb
       - name: Install Rust toolchains
         run: |
           rustup toolchain install 1.100.1 --profile minimal --component clippy --component rustfmt
@@ -150,11 +151,51 @@ jobs:
             "$unpack/deb/usr/bin/windowdock" --version
           else
             shasum -a 256 -c -- *.sha256
-            ditto -x -k "WindowDock-"*"-macos-$PACKAGE_ARCH.zip" "$unpack"
-            test -s "$unpack/WindowDock.app/Contents/Resources/WindowDock.integration.json"
-            codesign --verify --deep --strict "$unpack/WindowDock.app"
-            "$unpack/WindowDock.app/Contents/MacOS/windowdock" --version
+            archives=(WindowDock-*-macos-"$PACKAGE_ARCH".zip)
+            test "${#archives[@]}" = 1
+            archive="${archives[0]}"
+            version="${archive#WindowDock-}"
+            version="${version%-macos-$PACKAGE_ARCH.zip}"
+            ditto -x -k "$archive" "$unpack"
+            app="$unpack/WindowDock.app"
+            binary="$app/Contents/MacOS/windowdock"
+            plist="$app/Contents/Info.plist"
+            plutil -lint "$plist"
+            test "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" = io.github.poikilometis.WindowDock
+            test -s "$app/Contents/Resources/WindowDock.icns"
+            test -s "$app/Contents/Resources/WindowDock.integration.json"
+            arch=arm64
+            if [[ $PACKAGE_ARCH == x64 ]]; then arch=x86_64; fi
+            lipo -verify_arch "$arch" "$binary"
+            codesign --verify --deep --strict "$app"
+            test "$("$binary" --version)" = "$version"
+            printf 'Verified WindowDock version %s (%s).\n' "$version" "$arch"
+
+            permission="$("$binary" --platform-capabilities | python3 -c '
+          import json, sys
+          report = json.load(sys.stdin)
+          if report["backend"] != "macOS Accessibility" or report["permission"] not in ("required", "granted"):
+              sys.exit("Invalid macOS Accessibility capability report")
+          print(report["permission"])
+          ')"
+            if [[ $permission == required ]]; then
+              status=0
+              "$binary" --list-windows > "$unpack/windows.json" 2> "$unpack/window-list.err" || status=$?
+              test "$status" = 1
+              test ! -s "$unpack/windows.json"
+              grep -F 'Allow WindowDock under System Settings > Privacy & Security > Accessibility.' \
+                "$unpack/window-list.err"
+            else
+              printf '%s\n' 'The packaged app already has Accessibility permission on this runner.'
+            fi
           fi
+      - name: Test compact Linux keyboard navigation and AT-SPI
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: |
+          executable=("$RUNNER_TEMP"/windowdock-package-test/WindowDock-*/windowdock)
+          test "${#executable[@]}" = 1
+          /usr/bin/python3 rust/crates/windowdock-desktop/tests/linux_accessibility.py "${executable[0]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
@@ -165,6 +206,23 @@ jobs:
             dist/unix/*.sha256
           if-no-files-found: error
           retention-days: 14
+      - name: Launch the extracted package in the hosted Mac desktop session
+        if: runner.os == 'macOS'
+        timeout-minutes: 3
+        env:
+          WINDOWDOCK_MACOS_LIVE_TEST: if-granted
+        run: |
+          unpack="$RUNNER_TEMP/windowdock-package-test"
+          MACOSX_DEPLOYMENT_TARGET=13.0 xcrun swiftc -swift-version 6 -parse-as-library \
+            rust/crates/windowdock-macos/tests/fixtures/package_smoke.swift -o "$unpack/package-smoke"
+          status=0
+          "$unpack/package-smoke" "$unpack/WindowDock.app" || status=$?
+          if [[ $status == 77 ]]; then
+            printf '%s\n' '::notice::macOS desktop launch skipped because this runner has no WindowServer session or active display.'
+          else
+            test "$status" = 0
+            cargo +1.100.1 test --locked -p windowdock-macos --test live_desktop
+          fi
 
   macos-desktop:
     name: macOS Accessibility fixture

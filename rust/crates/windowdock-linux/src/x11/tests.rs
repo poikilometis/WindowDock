@@ -3,6 +3,136 @@ use super::*;
 const TEST_TITLE: &str = "WindowDock isolated X11 fixture";
 
 #[test]
+#[ignore = "manual benchmark on an empty private Xvfb display"]
+fn profile_x11_discovery() {
+    const FIRST_SCANS: usize = 32;
+    const REPEATED_SCANS: usize = 96;
+    let display = std::env::var("WINDOWDOCK_X11_TEST_DISPLAY")
+        .expect("Set WINDOWDOCK_X11_TEST_DISPLAY to the private Xvfb display.");
+    let (client, screen) = RustConnection::connect(Some(&display)).unwrap();
+    let root = client.setup().roots[screen].root;
+    assert!(
+        response(client.query_tree(root))
+            .unwrap()
+            .children
+            .is_empty(),
+        "The discovery benchmark requires an empty X11 display."
+    );
+    let atoms = Atoms::new(&client).unwrap().reply().unwrap();
+    for window_count in [8, 20, 64] {
+        let mut fixtures = Vec::with_capacity(window_count);
+        for index in 0..window_count {
+            let title = format!("WindowDock benchmark window {index}");
+            let xid = fixture_window(&client, root, &title);
+            fixtures.push(xid);
+            if index % 4 != 0 {
+                checked(client.change_property8(
+                    PropMode::REPLACE,
+                    xid,
+                    atoms._NET_WM_NAME,
+                    atoms.UTF8_STRING,
+                    title.as_bytes(),
+                ))
+                .unwrap();
+            }
+        }
+
+        let scan = |backend: &mut X11| {
+            let started = Instant::now();
+            let windows = backend.windows().unwrap();
+            let elapsed = started.elapsed().as_nanos();
+            assert_eq!(windows.len(), window_count);
+            elapsed
+        };
+        let mut first = (0..FIRST_SCANS)
+            .map(|_| scan(&mut X11::connect_display(Some(&display)).unwrap()))
+            .collect::<Vec<_>>();
+        let mut backend = X11::connect_display(Some(&display)).unwrap();
+        scan(&mut backend);
+        let mut repeated = (0..REPEATED_SCANS)
+            .map(|_| scan(&mut backend))
+            .collect::<Vec<_>>();
+        first.sort_unstable();
+        repeated.sort_unstable();
+        let point = |samples: &[u128], percentile: usize| {
+            samples[(samples.len() * percentile).div_ceil(100) - 1] as u64
+        };
+        println!(
+            "{}",
+            serde_json::json!({
+                "benchmark": "x11_discovery",
+                "windows": window_count,
+                "first_scan": { "samples": FIRST_SCANS, "p50_ns": point(&first, 50), "p95_ns": point(&first, 95) },
+                "repeated_scan": { "samples": REPEATED_SCANS, "p50_ns": point(&repeated, 50), "p95_ns": point(&repeated, 95) },
+            })
+        );
+        drop(backend);
+        for xid in fixtures {
+            checked(client.destroy_window(xid)).unwrap();
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a dedicated Xvfb display"]
+fn discovery_batches_skip_stale_entries_and_refresh_live_metadata() {
+    let display = std::env::var("WINDOWDOCK_X11_TEST_DISPLAY")
+        .expect("Set WINDOWDOCK_X11_TEST_DISPLAY to the private Xvfb display.");
+    let (client, screen) = RustConnection::connect(Some(&display)).unwrap();
+    let root = client.setup().roots[screen].root;
+    let atoms = Atoms::new(&client).unwrap().reply().unwrap();
+    let stale = fixture_window(&client, root, "Stale fixture");
+    let hidden = fixture_window(&client, root, "Hidden fixture");
+    let live = fixture_window(&client, root, "Legacy title");
+    checked(client.destroy_window(stale)).unwrap();
+    checked(client.unmap_window(hidden)).unwrap();
+    let publish = |ids: &[Xid]| {
+        checked(client.change_property32(
+            PropMode::REPLACE,
+            root,
+            atoms._NET_CLIENT_LIST_STACKING,
+            AtomEnum::WINDOW,
+            ids,
+        ))
+        .unwrap();
+    };
+    publish(&[stale, hidden, live]);
+
+    let mut backend = X11::connect_display(Some(&display)).unwrap();
+    assert!(!backend.managed);
+    let first = backend.windows().unwrap();
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].title, "Legacy title");
+    assert!(first[0].visible);
+    assert_eq!(first[0].process_id, Some(std::process::id()));
+
+    checked(client.change_property8(
+        PropMode::REPLACE,
+        live,
+        atoms._NET_WM_NAME,
+        atoms.UTF8_STRING,
+        b"Current title",
+    ))
+    .unwrap();
+    let resized = rect(50, 70, 260, 140);
+    checked(client.configure_window(live, &configure(resized))).unwrap();
+    let current = backend.windows().unwrap();
+    assert_eq!(current.len(), 1);
+    assert_eq!(current[0].id, first[0].id);
+    assert_eq!(current[0].title, "Current title");
+    assert_eq!(current[0].bounds, resized);
+
+    checked(client.destroy_window(live)).unwrap();
+    let replacement = fixture_window(&client, root, "Current title");
+    publish(&[stale, hidden, live, replacement]);
+    let remaining = backend.windows().unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_ne!(remaining[0].id, first[0].id);
+    assert_eq!(remaining[0].title, "Current title");
+    checked(client.delete_property(root, atoms._NET_CLIENT_LIST_STACKING)).unwrap();
+}
+
+#[test]
 #[ignore = "requires a dedicated Xvfb display"]
 fn owned_board_keeps_foreign_windows_alive_and_restores_the_original_placement() {
     let display = std::env::var("WINDOWDOCK_X11_TEST_DISPLAY")

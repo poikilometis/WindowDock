@@ -16,8 +16,13 @@ use windows_sys::Win32::{
 
 use super::{create_window, fixture_class, owner, pump, rect, start_child, styles};
 
+#[path = "integrity.rs"]
+mod integrity;
+pub(super) use integrity::restricted_attach;
+
 pub(super) const CHECK_IME: u32 = WM_APP + 41;
 const EDIT_ID: usize = 606;
+const EDITOR_TITLE: &str = "WindowDock DPI and IME fixture";
 const INPUT_CONTEXT: *const u16 = windows_sys::w!("WindowDock.Test.InputContext");
 
 pub(super) fn fixture() -> io::Result<()> {
@@ -32,12 +37,7 @@ pub(super) fn fixture() -> io::Result<()> {
     let (editor, compositor) = unsafe {
         let previous = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
         assert!(!previous.is_null());
-        let editor = create_window(
-            "WindowDock DPI and IME fixture",
-            bounds,
-            null_mut(),
-            WS_EX_NOACTIVATE,
-        );
+        let editor = create_window(EDITOR_TITLE, bounds, null_mut(), WS_EX_NOACTIVATE);
         let edit = CreateWindowExW(
             0,
             windows_sys::w!("Edit"),
@@ -221,5 +221,6 @@ pub(super) fn run(output: &Path) -> io::Result<()> {
     println!(
         "PASS mixed DPI awareness, retained native Edit input context, and nonredirected window restoration"
     );
+    integrity::run(edit, &unaware)?;
     Ok(())
 }

@@ -3680,6 +3680,7 @@ dependencies = [
  "windowdock-services",
  "windowdock-updates",
  "windowdock-windows",
+ "windows 0.61.3",
  "windows-sys 0.61.2",
 ]
 

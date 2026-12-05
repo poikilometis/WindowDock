@@ -200,38 +200,35 @@ impl Agents {
         if entries.is_empty() {
             ui.weak(locale.get("Workflow.NoAgentActivity"));
         }
-        egui::ScrollArea::vertical()
-            .id_salt("inbox")
-            .show(ui, |ui| {
-                for entry in &entries {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(status_text(locale, entry.status));
-                        if let Some(label) =
-                            entry.panel_label.as_ref().or(entry.project_label.as_ref())
-                        {
-                            ui.label(label);
+        for entry in &entries {
+            ui.push_id(&entry.id, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(status_text(locale, entry.status));
+                    if let Some(label) = entry.panel_label.as_ref().or(entry.project_label.as_ref())
+                    {
+                        ui.label(label);
+                    }
+                    if let Some(provider) = entry.provider {
+                        ui.weak(provider.as_str());
+                    }
+                    if ui.button(locale.get("Workflow.Open")).clicked() {
+                        let panels = panel_identities(session);
+                        let panel = resolve_inbox_panel(entry, &panels, |panel| panel.live)
+                            .map(|panel| panel.id.to_owned());
+                        if let Some(panel) = panel {
+                            let focused = session.focus(&panel);
+                            self.inbox.confirm_open(&entry.id, focused.is_ok(), now);
+                            outcome = focused.and_then(|()| self.inbox.flush());
+                        } else {
+                            outcome = Err(io::Error::other(
+                                locale.get("SessionDialogs.NoPanelAssigned"),
+                            ));
                         }
-                        if let Some(provider) = entry.provider {
-                            ui.weak(provider.as_str());
-                        }
-                        if ui.button(locale.get("Workflow.Open")).clicked() {
-                            let panels = panel_identities(session);
-                            let panel = resolve_inbox_panel(entry, &panels, |panel| panel.live)
-                                .map(|panel| panel.id.to_owned());
-                            if let Some(panel) = panel {
-                                let focused = session.focus(&panel);
-                                self.inbox.confirm_open(&entry.id, focused.is_ok(), now);
-                                outcome = focused.and_then(|()| self.inbox.flush());
-                            } else {
-                                outcome = Err(io::Error::other(
-                                    locale.get("SessionDialogs.NoPanelAssigned"),
-                                ));
-                            }
-                        }
-                    });
-                    ui.separator();
-                }
+                    }
+                });
+                ui.separator();
             });
+        }
         outcome
     }
 }

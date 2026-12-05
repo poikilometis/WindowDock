@@ -18,8 +18,9 @@ use x11rb::{
         shape::{self, ConnectionExt as _},
         xproto::{
             Atom, AtomEnum, ClientMessageEvent, ClipOrdering, ConfigureWindowAux,
-            ConnectionExt as _, CreateWindowAux, EventMask, GetPropertyReply, InputFocus, MapState,
-            PropMode, Rectangle, SetMode, UnmapNotifyEvent, Window as Xid, WindowClass,
+            ConnectionExt as _, CreateWindowAux, EventMask, GetGeometryReply, GetPropertyReply,
+            GetWindowAttributesReply, InputFocus, MapState, PropMode, Rectangle, SetMode,
+            TranslateCoordinatesReply, UnmapNotifyEvent, Window as Xid, WindowClass,
         },
     },
     rust_connection::RustConnection,
@@ -65,6 +66,7 @@ x11rb::atom_manager! {
 
 const IPC_SETTLE: Duration = Duration::from_millis(650);
 const POLL_DELAY: Duration = Duration::from_millis(10);
+const DISCOVERY_BATCH: usize = 32;
 
 pub(crate) struct X11 {
     conn: Arc<RustConnection>,
@@ -97,6 +99,18 @@ struct Owner {
 struct LiveWindow {
     id: WindowId,
     owner: Option<Owner>,
+}
+
+type WindowReply<'a, T> = Cookie<'a, RustConnection, T>;
+
+struct CandidateQueries<'a> {
+    xid: Xid,
+    attributes: WindowReply<'a, GetWindowAttributesReply>,
+    window_types: WindowReply<'a, GetPropertyReply>,
+    owner: Option<WindowReply<'a, res::QueryClientIdsReply>>,
+    geometry: WindowReply<'a, GetGeometryReply>,
+    translated: WindowReply<'a, TranslateCoordinatesReply>,
+    title: WindowReply<'a, GetPropertyReply>,
 }
 
 #[derive(Clone)]
@@ -201,20 +215,7 @@ impl X11 {
         if !self.res_available {
             return Ok(None);
         }
-        let specs = [res::ClientIdSpec {
-            client: xid,
-            mask: res::ClientIdMask::LOCAL_CLIENT_PID,
-        }];
-        let ids = response(self.conn.res_query_client_ids(&specs))?.ids;
-        let pid = ids
-            .iter()
-            .filter(|value| value.spec.mask == res::ClientIdMask::LOCAL_CLIENT_PID)
-            .find_map(|value| value.value.first().copied())
-            .filter(|pid| *pid != 0 && *pid < i32::MAX as u32);
-        Ok(pid.map(|pid| Owner {
-            pid,
-            started: process_start(pid),
-        }))
+        Ok(owner_identity(response(request_owner(&self.conn, xid))?))
     }
 
     fn bounds(&self, xid: Xid) -> io::Result<(Rect, u16)> {
@@ -223,24 +224,14 @@ impl X11 {
             .conn
             .translate_coordinates(xid, self.root, 0, 0)
             .map_err(io::Error::other)?;
-        let geometry = geometry.reply().map_err(reply_error)?;
-        let translated = translated.reply().map_err(reply_error)?;
-        if geometry.root != self.root || !translated.same_screen {
-            return Err(unavailable());
-        }
-        Ok((
-            Rect {
-                x: i32::from(translated.dst_x),
-                y: i32::from(translated.dst_y),
-                width: u32::from(geometry.width),
-                height: u32::from(geometry.height),
-            },
-            geometry.border_width,
-        ))
+        window_bounds(
+            self.root,
+            geometry.reply().map_err(reply_error)?,
+            translated.reply().map_err(reply_error)?,
+        )
     }
 
-    fn title(&self, xid: Xid) -> io::Result<String> {
-        let title = property(&self.conn, xid, self.atoms._NET_WM_NAME, 2048)?;
+    fn title(&self, xid: Xid, title: GetPropertyReply) -> io::Result<String> {
         let title = if title.type_ == self.atoms.UTF8_STRING && title.format == 8 {
             title.value
         } else {
@@ -273,11 +264,28 @@ impl X11 {
         Ok(id)
     }
 
-    fn candidate(&mut self, xid: Xid) -> io::Result<Option<Window>> {
-        if Some(xid) == self.host || xid == self.root {
-            return Ok(None);
-        }
-        let attributes = response(self.conn.get_window_attributes(xid))?;
+    fn query_candidate<'a>(
+        &self,
+        conn: &'a RustConnection,
+        xid: Xid,
+    ) -> Result<CandidateQueries<'a>, ConnectionError> {
+        Ok(CandidateQueries {
+            xid,
+            attributes: conn.get_window_attributes(xid)?,
+            window_types: request_property(conn, xid, self.atoms._NET_WM_WINDOW_TYPE, 16)?,
+            owner: self
+                .res_available
+                .then(|| request_owner(conn, xid))
+                .transpose()?,
+            geometry: conn.get_geometry(xid)?,
+            translated: conn.translate_coordinates(xid, self.root, 0, 0)?,
+            title: request_property(conn, xid, self.atoms._NET_WM_NAME, 2048)?,
+        })
+    }
+
+    fn candidate(&mut self, queries: CandidateQueries<'_>) -> io::Result<Option<Window>> {
+        let xid = queries.xid;
+        let attributes = queries.attributes.reply().map_err(reply_error)?;
         let attached = self
             .saved
             .values()
@@ -288,19 +296,18 @@ impl X11 {
         {
             return Ok(None);
         }
-        let types = integers(property(
-            &self.conn,
-            xid,
-            self.atoms._NET_WM_WINDOW_TYPE,
-            16,
-        )?);
+        let types = integers(queries.window_types.reply().map_err(reply_error)?);
         if !types.is_empty()
             && !types.contains(&self.atoms._NET_WM_WINDOW_TYPE_NORMAL)
             && !types.contains(&self.atoms._NET_WM_WINDOW_TYPE_DIALOG)
         {
             return Ok(None);
         }
-        let owner = self.owner(xid)?;
+        let owner = queries
+            .owner
+            .map(|request| request.reply().map_err(reply_error))
+            .transpose()?
+            .and_then(owner_identity);
         let process_id = match owner {
             Some(owner) => Some(owner.pid),
             None => integers(property(&self.conn, xid, self.atoms._NET_WM_PID, 1)?)
@@ -308,8 +315,12 @@ impl X11 {
                 .copied(),
         };
         let id = self.track(xid, owner)?;
-        let (bounds, _) = self.bounds(xid)?;
-        let title = self.title(xid)?;
+        let (bounds, _) = window_bounds(
+            self.root,
+            queries.geometry.reply().map_err(reply_error)?,
+            queries.translated.reply().map_err(reply_error)?,
+        )?;
+        let title = self.title(xid, queries.title.reply().map_err(reply_error)?)?;
         if title.is_empty() || bounds.width == 0 || bounds.height == 0 {
             return Ok(None);
         }
@@ -548,7 +559,58 @@ fn property(
     atom: Atom,
     max_words: u32,
 ) -> io::Result<GetPropertyReply> {
-    response(conn.get_property(false, window, atom, AtomEnum::ANY, 0, max_words))
+    response(request_property(conn, window, atom, max_words))
+}
+
+fn request_property(
+    conn: &RustConnection,
+    window: Xid,
+    atom: Atom,
+    max_words: u32,
+) -> Result<WindowReply<'_, GetPropertyReply>, ConnectionError> {
+    conn.get_property(false, window, atom, AtomEnum::ANY, 0, max_words)
+}
+
+fn request_owner(
+    conn: &RustConnection,
+    xid: Xid,
+) -> Result<WindowReply<'_, res::QueryClientIdsReply>, ConnectionError> {
+    conn.res_query_client_ids(&[res::ClientIdSpec {
+        client: xid,
+        mask: res::ClientIdMask::LOCAL_CLIENT_PID,
+    }])
+}
+
+fn owner_identity(reply: res::QueryClientIdsReply) -> Option<Owner> {
+    let pid = reply
+        .ids
+        .iter()
+        .filter(|value| value.spec.mask == res::ClientIdMask::LOCAL_CLIENT_PID)
+        .find_map(|value| value.value.first().copied())
+        .filter(|pid| *pid != 0 && *pid < i32::MAX as u32)?;
+    Some(Owner {
+        pid,
+        started: process_start(pid),
+    })
+}
+
+fn window_bounds(
+    root: Xid,
+    geometry: GetGeometryReply,
+    translated: TranslateCoordinatesReply,
+) -> io::Result<(Rect, u16)> {
+    if geometry.root != root || !translated.same_screen {
+        return Err(unavailable());
+    }
+    Ok((
+        Rect {
+            x: i32::from(translated.dst_x),
+            y: i32::from(translated.dst_y),
+            width: u32::from(geometry.width),
+            height: u32::from(geometry.height),
+        },
+        geometry.border_width,
+    ))
 }
 
 fn integers(property: GetPropertyReply) -> Vec<u32> {
@@ -727,13 +789,24 @@ impl Backend for X11 {
         );
         xids.sort_unstable();
         xids.dedup();
-        let mut windows = Vec::new();
-        for xid in xids {
-            match self.candidate(xid) {
-                Ok(Some(window)) => windows.push(window),
-                Ok(None) => {}
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error),
+        xids.retain(|&xid| xid != self.root && Some(xid) != self.host);
+        let mut windows = Vec::with_capacity(xids.len());
+        let conn = Arc::clone(&self.conn);
+        for batch in xids.chunks(DISCOVERY_BATCH) {
+            // Submit independent reads before waiting on any reply. Every scan still queries
+            // current X11 metadata, and window mutations revalidate their target separately.
+            let queries = batch
+                .iter()
+                .map(|&xid| self.query_candidate(&conn, xid))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(io::Error::other)?;
+            for candidate in queries {
+                match self.candidate(candidate) {
+                    Ok(Some(window)) => windows.push(window),
+                    Ok(None) => {}
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error),
+                }
             }
         }
         Ok(windows)
@@ -759,8 +832,10 @@ impl Backend for X11 {
                 Err(error) => return Err(error),
             };
             if parent == self.root || self.top_level_windows()?.contains(&xid) {
+                let conn = Arc::clone(&self.conn);
+                let queries = self.query_candidate(&conn, xid).map_err(io::Error::other)?;
                 return self
-                    .candidate(xid)
+                    .candidate(queries)
                     .map(|window| window.map(|window| window.id));
             }
             xid = parent;

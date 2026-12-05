@@ -29,7 +29,7 @@ bash tools/package-unix.sh dist/unix
 
 The ZIP contains `WindowDock.app` for the build machine's architecture. Extract it and move the application to **Applications**. On first launch, grant the app permission under **System Settings → Privacy & Security → Accessibility** before arranging or focusing another app's windows.
 
-The default development bundle uses an ad-hoc signature. For distribution, import a **Developer ID Application** certificate into the build account's keychain. Store the notary credentials in a named keychain profile with `xcrun notarytool store-credentials windowdock-notary`. The package script signs the application with the hardened runtime and notarizes and staples it when a notary profile is configured. [Apple distribution and notarization documentation](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow/)
+The default development bundle uses an ad-hoc signature. For distribution, import a **Developer ID Application** certificate into the build account's keychain. Store the notary credentials in a named keychain profile with `xcrun notarytool store-credentials windowdock-notary`. The package script enables the hardened runtime, verifies the Developer ID signature, and notarizes and staples the bundle when a notary profile is configured. [Apple distribution and notarization documentation](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow/)
 
 ```sh
 WINDOWDOCK_MACOS_SIGN_IDENTITY='Developer ID Application: NAME (TEAM_ID)' \
@@ -37,11 +37,19 @@ WINDOWDOCK_MACOS_NOTARY_PROFILE=windowdock-notary \
 bash tools/package-unix.sh dist/signed
 ```
 
-Omit the profile for a Developer ID-signed build without submission to Apple's service. Keep the certificate's private key and notary credentials in the keychain.
+Omit the profile for a Developer ID-signed build without submission to Apple's service. Keep the certificate's private key and notary credentials in the keychain. If a submission fails and the script returns a request ID, read Apple's report with `xcrun notarytool log <id> --keychain-profile windowdock-notary`.
 
 ## Desktop tests
 
-Unix CI compiles and tests the native x64 and arm64 targets and smoke-tests the extracted packages. The Linux jobs run X11 fixtures with Xvfb and Openbox and a Wayland fixture with headless Sway.
+Unix CI compiles and tests the native x64 and arm64 targets and smoke-tests the extracted packages. The Linux jobs run X11 fixtures with Xvfb and Openbox and a Wayland fixture with headless Sway. The macOS jobs verify the bundle signature and architecture and check that an untrusted app exits with an Accessibility error when asked to list windows.
+
+The GitHub-hosted Mac jobs attempt to launch the extracted bundle with a temporary profile. The probe uses public AppKit and Core Graphics APIs to confirm the new app process displays a window. It reports when the runner lacks a desktop session and fails on launch or window detection errors in an available session. The window manipulation fixture runs only if the test executable already has Accessibility permission. [Quartz Window Services](https://developer.apple.com/documentation/coregraphics/quartz-window-services)
+
+On a logged-in Mac, launch an extracted bundle with a separate profile for a manual check.
+
+```sh
+open -n '/path/to/WindowDock.app' --args --data-dir "$(mktemp -d)"
+```
 
 Run the macOS window fixture on a Mac with a logged-in desktop session and a user-granted Accessibility permission for the test executable. The fixture creates two AppKit windows and changes only windows owned by that fixture process.
 

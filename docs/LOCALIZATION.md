@@ -30,4 +30,19 @@ For a new language, add its catalog to the locale list in `windowdock-l10n/build
 
 The build checks unique keys, matching key sets, nonempty messages, and preserved placeholders. Locale tests cover system-language aliases and count labels. Test changed dialogs at their minimum size with long translations and Windows display scaling enabled.
 
+On Linux, the desktop fixture opens a private Xvfb display, an Openbox window manager, and a D-Bus accessibility session. It checks localized control names and keyboard navigation at 480 × 300 for all eleven languages. The English run also creates and renames a tab, selects a window below the fold, adds it to the tab, and moves focus from the read-only hook preview to its Copy button. The fixture uses AT-SPI to inspect the accessibility tree and confirm keyboard focus.
+
+~~~sh
+sudo apt-get install at-spi2-core dbus-daemon gir1.2-atspi-2.0 libglib2.0-bin \
+  openbox python3-gi x11-utils xauth xdotool xvfb
+cargo build --locked -p windowdock-desktop
+/usr/bin/python3 rust/crates/windowdock-desktop/tests/linux_accessibility.py target/debug/windowdock
+~~~
+
+On a Windows test desktop, run the compact toolbar fixture to check localized UI Automation names and Win32 Tab stops in all eleven languages.
+
+~~~powershell
+cargo test --locked -p windowdock-desktop --test desktop localized_toolbar_exposes_named_buttons_and_tab_stops
+~~~
+
 To review a locale, check the window picker, tabs, launcher editor, agent inbox, diagnostics, and keyboard navigation at the minimum window size. Include the locale, OS and scale, screen, existing wording, and proposed replacement in a correction. For an accessibility issue, identify the control and the screen reader or keyboard action used. [Feedback form](https://github.com/poikilometis/WindowDock/issues/new?template=localization.yml)

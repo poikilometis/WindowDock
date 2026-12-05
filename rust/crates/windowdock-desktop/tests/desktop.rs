@@ -31,6 +31,8 @@ const TITLE_VARIABLE: &str = "WINDOWDOCK_DESKTOP_TEST_TITLE";
 const WHEEL_MARKER: *const u16 = w!("WindowDock.Rust.FixtureWheel");
 const WAIT: Duration = Duration::from_secs(8);
 
+#[path = "desktop/accessibility.rs"]
+mod accessibility;
 #[path = "desktop/capture.rs"]
 mod capture;
 #[path = "desktop/gesture.rs"]

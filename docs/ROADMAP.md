@@ -13,7 +13,7 @@ WindowDock uses a shared Rust workspace, layout engine, profile format, and agen
 
 ## Verification and further work
 
-- Run the macOS Accessibility fixture on a logged-in Mac and record results at different scale settings and display arrangements. Compact UI checks on Linux and Windows use isolated fixture windows.
-- Broaden the [Windows compatibility matrix](WINDOWS-COMPATIBILITY.md) with reproducible cases for elevated windows, mixed DPI, IME composition, and GPU-rendered content.
-- Review the 11 interface languages with native speakers and verify keyboard navigation and assistive technology on each supported desktop. [Review process](LOCALIZATION.md)
-- Profile discovery, repaint and layout on representative workspaces. [Performance notes](../OPTIMIZATION.md)
+- Native macOS CI verifies launch of the extracted app when a WindowServer session is available. Exercise the privileged Accessibility operations on a Mac with a user-granted permission, then repeat at different display scales and arrangements. [macOS fixtures](UNIX-PACKAGING.md#desktop-tests)
+- Native Windows fixtures verify mixed DPI awareness, preservation of a native IME context, and recovery of a window with compositor-sensitive styles. Check physical mixed-DPI displays, active IME candidate windows, and application rendering through the [Windows compatibility matrix](WINDOWS-COMPATIBILITY.md).
+- Linux and Windows fixtures check localized accessible names and keyboard navigation. Review the 11 interface languages with native speakers and exercise the full workspaces with screen readers on each supported desktop. [Review process](LOCALIZATION.md)
+- X11 discovery and shared layout planning have reproducible workloads and measured results. Measure repaint, compositor presentation, and terminal redraw on representative desktops. [Performance notes](../OPTIMIZATION.md)

@@ -34,10 +34,16 @@ fi
 command -v python3 >/dev/null || fail 'Python 3 is required to collect bundled dependency licenses.'
 if [[ $platform == macos ]]; then
     export MACOSX_DEPLOYMENT_TARGET=11.0
-    if [[ -n ${WINDOWDOCK_MACOS_NOTARY_PROFILE:-} &&
-          ${WINDOWDOCK_MACOS_SIGN_IDENTITY:--} == - ]]; then
-        fail 'Apple notarization requires a Developer ID Application signing identity.'
+    mac_sign_identity=${WINDOWDOCK_MACOS_SIGN_IDENTITY:--}
+    mac_notary_profile=${WINDOWDOCK_MACOS_NOTARY_PROFILE:-}
+    if [[ -n $mac_notary_profile ]]; then
+        [[ $mac_sign_identity != - ]] || fail 'Apple notarization requires a Developer ID Application signing identity.'
+        xcrun --find notarytool >/dev/null || fail 'Install Xcode command line tools with notarytool.'
+        xcrun --find stapler >/dev/null || fail 'Install Xcode command line tools with stapler.'
     fi
+    for command in codesign ditto iconutil plutil shasum sips; do
+        command -v "$command" >/dev/null || fail "Install the macOS packaging tool $command."
+    done
 fi
 
 output_arg=${1:-"$repo/dist/unix"}
@@ -200,19 +206,30 @@ else
 </plist>
 PLIST
     plutil -lint "$contents/Info.plist"
-    identity=${WINDOWDOCK_MACOS_SIGN_IDENTITY:--}
-    if [[ $identity == - ]]; then
+    if [[ $mac_sign_identity == - ]]; then
         codesign --force --sign - "$app"
     else
-        codesign --force --options runtime --timestamp --sign "$identity" "$app"
+        codesign --force --options runtime --timestamp --sign "$mac_sign_identity" "$app"
+        # Apple Developer ID CA and Developer ID Application certificate extensions.
+        developer_id_requirement='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13]'
+        codesign --verify --test-requirement "$developer_id_requirement" "$app" \
+            || fail 'Sign WindowDock with a Developer ID Application certificate.'
     fi
     codesign --verify --deep --strict "$app"
-    if [[ -n ${WINDOWDOCK_MACOS_NOTARY_PROFILE:-} ]]; then
+    if [[ -n $mac_notary_profile ]]; then
         ditto -c -k --keepParent "$app" "$work/notarization.zip"
+        notarization_exit=0
         xcrun notarytool submit "$work/notarization.zip" --wait \
-            --keychain-profile "$WINDOWDOCK_MACOS_NOTARY_PROFILE" --output-format json > "$work/notary.json"
-        status="$(plutil -extract status raw -o - "$work/notary.json")"
-        [[ $status == Accepted ]] || fail "Apple notarization returned $status."
+            --keychain-profile "$mac_notary_profile" --output-format json > "$work/notary.json" \
+            || notarization_exit=$?
+        status="$(plutil -extract status raw -o - "$work/notary.json" 2>/dev/null || true)"
+        if [[ $notarization_exit != 0 || $status != Accepted ]]; then
+            request_id="$(plutil -extract id raw -o - "$work/notary.json" 2>/dev/null || true)"
+            if [[ -n $request_id ]]; then
+                fail "Apple notarization returned ${status:-an error} for request $request_id. Check the request with xcrun notarytool log."
+            fi
+            fail "Apple notarization returned no accepted request (exit status $notarization_exit)."
+        fi
         xcrun stapler staple "$app"
         xcrun stapler validate "$app"
     fi
