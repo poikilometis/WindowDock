@@ -230,18 +230,6 @@ impl Desktop {
             .preview_theme
             .unwrap_or_else(|| Theme::from_id(&settings.theme_id));
         self.palette = Palette::from_theme(theme.id());
-        self.appearance_flow = flow(settings.header_style.as_ref())
-            || flow(settings.tab_style.as_ref())
-            || flow(settings.window_style.as_ref())
-            || settings
-                .workspaces
-                .iter()
-                .any(|tab| flow(tab.tab_style.as_ref()))
-            || self.session.profile.groups.panels.iter().any(|panel| {
-                panel.workspace_id == settings.selected_workspace
-                    && self.session.live.contains_key(&panel.id)
-                    && flow(panel.style.as_ref())
-            });
         if let Err(error) = self
             .appearance
             .configure(self.window, theme, settings.current())
@@ -277,10 +265,45 @@ impl Desktop {
     }
 
     pub(in crate::desktop) fn tick_appearance(&mut self) {
-        if self.appearance_timer && self.appearance.tick(self.appearance_flow) {
-            self.repaint_surfaces();
+        let flow = self.header_flow || !self.flow_controls.is_empty();
+        if self.appearance_timer && self.appearance.tick(flow) {
+            if self.header_flow || self.appearance.animating_beams() {
+                redraw(self.window);
+            }
+            for &control in &self.flow_controls {
+                redraw(control);
+            }
         }
         self.update_appearance_timer();
+    }
+
+    pub(super) fn refresh_flow_controls(&mut self) {
+        let settings = &self.session.profile.settings;
+        self.header_flow = flow(settings.header_style.as_ref(), None);
+        self.flow_controls.clear();
+        for (id, button) in &self.tabs {
+            if button.bounds().is_some()
+                && flow(
+                    settings.tab_style.as_ref(),
+                    settings
+                        .workspace(id)
+                        .and_then(|tab| tab.tab_style.as_ref()),
+                )
+            {
+                self.flow_controls.push(button.hwnd);
+            }
+        }
+        let defaults = settings.window_style.as_ref();
+        for pane in &self.panes {
+            if pane.outline.is_some() && flow(defaults, self.pane_style(pane)) {
+                if pane.header.bounds().is_some() {
+                    self.flow_controls.push(pane.header.hwnd);
+                }
+                if pane.menu.bounds().is_some() {
+                    self.flow_controls.push(pane.menu.hwnd);
+                }
+            }
+        }
     }
 
     fn repaint_surfaces(&self) {
@@ -288,21 +311,38 @@ impl Desktop {
         for button in &self.toolbar {
             redraw(button.hwnd);
         }
+        for button in [
+            &self.toolbar_extras.grid,
+            &self.toolbar_extras.magnet,
+            &self.toolbar_extras.stack,
+            &self.update.button,
+        ] {
+            redraw(button.hwnd);
+        }
+        if let Some(notes) = &self.update.notes {
+            redraw(notes.tab.hwnd);
+            redraw(notes.close.hwnd);
+        }
         for (_, button) in &self.tabs {
             redraw(button.hwnd);
         }
         for pane in &self.panes {
             redraw(pane.header.hwnd);
             redraw(pane.menu.hwnd);
+            if let Some(open_link) = &pane.open_link {
+                redraw(open_link.hwnd);
+            }
         }
     }
 
     pub(super) fn update_appearance_timer(&mut self) {
         // SAFETY: Queries only our window. The appearance timer has its own ID.
         unsafe {
-            let running = IsIconic(self.window) == 0
-                && IsWindowVisible(self.window) != 0
-                && self.appearance.animated(self.appearance_flow);
+            let running = self
+                .appearance
+                .animated(self.header_flow || !self.flow_controls.is_empty())
+                && IsIconic(self.window) == 0
+                && IsWindowVisible(self.window) != 0;
             if running != self.appearance_timer {
                 if running {
                     self.appearance_timer =
@@ -413,8 +453,12 @@ impl Desktop {
     }
 }
 
-fn flow(style: Option<&SurfaceStyle>) -> bool {
-    style.is_some_and(|style| style.fill.as_deref() == Some("flow"))
+fn flow(default: Option<&SurfaceStyle>, local: Option<&SurfaceStyle>) -> bool {
+    match local.and_then(|style| style.fill.as_deref()) {
+        Some("flow") => true,
+        Some("solid" | "gradient" | "theme") => false,
+        _ => default.is_some_and(|style| style.fill.as_deref() == Some("flow")),
+    }
 }
 
 enum Target {

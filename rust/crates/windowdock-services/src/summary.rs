@@ -1,18 +1,30 @@
 use std::time::{Duration, Instant};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use url::Url;
 use windowdock_http::{Method, Proxy};
 
-pub use crate::http_json::Failure;
-use crate::http_json::{Request, json};
+use crate::http_json::{Failure as HttpFailure, Request, json};
 
 const ENDPOINT: &str = "http://127.0.0.1:11434/api/chat";
 pub const MAX_CONTEXT_CHARACTERS: usize = 16_000;
 pub const MAX_MODEL_CHARACTERS: usize = 128;
 const TIMEOUT: Duration = Duration::from_secs(90);
+const METADATA_TIMEOUT: Duration = Duration::from_secs(8);
 
-/// Sends only the explicitly previewed text over direct IPv4 loopback.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Failure {
+    LocalModelRequired,
+    Request(HttpFailure),
+}
+
+impl From<HttpFailure> for Failure {
+    fn from(error: HttpFailure) -> Self {
+        Self::Request(error)
+    }
+}
+
+/// Sends the preview to a verified local Ollama model over direct IPv4 loopback.
 pub fn generate(model: &str, context: &str, language: &str) -> Result<String, Failure> {
     let url = Url::parse(ENDPOINT).expect("fixed Ollama loopback endpoint");
     generate_at(model, context, language, &url)
@@ -27,10 +39,11 @@ fn generate_at(model: &str, context: &str, language: &str, url: &Url) -> Result<
         || url.scheme() != "http"
         || url.host_str() != Some("127.0.0.1")
     {
-        return Err(Failure::Unavailable);
+        return Err(HttpFailure::Unavailable.into());
     }
-    let body = serde_json::to_vec(&json!({
-        "model": model.trim(),
+    let model = verified_model(model.trim(), url)?;
+    let body = json!({
+        "model": model,
         "stream": false,
         "messages": [
             {
@@ -42,8 +55,83 @@ fn generate_at(model: &str, context: &str, language: &str, url: &Url) -> Result<
             { "role": "user", "content": context }
         ],
         "options": { "num_predict": 500 }
-    })).map_err(|_| Failure::Unavailable)?;
-    let answer = json(
+    });
+    let answer = post(url, &body, Instant::now() + TIMEOUT)?;
+    let answer = answer["message"]["content"]
+        .as_str()
+        .unwrap_or_default()
+        .trim();
+    if answer.is_empty() {
+        return Err(HttpFailure::Unavailable.into());
+    }
+    Ok(answer.into())
+}
+
+fn verified_model(model: &str, endpoint: &Url) -> Result<String, Failure> {
+    let base = model
+        .rsplit_once(':')
+        .filter(|(_, suffix)| suffix.trim().eq_ignore_ascii_case("local"))
+        .map_or(model, |(base, _)| base.trim());
+    if base.is_empty()
+        || base.rsplit_once(':').is_some_and(|(_, suffix)| {
+            let suffix = suffix.trim().to_ascii_lowercase();
+            suffix == "cloud" || (!suffix.contains('/') && suffix.ends_with("-cloud"))
+        })
+    {
+        return Err(Failure::LocalModelRequired);
+    }
+
+    let deadline = Instant::now() + METADATA_TIMEOUT;
+    let mut url = endpoint.clone();
+    url.set_path("/api/version");
+    let metadata = json(
+        Request {
+            url: &url,
+            proxy: Proxy::Bypass,
+            method: Method::Get,
+            headers: &[],
+            body: &[],
+        },
+        deadline,
+    )?;
+    let version = metadata["version"].as_str().and_then(stable_version);
+    // Cloud aliases arrived in 0.12.0. Since 0.18.0, :local is enforced at
+    // inference time even if a model alias changes after this metadata check.
+    let model = match version {
+        Some(version) if version >= (0, 18, 0) => format!("{base}:local"),
+        Some(version) if version < (0, 12, 0) => base.to_owned(),
+        _ => return Err(Failure::LocalModelRequired),
+    };
+
+    url.set_path("/api/show");
+    let details = post(&url, &json!({ "model": model }), deadline).map_err(|error| {
+        if matches!(error, HttpFailure::Http(400 | 403 | 404)) {
+            Failure::LocalModelRequired
+        } else {
+            error.into()
+        }
+    })?;
+    let remote = ["remote_host", "remote_model"]
+        .iter()
+        .any(|key| details.get(key).is_some_and(|value| value.as_str() != Some("")));
+    let has_format = details["details"]["format"]
+        .as_str()
+        .is_some_and(|format| !format.trim().is_empty());
+    if remote || !has_format {
+        return Err(Failure::LocalModelRequired);
+    }
+    Ok(model)
+}
+
+fn stable_version(version: &str) -> Option<(u32, u32, u32)> {
+    let (major, version) = version.split_once('.')?;
+    let (minor, patch) = version.split_once('.')?;
+    Some((major.parse().ok()?, minor.parse().ok()?, patch.parse().ok()?))
+}
+
+fn post(url: &Url, body: &Value, deadline: Instant) -> Result<Value, HttpFailure> {
+    let body = serde_json::to_vec(body).map_err(|_| HttpFailure::Unavailable)?;
+    json(
         Request {
             url,
             proxy: Proxy::Bypass,
@@ -51,16 +139,8 @@ fn generate_at(model: &str, context: &str, language: &str, url: &Url) -> Result<
             headers: &[("Content-Type", "application/json")],
             body: &body,
         },
-        Instant::now() + TIMEOUT,
-    )?;
-    let answer = answer["message"]["content"]
-        .as_str()
-        .unwrap_or_default()
-        .trim();
-    if answer.is_empty() {
-        return Err(Failure::Unavailable);
-    }
-    Ok(answer.into())
+        deadline,
+    )
 }
 
 #[cfg(test)]
@@ -71,20 +151,56 @@ mod tests {
         thread,
     };
 
-    use serde_json::Value;
-
     use super::*;
 
-    #[test]
-    fn summary_posts_the_preview_and_declines_to_follow_redirects() {
+    const PREVIEW: &str = "Résumé — queued\n変更.txt";
+    const TAGGED_MODEL: &str = "library/test-model:8b";
+    const LOCAL_MODEL: &str = "library/test-model:8b:local";
+
+    struct Reply {
+        request_line: &'static str,
+        model: Option<&'static str>,
+        status: &'static str,
+        body: Value,
+    }
+
+    fn version(version: &str) -> Reply {
+        Reply {
+            request_line: "GET /api/version HTTP/1.1",
+            model: None,
+            status: "200 OK",
+            body: json!({ "version": version }),
+        }
+    }
+
+    fn show(model: &'static str, body: Value) -> Reply {
+        Reply {
+            request_line: "POST /api/show HTTP/1.1",
+            model: Some(model),
+            status: "200 OK",
+            body,
+        }
+    }
+
+    fn chat(model: &'static str) -> Reply {
+        Reply {
+            request_line: "POST /api/chat HTTP/1.1",
+            model: Some(model),
+            status: "200 OK",
+            body: json!({ "message": { "content": "Résumé ready" } }),
+        }
+    }
+
+    fn local_details() -> Value {
+        json!({ "details": { "format": "gguf" } })
+    }
+
+    fn simulate(model: &str, replies: Vec<Reply>, expected: Result<String, Failure>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let endpoint = Url::parse(&format!(
-            "http://{}/api/chat",
-            listener.local_addr().unwrap()
-        ))
-        .unwrap();
+        let address = listener.local_addr().unwrap();
+        let endpoint = Url::parse(&format!("http://{address}/api/chat")).unwrap();
         let worker = thread::spawn(move || {
-            for redirect in [false, true] {
+            for reply in replies {
                 let (stream, _) = listener.accept().unwrap();
                 stream
                     .set_read_timeout(Some(Duration::from_secs(3)))
@@ -92,7 +208,7 @@ mod tests {
                 let mut stream = BufReader::new(stream);
                 let mut line = String::new();
                 stream.read_line(&mut line).unwrap();
-                assert_eq!(line.trim(), "POST /api/chat HTTP/1.1");
+                assert_eq!(line.trim(), reply.request_line);
                 let mut length = 0;
                 loop {
                     line.clear();
@@ -106,34 +222,134 @@ mod tests {
                         length = value.trim().parse::<usize>().unwrap();
                     }
                 }
-                assert!(length > 0 && length < 2048);
+                assert!(length < 2048);
                 let mut body = vec![0; length];
                 stream.read_exact(&mut body).unwrap();
-                let body: Value = serde_json::from_slice(&body).unwrap();
-                assert_eq!(body["model"], "test-model");
-                assert_eq!(body["messages"][1]["content"], "Résumé — queued\n変更.txt");
-                assert_eq!(body["stream"], false);
-                if redirect {
-                    write!(stream.get_mut(), "HTTP/1.1 302 Found\r\nLocation: http://{}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", listener.local_addr().unwrap()).unwrap();
-                } else {
-                    let body = r#"{"message":{"content":"Résumé ready"}}"#;
-                    write!(
-                        stream.get_mut(),
-                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                        body.len()
-                    )
-                    .unwrap();
+                match reply.model {
+                    None => assert!(body.is_empty()),
+                    Some(model) => {
+                        let body: Value = serde_json::from_slice(&body).unwrap();
+                        if reply.request_line.starts_with("POST /api/chat ") {
+                            assert_eq!(body["model"], model);
+                            assert_eq!(body["messages"][1]["content"], PREVIEW);
+                            assert_eq!(body["stream"], false);
+                        } else {
+                            assert_eq!(body, json!({ "model": model }));
+                        }
+                    }
                 }
+                let body = reply.body.to_string();
+                write!(
+                    stream.get_mut(),
+                    "HTTP/1.1 {}\r\nLocation: http://{address}/redirected\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    reply.status,
+                    body.len()
+                )
+                .unwrap();
             }
         });
-        assert_eq!(
-            generate_at("test-model", "Résumé — queued\n変更.txt", "en", &endpoint),
-            Ok("Résumé ready".into())
-        );
-        assert_eq!(
-            generate_at("test-model", "Résumé — queued\n変更.txt", "en", &endpoint),
-            Err(Failure::Http(302))
-        );
+        assert_eq!(generate_at(model, PREVIEW, "en", &endpoint), expected);
         worker.join().unwrap();
+    }
+
+    #[test]
+    fn summary_posts_the_preview_using_an_explicit_local_model() {
+        simulate(
+            TAGGED_MODEL,
+            vec![
+                version("0.18.0"),
+                show(LOCAL_MODEL, local_details()),
+                chat(LOCAL_MODEL),
+            ],
+            Ok("Résumé ready".into()),
+        );
+        simulate(
+            LOCAL_MODEL,
+            vec![
+                version("0.40.21"),
+                show(LOCAL_MODEL, local_details()),
+                chat(LOCAL_MODEL),
+            ],
+            Ok("Résumé ready".into()),
+        );
+    }
+
+    #[test]
+    fn summary_supports_the_last_stable_pre_cloud_release() {
+        simulate(
+            TAGGED_MODEL,
+            vec![
+                version("0.11.11"),
+                show(TAGGED_MODEL, local_details()),
+                chat(TAGGED_MODEL),
+            ],
+            Ok("Résumé ready".into()),
+        );
+    }
+
+    #[test]
+    fn summary_checks_remote_markers_and_local_format_before_sending_the_preview() {
+        for metadata in [
+            json!({ "details": { "format": "gguf" }, "remote_model": "cloud-model" }),
+            json!({ "details": { "format": "gguf" }, "remote_host": "https://ollama.com" }),
+            json!({ "details": { "format": "gguf" }, "remote_host": null }),
+            json!({ "details": { "format": "" } }),
+            json!({}),
+        ] {
+            simulate(
+                TAGGED_MODEL,
+                vec![version("0.18.0"), show(LOCAL_MODEL, metadata)],
+                Err(Failure::LocalModelRequired),
+            );
+        }
+    }
+
+    #[test]
+    fn summary_rejects_explicit_cloud_and_unverifiable_servers() {
+        for selected in ["test:cloud", "test:8b-ClOuD", "test:8b-cloud:local"] {
+            simulate(selected, vec![], Err(Failure::LocalModelRequired));
+        }
+        for release in ["0.12.0", "0.17.7", "0.11.11-dev", "unknown"] {
+            simulate(
+                TAGGED_MODEL,
+                vec![version(release)],
+                Err(Failure::LocalModelRequired),
+            );
+        }
+        simulate(
+            TAGGED_MODEL,
+            vec![
+                version("0.18.0"),
+                Reply {
+                    status: "404 Not Found",
+                    ..show(LOCAL_MODEL, json!({ "error": "model not found" }))
+                },
+            ],
+            Err(Failure::LocalModelRequired),
+        );
+    }
+
+    #[test]
+    fn summary_declines_metadata_and_inference_redirects() {
+        simulate(
+            TAGGED_MODEL,
+            vec![Reply {
+                status: "302 Found",
+                ..version("0.18.0")
+            }],
+            Err(HttpFailure::Http(302).into()),
+        );
+        simulate(
+            TAGGED_MODEL,
+            vec![
+                version("0.18.0"),
+                show(LOCAL_MODEL, local_details()),
+                Reply {
+                    status: "302 Found",
+                    ..chat(LOCAL_MODEL)
+                },
+            ],
+            Err(HttpFailure::Http(302).into()),
+        );
     }
 }

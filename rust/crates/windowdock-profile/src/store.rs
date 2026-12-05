@@ -6,13 +6,18 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::model::{DEFAULT_WORKSPACE_NAME, GROUPS_VERSION, SETTINGS_VERSION};
 use crate::{Groups, Profile, Settings, new_id};
 
+mod transaction;
+use transaction::Previous;
+
 pub(crate) const MAX_DOCUMENT_BYTES: u64 = 32 * 1024 * 1024;
 pub(crate) const SETTINGS_FILE: &str = "settings.json";
 pub(crate) const GROUPS_FILE: &str = "groups.json";
+pub(crate) const SAVE_JOURNAL: &str = ".windowdock-profile-save.json";
 
 #[derive(Debug)]
 pub struct LoadedProfile {
@@ -150,6 +155,32 @@ impl ProfileStore {
     }
 
     pub fn load(&self) -> Result<LoadedProfile, ProfileError> {
+        match fs::metadata(&self.directory) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(LoadedProfile {
+                    profile: Profile {
+                        settings: self.default_settings(),
+                        groups: Groups::default(),
+                    },
+                    warnings: Vec::new(),
+                });
+            }
+            Err(error) => return Err(disk_error(&self.directory, error)),
+            Ok(_) => {}
+        }
+        let lock = self.open_lock()?;
+        lock.try_lock_shared()
+            .map_err(|error| disk_error(&self.directory, error.into()))?;
+        if plain_path(&self.directory.join(SAVE_JOURNAL), false)? {
+            drop(lock);
+            let _lock = self.lock_writer()?;
+            self.finish_pending_save()?;
+            return self.load_documents();
+        }
+        self.load_documents()
+    }
+
+    fn load_documents(&self) -> Result<LoadedProfile, ProfileError> {
         let (mut settings, settings_warning) = load_document_or_else(
             &self.directory.join(SETTINGS_FILE),
             SETTINGS_VERSION,
@@ -167,7 +198,7 @@ impl ProfileStore {
         })
     }
 
-    /// Stage both documents before replacing either. Each is replaced atomically.
+    /// Stage both documents before replacing either. Resume any interrupted pair on load.
     ///
     /// The lock serializes writers from this implementation. A profile should only
     /// be open in one WindowDock version at a time.
@@ -180,6 +211,7 @@ impl ProfileStore {
                 io::Error::other("A profile reset is pending."),
             ));
         }
+        self.finish_pending_save()?;
 
         let settings = prepare_document(
             &self.directory.join(SETTINGS_FILE),
@@ -191,26 +223,44 @@ impl ProfileStore {
             GROUPS_VERSION,
             &profile.groups,
         )?;
-        for document in [settings, groups].into_iter().flatten() {
-            document.commit()?;
-        }
-        Ok(())
+        commit_profile_documents(&self.directory, settings, groups)
+    }
+
+    /// The caller holds the profile writer lock.
+    pub(crate) fn finish_pending_save(&self) -> Result<(), ProfileError> {
+        transaction::finish(&self.directory)
     }
 
     pub(crate) fn lock_writer(&self) -> Result<File, ProfileError> {
         fs::create_dir_all(&self.directory).map_err(|error| disk_error(&self.directory, error))?;
+        let file = self.open_lock()?;
+        file.try_lock()
+            .map_err(|error| disk_error(&self.directory, error.into()))?;
+        Ok(file)
+    }
+
+    fn open_lock(&self) -> Result<File, ProfileError> {
         let path = self.directory.join(".windowdock-profile.lock");
         plain_path(&path, false)?;
-        let file = OpenOptions::new()
+        OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .open(&path)
-            .map_err(|error| disk_error(&path, error))?;
-        file.try_lock()
-            .map_err(|error| disk_error(&path, error.into()))?;
-        Ok(file)
+            .map_err(|error| disk_error(&path, error))
+    }
+}
+
+pub(crate) fn commit_profile_documents(
+    directory: &Path,
+    settings: Option<Replacement>,
+    groups: Option<Replacement>,
+) -> Result<(), ProfileError> {
+    match (settings, groups) {
+        (Some(settings), Some(groups)) => transaction::commit(directory, settings, groups),
+        (Some(document), None) | (None, Some(document)) => document.commit(),
+        (None, None) => Ok(()),
     }
 }
 
@@ -340,7 +390,7 @@ fn prepare_document<T: Default + Serialize + DeserializeOwned>(
     let backup = suffix(path, ".bak");
     let existing = plain_path(path, false)?;
     let previous = read_document::<T>(path, supported);
-    let retention = match previous {
+    let (retention, previous) = match previous {
         Ok(Some((_, previous_bytes))) => {
             if previous_bytes == bytes {
                 return Ok(None);
@@ -352,20 +402,25 @@ fn prepare_document<T: Default + Serialize + DeserializeOwned>(
             {
                 return Err(error);
             }
-            Some(backup)
+            (Some(backup), Previous::verified(&previous_bytes))
         }
         Ok(None) => {
-            read_document::<T>(&backup, supported)?;
-            None
+            let previous = read_document::<T>(&backup, supported)?
+                .map_or(Previous::Absent, |(_, bytes)| Previous::verified(&bytes));
+            (None, previous)
         }
         Err(ProfileError::Invalid { .. }) => {
             load_document::<T>(path, supported)?;
-            Some(suffix(path, &format!(".invalid-{}", new_id())))
+            let previous = read_document::<T>(&backup, supported)?
+                .map_or(Previous::Unknown, |(_, bytes)| Previous::verified(&bytes));
+            (Some(suffix(path, &format!(".invalid-{}", new_id()))), previous)
         }
         Err(error) => return Err(error),
     };
 
-    Ok(Some(stage_bytes(path, &bytes, existing, retention)?))
+    let mut replacement = stage_bytes(path, &bytes, existing, retention)?;
+    replacement.previous = previous;
+    Ok(Some(replacement))
 }
 
 pub(crate) fn stage_document<T: Serialize>(
@@ -396,7 +451,7 @@ fn stage_bytes(
         .create_new(true)
         .open(&temporary_path)
         .map_err(|error| disk_error(&temporary_path, error))?;
-    let staged = StagedFile(temporary_path);
+    let staged = StagedFile(temporary_path, true);
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
     written.map_err(|error| disk_error(&staged.0, error))?;
@@ -405,6 +460,8 @@ fn stage_bytes(
         retention,
         staged,
         existing,
+        digest: Sha256::digest(bytes).into(),
+        previous: Previous::Unknown,
     })
 }
 
@@ -445,11 +502,13 @@ fn is_link(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
-struct StagedFile(PathBuf);
+struct StagedFile(PathBuf, bool);
 
 impl Drop for StagedFile {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
+        if self.1 {
+            let _ = fs::remove_file(&self.0);
+        }
     }
 }
 
@@ -458,6 +517,8 @@ pub(crate) struct Replacement {
     retention: Option<PathBuf>,
     staged: StagedFile,
     existing: bool,
+    digest: [u8; 32],
+    previous: Previous,
 }
 
 impl Replacement {
@@ -519,7 +580,7 @@ fn replace_file(source: &Path, target: &Path, retention: Option<&Path>) -> io::R
     if let Some(retention) = retention {
         let temporary_path = suffix(retention, &format!(".tmp-{}", new_id()));
         fs::hard_link(target, &temporary_path)?;
-        let temporary_retention = StagedFile(temporary_path);
+        let temporary_retention = StagedFile(temporary_path, true);
         fs::rename(&temporary_retention.0, retention)?;
     }
     fs::rename(source, target)

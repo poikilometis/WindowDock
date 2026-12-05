@@ -9,9 +9,9 @@ use windowdock_profile::{Profile, SavedPanel, new_id};
 use windowdock_projects::{
     LaunchContext, LaunchMatch, ProcessIdentity, ProjectCommand, ProjectProfile, ProjectState,
     RecoveryShortcut, ResumeChoice, ShortcutState, WindowObservation, find_shortcut,
-    match_running_roles, plan_project, plan_project_with_shortcuts, prepare_launch, read_projects,
-    read_shortcuts, shortcut_allows_reattach, shortcut_plan, start_launch, write_projects,
-    write_shortcuts,
+    match_running_roles, match_running_roles_with_shortcuts, plan_project,
+    plan_project_with_shortcuts, prepare_launch, read_projects, read_shortcuts,
+    shortcut_allows_reattach, shortcut_plan, start_launch, write_projects, write_shortcuts,
 };
 
 struct Scratch(PathBuf);
@@ -208,12 +208,65 @@ fn private_shortcut_recovery_requires_the_original_identity_or_a_configured_titl
         std::slice::from_ref(&shortcut),
     );
     assert_eq!(restored[0].state, ProjectState::Missing);
+    let another_shortcut = RecoveryShortcut {
+        id: "other".into(),
+        launch_title: Some(window.title.clone()),
+        ..shortcut.clone()
+    };
+    let other_shortcuts = [another_shortcut];
+    assert!(find_shortcut(&role, &other_shortcuts).is_none());
+    let plan = |candidate: &WindowObservation| {
+        plan_project_with_shortcuts(
+            &project,
+            std::slice::from_ref(&role),
+            &HashSet::new(),
+            std::slice::from_ref(candidate),
+            &HashSet::new(),
+            &other_shortcuts,
+        )
+    };
+    assert_eq!(plan(&window)[0].state, ProjectState::Missing);
+    let mut legacy_role = role.clone();
+    legacy_role.recovery_shortcut_id = Some(String::new());
+    assert!(find_shortcut(&legacy_role, &other_shortcuts).is_some());
     window.process.start_ticks = 1000;
+    assert_eq!(plan(&window)[0].state, ProjectState::Connect);
     assert!(shortcut_allows_reattach(&role, &shortcut, &window));
     shortcut.launch_title = Some("Private terminal".into());
     window.title = "Private terminal".into();
     window.handle = 801;
+    window.class_name = "DifferentTerminalHost".into();
+    window.process_name = "alternate-terminal".into();
+    window.terminal = true;
     assert!(shortcut_allows_reattach(&role, &shortcut, &window));
+    let panel_roles = std::slice::from_ref(&role);
+    let selected_shortcuts = std::slice::from_ref(&shortcut);
+    let terminal_windows = std::slice::from_ref(&window);
+    let recovered =
+        match_running_roles_with_shortcuts(panel_roles, terminal_windows, selected_shortcuts);
+    assert_eq!(recovered[0].handle, Some(801));
+    let project_plan = plan_project_with_shortcuts(
+        &project,
+        panel_roles,
+        &HashSet::new(),
+        terminal_windows,
+        &HashSet::new(),
+        selected_shortcuts,
+    );
+    assert_eq!(project_plan[0].state, ProjectState::Connect);
+    assert_eq!(project_plan[0].handle, Some(801));
+
+    let ambiguous = [
+        window.clone(),
+        WindowObservation {
+            handle: 802,
+            ..window.clone()
+        },
+    ];
+    let recovered = match_running_roles_with_shortcuts(panel_roles, &ambiguous, selected_shortcuts);
+    assert_eq!(recovered[0].handle, None);
+    assert_eq!(recovered[0].candidate_count, 2);
+
     window.title = "Regular terminal".into();
     assert!(!shortcut_allows_reattach(&role, &shortcut, &window));
 }

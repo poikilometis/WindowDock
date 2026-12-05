@@ -4,7 +4,7 @@ WindowDock uses GitHub Actions for validation and GitHub Releases for desktop di
 
 ## CI
 
-Every push to `main` and every pull request into it runs **Required checks** on Windows. The workflow checks both supported Rust toolchains, tests the desktop against the verified native package, and checks that the committed source archive builds on its own. Reports and archives are kept for 14 days.
+Every push to `main` and every pull request into it runs **Required checks** on Windows. The workflow checks both supported Rust toolchains, tests the desktop against the verified native package, exercises tab and pane routing in a pinned portable Windows Terminal, and checks that the committed source archive builds on its own. Reports and archives are kept for 14 days.
 
 `ci.yml` is reusable: the tag release calls the same jobs instead of maintaining a second implementation. Actions are pinned to reviewed commit SHAs; Dependabot proposes package/action updates. Workflow tokens default to read-only access. Release build attestation and publication jobs receive only their specific additional permissions.
 
@@ -16,7 +16,7 @@ Every push to `main` and every pull request into it runs **Required checks** on 
 4. Create an annotated tag matching the version, for example `git tag -a v0.1.0 -m "WindowDock 0.1.0"`, and push that exact tag.
 5. The release workflow validates the tag, repeats all required checks, generates provenance attestations, and publishes the verified ZIPs and SHA-256 files to GitHub Releases. Beta/RC tags produce prereleases; normal tags update the latest stable release.
 
-Published assets and version tags are immutable. Fixes receive a new version. Deployment is recorded in the `github-release` environment, restricted to version tags.
+Version tags are protected from updates and deletion. The workflow resumes interrupted draft uploads and only publishes after checking the uploaded digests. It refuses to modify a published release. Fixes receive a new version. Deployment is recorded in the `github-release` environment, restricted to version tags.
 
 Rust packages use `WindowDock-<version>-rust-win-x64.zip` and `WindowDock-<version>-source.zip`. Earlier portable installations use the migration command from the new archive. [Portable migration guide](../rust/PORTABLE.md#migrate-a-net-portable-installation)
 

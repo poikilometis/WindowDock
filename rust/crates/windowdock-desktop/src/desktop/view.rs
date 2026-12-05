@@ -96,6 +96,14 @@ struct Pane {
     outline: Option<Rect>,
 }
 
+fn panel_caption(panel: &windowdock_profile::SavedPanel) -> &str {
+    if panel.alias.is_empty() {
+        &panel.title
+    } else {
+        &panel.alias
+    }
+}
+
 #[derive(Clone, Copy)]
 struct ClientPlacement {
     window: WindowHandle,
@@ -127,7 +135,8 @@ pub(super) struct Desktop {
     locale: Locale,
     palette: Palette,
     appearance: Appearance,
-    appearance_flow: bool,
+    header_flow: bool,
+    flow_controls: Vec<HWND>,
     appearance_timer: bool,
     preview_theme: Option<Theme>,
     theme_picker: Option<ThemePicker>,
@@ -145,6 +154,7 @@ pub(super) struct Desktop {
     horizontal_scroll: i32,
     horizontal_limit: i32,
     placements: Vec<ClientPlacement>,
+    screen_placements: Vec<Placement>,
     dividers: Vec<Divider>,
     divider_drag: Option<ResizeDrag>,
     gesture: Option<Gesture>,
@@ -206,7 +216,8 @@ impl Desktop {
             locale,
             palette,
             appearance: Appearance::new(),
-            appearance_flow: false,
+            header_flow: false,
+            flow_controls: Vec::new(),
             appearance_timer: false,
             preview_theme: None,
             theme_picker: None,
@@ -224,6 +235,7 @@ impl Desktop {
             horizontal_scroll: 0,
             horizontal_limit: 0,
             placements: Vec::new(),
+            screen_placements: Vec::new(),
             dividers: Vec::new(),
             divider_drag: None,
             gesture: None,
@@ -280,22 +292,29 @@ impl Desktop {
     pub fn rebuild(&mut self) -> io::Result<()> {
         self.cancel_gesture();
         self.reconcile_custom_layout()?;
-        let panes = self
-            .session
-            .panels()
-            .into_iter()
-            .enumerate()
-            .map(|(index, panel)| {
-                let caption = if panel.alias.is_empty() {
-                    &panel.title
-                } else {
-                    &panel.alias
-                };
-                Ok(Pane {
+        let panels = self.session.panels();
+        let mut added = Vec::new();
+        let mut added_links = Vec::new();
+        // Allocate any missing controls before modifying those on screen. The native
+        // command IDs are positional, so a tab change can reuse controls at the same indices.
+        for (index, panel) in panels.iter().enumerate() {
+            let existing = self.panes.get(index);
+            let new_link = if panel.linked && existing.is_none_or(|pane| pane.open_link.is_none()) {
+                Some(Button::create(
+                    self.window,
+                    FIRST_LINK + index as u16,
+                    self.locale.get("Compatibility.OpenLinked"),
+                )?)
+            } else {
+                None
+            };
+            if existing.is_none() {
+                let caption = panel_caption(panel);
+                added.push(Pane {
                     id: panel.id.clone(),
                     slot: panel.order,
                     handle: self.session.live[&panel.id],
-                    caption: caption.clone(),
+                    caption: caption.to_owned(),
                     header: Button::create(self.window, FIRST_PANE + index as u16, caption)?,
                     menu: Button::create(
                         self.window,
@@ -303,19 +322,30 @@ impl Desktop {
                         self.locale.get("PanelCard.WindowActions"),
                     )?,
                     outline: None,
-                    open_link: if panel.linked {
-                        Some(Button::create(
-                            self.window,
-                            FIRST_LINK + index as u16,
-                            self.locale.get("Compatibility.OpenLinked"),
-                        )?)
-                    } else {
-                        None
-                    },
-                })
-            })
-            .collect::<io::Result<_>>()?;
-        self.panes = panes;
+                    open_link: new_link,
+                });
+            } else if let Some(link) = new_link {
+                added_links.push((index, link));
+            }
+        }
+        self.panes.truncate(panels.len());
+        self.panes.extend(added);
+        for (index, link) in added_links {
+            self.panes[index].open_link = Some(link);
+        }
+        for (pane, panel) in self.panes.iter_mut().zip(panels) {
+            pane.id.clone_from(&panel.id);
+            pane.slot = panel.order;
+            pane.handle = self.session.live[&panel.id];
+            let caption = panel_caption(panel);
+            if pane.caption != caption {
+                caption.clone_into(&mut pane.caption);
+                pane.header.label(pane.caption.clone());
+            }
+            if !panel.linked {
+                pane.open_link = None;
+            }
+        }
         self.layout_dirty = true;
         self.refresh_appearance();
         self.apply_window_opacity();
@@ -354,12 +384,13 @@ impl Desktop {
             self.layout_dirty = false;
             redraw(self.window);
         }
-        let native: Vec<_> = self
-            .placements
-            .iter()
-            .map(|placement| placement.on_screen(origin))
-            .collect();
-        if let Err(error) = self.session.host.synchronize(true, &native) {
+        self.screen_placements.clear();
+        self.screen_placements.extend(
+            self.placements
+                .iter()
+                .map(|placement| placement.on_screen(origin)),
+        );
+        if let Err(error) = self.session.host.synchronize(true, &self.screen_placements) {
             self.set_status(format!("Could not arrange a window. {error}"));
         }
         if let Some(card) = &self.card {
@@ -387,6 +418,8 @@ impl Desktop {
             self.set_status(error.to_string());
         }
         self.layout_panes();
+        self.refresh_flow_controls();
+        self.update_appearance_timer();
     }
 
     fn layout_panes(&mut self) {
@@ -668,7 +701,7 @@ impl Desktop {
             self.sync();
         }
         self.record_display_geometry();
-        if let Err(error) = self.session.save() {
+        if let Err(error) = self.session.autosave() {
             self.set_status(format!("Could not save your workspace. {error}"));
         }
         self.update_agent_events();
@@ -690,6 +723,13 @@ impl Desktop {
         if let Some(agents) = &mut self.agents {
             agents.flush();
         }
+        if !self.restart_for_reset {
+            self.save_workspace_state()?;
+        }
+        self.session.host.release_all()
+    }
+
+    fn save_workspace_state(&mut self) -> io::Result<()> {
         self.record_display_geometry();
         let maximized = self.last_visible_maximized();
         let settings = &mut self.session.profile.settings;
@@ -701,8 +741,7 @@ impl Desktop {
         }
         settings.maximized = maximized;
         self.session.changed();
-        self.session.save()?;
-        self.session.host.release_all()
+        self.session.save()
     }
 
     fn update_controls(&mut self) {

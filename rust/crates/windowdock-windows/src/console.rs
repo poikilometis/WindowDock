@@ -32,10 +32,11 @@ use crate::native::{
 use crate::terminal::{MAX_HISTORY, TerminalKind, TerminalWindow, standard_pipe, unavailable};
 
 const MAX_SCROLL_SESSIONS: usize = 128;
+const MAX_SCROLL_LATENCY: Duration = Duration::from_millis(650);
 const WHEEL_FRAME: usize = 40;
 
 pub(crate) struct ConsoleWheel {
-    sender: SyncSender<WheelEvent>,
+    sender: SyncSender<QueuedWheelEvent>,
     stopped: Arc<AtomicBool>,
 }
 
@@ -63,23 +64,35 @@ impl ConsoleWheel {
         delta: i16,
     ) -> bool {
         self.sender
-            .try_send(WheelEvent {
-                window,
-                host,
-                claim,
-                message,
-                point,
-                delta,
+            .try_send(QueuedWheelEvent {
+                expires: Instant::now() + MAX_SCROLL_LATENCY,
+                event: WheelEvent {
+                    window,
+                    host,
+                    claim,
+                    message,
+                    point,
+                    delta,
+                },
             })
             .is_ok()
+    }
+
+    pub(crate) fn stop(&self) {
+        // Disabling hover must not replay wheel events queued for an earlier layout.
+        self.stopped.store(true, Ordering::Relaxed);
     }
 }
 
 impl Drop for ConsoleWheel {
     fn drop(&mut self) {
-        // A disabled hover hook must not replay wheel events queued for an earlier layout.
-        self.stopped.store(true, Ordering::Relaxed);
+        self.stop();
     }
+}
+
+struct QueuedWheelEvent {
+    expires: Instant,
+    event: WheelEvent,
 }
 
 #[derive(Clone, Copy)]
@@ -169,7 +182,7 @@ impl WheelEvent {
 }
 
 fn dispatch(
-    events: Receiver<WheelEvent>,
+    events: Receiver<QueuedWheelEvent>,
     program: &Path,
     host: WindowHandle,
     pid: u32,
@@ -178,11 +191,11 @@ fn dispatch(
 ) {
     let mut worker = None;
     let mut retry_at = Instant::now();
-    for event in events {
+    for QueuedWheelEvent { expires, event } in events {
         if stopped.load(Ordering::Relaxed) {
             return;
         }
-        if !event.is_docked(pid) {
+        if Instant::now() >= expires || !event.is_docked(pid) {
             continue;
         }
         if worker.is_none() && Instant::now() >= retry_at {
@@ -191,10 +204,16 @@ fn dispatch(
                 Err(_) => retry_at = Instant::now() + Duration::from_secs(1),
             }
         }
+        if stopped.load(Ordering::Relaxed) {
+            return;
+        }
+        if Instant::now() >= expires {
+            continue;
+        }
         if let Some(active) = &mut worker {
             // A timeout after sending the frame is ambiguous. Avoid injecting that wheel
             // event a second time when the worker might already have delivered it.
-            if active.deliver(event).is_err() {
+            if active.deliver(event, expires).is_err() {
                 worker = None;
                 retry_at = Instant::now() + Duration::from_secs(1);
             }
@@ -232,9 +251,8 @@ impl WheelWorker {
         })
     }
 
-    fn deliver(&mut self, event: WheelEvent) -> io::Result<()> {
+    fn deliver(&mut self, event: WheelEvent, deadline: Instant) -> io::Result<()> {
         self.input.write_all(&event.encode())?;
-        let deadline = Instant::now() + Duration::from_millis(650);
         while Instant::now() < deadline {
             let mut available = 0;
             // SAFETY: only the byte count in the worker's bounded acknowledgment pipe is queried.
@@ -300,7 +318,7 @@ pub(crate) fn run_wheel_worker(host: WindowHandle, pid: u32, ticks: u64) -> io::
 fn send_mouse_input(
     event: WheelEvent,
     host_pid: u32,
-    remainders: &mut HashMap<(WindowHandle, u32), i32>,
+    remainders: &mut HashMap<(usize, u32), i32>,
 ) -> io::Result<bool> {
     let terminal = TerminalWindow::identify(event.window)?;
     let mut position = event.point;
@@ -404,14 +422,13 @@ fn vt_records(
     event: WheelEvent,
     column: i32,
     row: i32,
-    remainders: &mut HashMap<(WindowHandle, u32), i32>,
+    remainders: &mut HashMap<(usize, u32), i32>,
 ) -> Vec<INPUT_RECORD> {
-    if remainders.len() >= MAX_SCROLL_SESSIONS
-        && !remainders.contains_key(&(event.window, event.message))
-    {
+    let key = (event.claim, event.message);
+    if remainders.len() >= MAX_SCROLL_SESSIONS && !remainders.contains_key(&key) {
         remainders.clear();
     }
-    let remainder = remainders.entry((event.window, event.message)).or_default();
+    let remainder = remainders.entry(key).or_default();
     let delta = *remainder + i32::from(event.delta);
     let notches = delta / WHEEL_DELTA as i32;
     *remainder = delta % WHEEL_DELTA as i32;
@@ -538,4 +555,26 @@ fn screen_buffer(output: &File) -> io::Result<CONSOLE_SCREEN_BUFFER_INFO> {
     // SAFETY: `output` is an open console screen buffer, and `screen` is writable.
     ok(unsafe { GetConsoleScreenBufferInfo(output.as_raw_handle(), &mut screen) })?;
     Ok(screen)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reused_window_handle_does_not_inherit_vt_scroll_remainders() {
+        let mut remainders = HashMap::new();
+        let event = WheelEvent {
+            window: WindowHandle(1),
+            host: WindowHandle(2),
+            claim: 3,
+            message: WM_MOUSEWHEEL,
+            point: POINT::default(),
+            delta: WHEEL_DELTA as i16 / 2,
+        };
+        assert!(vt_records(event, 0, 0, &mut remainders).is_empty());
+        let reclaimed = WheelEvent { claim: 4, ..event };
+        assert!(vt_records(reclaimed, 0, 0, &mut remainders).is_empty());
+        assert!(!vt_records(reclaimed, 0, 0, &mut remainders).is_empty());
+    }
 }

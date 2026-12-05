@@ -12,9 +12,14 @@ use windows_sys::Win32::Storage::FileSystem::{
     DELETE, FILE_FLAG_DELETE_ON_CLOSE, FILE_FLAG_OPEN_REPARSE_POINT,
 };
 
-use crate::archive::{open_plain, plain_path, read_file_bounded, valid_windows_name};
+use crate::archive::{
+    FileInventory, digest_file, open_plain, plain_path, read_file_bounded, valid_windows_name,
+};
 use crate::deployment::{Deployment, copy_durable, record_failure, resolve_profile, write_atomic};
-use crate::release::{ReleaseOffer, UpdateNotes, invalid, is_digest, write_verified_archive};
+use crate::portable::{installed_files, pin_installation, require_single_entry_point};
+use crate::release::{
+    ReleaseOffer, UpdateNotes, invalid, is_digest, package_version, write_verified_archive,
+};
 use crate::stage_verified;
 use crate::win32::{self, LOCK_NAME};
 
@@ -136,26 +141,20 @@ fn prepare_job(
     fetch: impl FnOnce(&Path) -> io::Result<String>,
 ) -> io::Result<PreparedUpdate> {
     offer.validate()?;
-    let exe = std::env::current_exe()?;
-    let root = exe
-        .parent()
-        .ok_or_else(|| invalid("The WindowDock installation path is unavailable."))?;
-    if !plain_path(root, true)? || !plain_path(&exe, false)? {
-        return Err(invalid(
-            "The portable WindowDock executable is unavailable.",
-        ));
+    let (root, executable, _pins) = pin_installation(&std::env::current_exe()?)?;
+    let exe = root.join(&executable);
+    if win32::in_progress(&exe) {
+        return Err(io::Error::other("WindowDock is already updating."));
     }
-    let root = root.canonicalize()?;
+    verify_update_target(&root, &executable, &offer.notes.version)?;
     let profile = resolve_profile(&std::path::absolute(profile)?)?;
-    let executable = exe
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| invalid("The WindowDock executable name is invalid."))?
-        .to_owned();
     let mut request = JobRequest {
         process_id: std::process::id(),
         started_at: win32::current_process_start()?,
-        executable,
+        executable: executable
+            .into_os_string()
+            .into_string()
+            .expect("validated executable name"),
         profile,
         language: language.map(str::to_owned),
         digest: "0".repeat(64),
@@ -196,27 +195,28 @@ pub fn apply_current_worker() -> io::Result<u8> {
     let root = job
         .parent()
         .ok_or_else(|| invalid("The portable update workspace is invalid."))?;
-    for path in [root, job, worker] {
-        if !plain_path(path, true)? {
-            return Ok(2);
-        }
-    }
+    let _job_pin = win32::pin_directory(job)?;
+    let _worker_pin = win32::pin_directory(worker)?;
     let request: JobRequest =
         serde_json::from_slice(&read_file_bounded(&job.join(REQUEST), 512 * 1024)?)?;
     if !request.valid() {
         return Ok(2);
     }
-    apply_worker(root, job, request)
+    apply_worker(root, job, &exe, request)
 }
 
-fn apply_worker(root: &Path, job: &Path, request: JobRequest) -> io::Result<u8> {
+fn apply_worker(root: &Path, job: &Path, worker_exe: &Path, request: JobRequest) -> io::Result<u8> {
+    let (root, executable_name, _pins) = pin_installation(&root.join(&request.executable))?;
+    let root = root.as_path();
     let _lock = install_lock(root)?;
-    let executable = root.join(&request.executable);
-    if !plain_path(&executable, false)? {
+    let executable = root.join(&executable_name);
+    let inventory = verify_update_target(root, &executable_name, &request.notes.version)?;
+    if !digest_file(worker_exe)?.eq_ignore_ascii_case(&inventory.executable_sha256) {
         return Err(invalid(
-            "The existing WindowDock executable is unavailable.",
+            "The update worker belongs to a different WindowDock installation.",
         ));
     }
+    let installed = installed_files(&inventory, &executable_name)?;
     if let Err(error) = win32::wait_old_process(
         request.process_id,
         request.started_at,
@@ -232,13 +232,15 @@ fn apply_worker(root: &Path, job: &Path, request: JobRequest) -> io::Result<u8> 
     let mut replacement = None;
     let apply = (|| {
         let staged = stage_verified(&job.join(ARCHIVE), &job.join("incoming"), &request.digest)?;
-        if crate::is_portable(&executable) {
-            staged.verify_rust_build(&request.notes.version)?;
-        } else {
-            staged.verify_windows_build(&request.notes.version)?;
-        }
-        let deployment =
-            Deployment::prepare(root, &request.profile, job, &request.executable, &staged)?;
+        staged.verify_rust_build(&request.notes.version)?;
+        let deployment = Deployment::prepare(
+            root,
+            &request.profile,
+            job,
+            &request.executable,
+            &staged,
+            &installed,
+        )?;
         transaction = Some(deployment);
         transaction
             .as_mut()
@@ -279,6 +281,37 @@ fn apply_worker(root: &Path, job: &Path, request: JobRequest) -> io::Result<u8> 
 
     complete(job);
     Ok(0)
+}
+
+fn verify_update_target(
+    root: &Path,
+    executable: &Path,
+    version: &str,
+) -> io::Result<FileInventory> {
+    let inventory = FileInventory::read(root)?;
+    if inventory.runtime.as_deref() != Some("rust") {
+        return Err(invalid(
+            "The update target must be an extracted Rust package.",
+        ));
+    }
+    require_single_entry_point(root, executable)?;
+    inventory.paths()?;
+    let executable = root.join(executable);
+    if !digest_file(&executable)?.eq_ignore_ascii_case(&inventory.executable_sha256) {
+        return Err(invalid(
+            "The installed WindowDock executable differs from its inventory.",
+        ));
+    }
+    let current = package_version(&win32::product_version(&executable)?);
+    if !current
+        .zip(package_version(version))
+        .is_some_and(|(current, update)| current <= update)
+    {
+        return Err(invalid(
+            "The update would downgrade the current installation.",
+        ));
+    }
+    Ok(inventory)
 }
 
 fn stop_replacement(child: &mut Child) -> io::Result<()> {

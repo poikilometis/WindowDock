@@ -112,26 +112,28 @@ impl ReleaseOffer {
         let filename = package_name(&version);
         let checksum = format!("{filename}.sha256");
         let mut packages = release.assets.iter().filter(|asset| asset.name == filename);
-        let Some(asset) = packages.next() else {
+        let mut checksums = release.assets.iter().filter(|asset| asset.name == checksum);
+        let (Some(asset), Some(checksum_asset)) = (packages.next(), checksums.next()) else {
             return Ok(None);
         };
         if packages.next().is_some()
-            || release
-                .assets
-                .iter()
-                .filter(|asset| asset.name == checksum)
-                .count()
-                != 1
+            || checksums.next().is_some()
             || !(1..=MAX_ARCHIVE_BYTES).contains(&asset.size)
+            || !(1..=MAX_CHECKSUM_BYTES as u64).contains(&checksum_asset.size)
         {
             return Ok(None);
         }
         let published_digest = asset
             .digest
             .as_deref()
-            .and_then(|digest| digest.strip_prefix("sha256:"))
-            .filter(|digest| is_digest(digest))
-            .map(str::to_ascii_lowercase);
+            .map(|digest| {
+                digest
+                    .strip_prefix("sha256:")
+                    .filter(|digest| is_digest(digest))
+                    .map(str::to_ascii_lowercase)
+                    .ok_or_else(|| invalid("GitHub published an invalid WindowDock archive hash."))
+            })
+            .transpose()?;
         let notes = bounded_utf16(release.body.as_deref().unwrap_or_default(), MAX_NOTES_UNITS);
         Ok(Some(Self {
             notes: UpdateNotes { version, notes },

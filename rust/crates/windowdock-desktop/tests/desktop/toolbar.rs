@@ -19,6 +19,7 @@ const GRID: i32 = 9;
 const MAGNET: i32 = 10;
 const STACK: i32 = 11;
 const FIRST_TAB: i32 = 100;
+const FIRST_PANE: i32 = 1_000;
 const RENAME_FIELD: i32 = 200;
 const HELP_TEXT: i32 = 204;
 
@@ -69,6 +70,8 @@ fn compact_toolbar_and_overflow_tabs_work_on_the_windows_desktop() {
         "the stack selector should be visible for the two attached windows"
     );
     assert!(control_text(host.window, STACK).ends_with(" · 2"));
+    let first_header = child(host.window, FIRST_PANE);
+    assert!(!first_header.is_null());
     click_tab(host.window, GRID);
     assert!(
         wait_for(|| {
@@ -81,6 +84,7 @@ fn compact_toolbar_and_overflow_tabs_work_on_the_windows_desktop() {
         }),
         "Grid should restore the complete layout"
     );
+    assert_eq!(child(host.window, FIRST_PANE), first_header);
     for enabled in [true, false] {
         click_tab(host.window, MAGNET);
         assert!(wait_for(|| store.load().is_ok_and(|saved| saved
@@ -103,6 +107,7 @@ fn compact_toolbar_and_overflow_tabs_work_on_the_windows_desktop() {
     assert!(wait_for(
         || control_text(host.window, FIRST_TAB) == "Overflow tab 35"
     ));
+    assert_eq!(child(host.window, FIRST_TAB), first_tab);
     assert_eq!(
         store.load().unwrap().profile.settings.selected_workspace,
         workspace

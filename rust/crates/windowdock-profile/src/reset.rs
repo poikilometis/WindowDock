@@ -10,8 +10,9 @@ use uuid::Uuid;
 
 use crate::model::{GROUPS_VERSION, SETTINGS_VERSION};
 use crate::store::{
-    GROUPS_FILE, MAX_DOCUMENT_BYTES, SETTINGS_FILE, disk_error, invalid_document, load_document,
-    load_document_or_else, plain_path, read_bounded_document, stage_document,
+    GROUPS_FILE, MAX_DOCUMENT_BYTES, SAVE_JOURNAL, SETTINGS_FILE, commit_profile_documents,
+    disk_error, invalid_document, load_document, load_document_or_else, plain_path,
+    read_bounded_document, stage_document,
 };
 use crate::{MAX_CAPACITY, Profile, ProfileError, ProfileStore, Settings, UNASSIGNED_SLOT};
 
@@ -424,6 +425,10 @@ impl ProfileStore {
         }
         let options = request.options;
         options.check(&request_path)?;
+        let all = options == ResetOptions::ALL;
+        if !all {
+            self.finish_pending_save()?;
+        }
         let config_path = profile.join(SETTINGS_FILE);
         let groups_path = profile.join(GROUPS_FILE);
         let config_changed = options.0 & ResetOptions::CONFIG_MASK.0 != 0;
@@ -434,7 +439,6 @@ impl ProfileStore {
         }
 
         if config_changed || groups_changed {
-            let all = options == ResetOptions::ALL;
             let mut state = Profile {
                 settings: self.default_settings(),
                 groups: Default::default(),
@@ -465,9 +469,7 @@ impl ProfileStore {
             let groups = groups_changed
                 .then(|| stage_document(&groups_path, &state.groups, MAX_DOCUMENT_BYTES))
                 .transpose()?;
-            for document in [config, groups].into_iter().flatten() {
-                document.commit()?;
-            }
+            commit_profile_documents(&profile, config, groups)?;
         }
 
         for path in cleanup {
@@ -493,6 +495,7 @@ fn cleanup_paths(
     let full = options == ResetOptions::ALL;
     let mut cleanup = managed_entries(profile, |name| {
         managed_sibling(name, REQUEST_FILE, false)
+            || (full && managed_sibling(name, SAVE_JOURNAL, true))
             || (config_changed && managed_sibling(name, SETTINGS_FILE, false))
             || (groups_changed && managed_sibling(name, GROUPS_FILE, false))
             || ((config_changed || diagnostics) && invalid_copy(name, SETTINGS_FILE))

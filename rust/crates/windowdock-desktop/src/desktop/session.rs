@@ -8,8 +8,7 @@ use std::{
 use windowdock_layout::{MAX_CAPACITY, choose_layout_slot};
 use windowdock_profile::{Profile, ProfileStore, SavedPanel, new_id, now_utc_ticks};
 use windowdock_projects::{
-    ProcessIdentity, WindowObservation, find_shortcut, match_running_roles_where, read_shortcuts,
-    shortcut_allows_reattach,
+    ProcessIdentity, WindowObservation, match_running_roles_with_shortcuts, read_shortcuts,
 };
 use windowdock_windows::{
     DockHost, WindowCandidate, WindowHandle, activate_external, candidate_for, enumerate_windows,
@@ -17,6 +16,7 @@ use windowdock_windows::{
 
 mod arrangement;
 mod capture;
+mod persistence;
 mod undo;
 pub(super) use capture::{
     CaptureOptions, CaptureResult, CaptureState, Rule, RuleDecision, evaluate_rules, matches_query,
@@ -44,6 +44,7 @@ pub(super) struct Session {
     capture: capture::Capture,
     undo: Vec<undo::UndoFrame>,
     store: ProfileStore,
+    autosave: persistence::Autosave,
     _instance: File,
     dirty: bool,
 }
@@ -86,6 +87,7 @@ impl Session {
             capture: capture::Capture::default(),
             undo: Vec::new(),
             store,
+            autosave: persistence::Autosave::default(),
             _instance: instance,
             dirty: false,
         })
@@ -100,11 +102,34 @@ impl Session {
     }
 
     pub fn save(&mut self) -> io::Result<()> {
+        // A manual save must wait for the earlier snapshot before replacing it.
+        if self.autosave.finish().is_err() {
+            self.dirty = true;
+        }
         if self.dirty {
             self.profile
                 .capture_current_display_layout()
                 .map_err(io::Error::other)?;
             self.store.save(&self.profile).map_err(io::Error::other)?;
+            self.dirty = false;
+        }
+        Ok(())
+    }
+
+    pub fn autosave(&mut self) -> io::Result<()> {
+        if self.autosave.is_running() {
+            return Ok(());
+        }
+        if let Err(error) = self.autosave.finish() {
+            self.dirty = true;
+            return Err(error);
+        }
+        if self.dirty {
+            self.profile
+                .capture_current_display_layout()
+                .map_err(io::Error::other)?;
+            self.autosave
+                .start(self.store.clone(), self.profile.clone())?;
             self.dirty = false;
         }
         Ok(())
@@ -441,19 +466,7 @@ impl Session {
             .map(observe_window)
             .collect::<Vec<_>>();
         let shortcuts = read_shortcuts(&self.profile).map_err(io::Error::other)?;
-        let matches = match_running_roles_where(&restorable, &observations, |role, candidate| {
-            if let Some(shortcut) = find_shortcut(role, &shortcuts) {
-                shortcut_allows_reattach(role, shortcut, candidate)
-            } else {
-                role.recovery_shortcut_id.is_none()
-                    || is_original_window(
-                        role,
-                        candidate.handle,
-                        candidate.process.pid,
-                        candidate.process.start_ticks,
-                    )
-            }
-        });
+        let matches = match_running_roles_with_shortcuts(&restorable, &observations, &shortcuts);
         Ok(matches
             .into_iter()
             .map(|matched| SavedWindowMatch {

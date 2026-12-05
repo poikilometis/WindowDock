@@ -345,27 +345,21 @@ impl DockHost {
 
     fn update_hover(&self) {
         if let Some(hover) = &self.hover {
-            hover.update(
-                self.windows
-                    .values()
-                    .filter_map(|record| {
-                        let fit = record.fit.filter(|_| record.revealed)?;
-                        Some(HoverTarget {
-                            window: record.candidate.handle,
-                            host: record.dock_host,
-                            claim: record.token,
-                            bounds: Rect {
-                                x: fit.actual.x + fit.clip.x,
-                                y: fit.actual.y + fit.clip.y,
-                                ..fit.clip
-                            },
-                            console: record.candidate.class_name == "ConsoleWindowClass",
-                            terminal: record.candidate.class_name
-                                == "CASCADIA_HOSTING_WINDOW_CLASS",
-                        })
-                    })
-                    .collect(),
-            );
+            hover.update(self.windows.values().filter_map(|record| {
+                let fit = record.fit.filter(|_| record.revealed)?;
+                Some(HoverTarget {
+                    window: record.candidate.handle,
+                    host: record.dock_host,
+                    claim: record.token,
+                    bounds: Rect {
+                        x: fit.actual.x + fit.clip.x,
+                        y: fit.actual.y + fit.clip.y,
+                        ..fit.clip
+                    },
+                    console: record.candidate.class_name == "ConsoleWindowClass",
+                    terminal: record.candidate.class_name == "CASCADIA_HOSTING_WINDOW_CLASS",
+                })
+            }));
         }
     }
 
@@ -475,6 +469,7 @@ impl DockHost {
                 }
                 if needs_move
                     || !is_visible
+                    || !record.revealed
                     || audit
                     || record
                         .fit
@@ -745,7 +740,12 @@ impl Docked {
         if self.candidate.matches_claim(self.token) {
             // SAFETY: this is the exact HWND and named property acquired on attach.
             // Its value is a scalar and owns no memory.
-            unsafe { RemovePropW(self.candidate.handle.hwnd(), CLAIM) };
+            let removed = unsafe { RemovePropW(self.candidate.handle.hwnd(), CLAIM) };
+            if removed as usize != self.token && self.candidate.matches_claim(self.token) {
+                return Err(io::Error::other(
+                    "Windows did not clear the original window claim.",
+                ));
+            }
         }
         Ok(true)
     }

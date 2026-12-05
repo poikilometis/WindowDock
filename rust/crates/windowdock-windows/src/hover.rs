@@ -29,7 +29,7 @@ pub(crate) struct HoverTarget {
 
 struct Routes {
     targets: RwLock<Vec<HoverTarget>>,
-    console_ticks: Mutex<HashMap<WindowHandle, i32>>,
+    console_ticks: Mutex<HashMap<usize, i32>>,
     raw_console: Option<ConsoleWheel>,
     wheel_lines: u32,
 }
@@ -82,11 +82,18 @@ impl HoverWheel {
         })
     }
 
-    pub(crate) fn update(&self, targets: Vec<HoverTarget>) {
-        if let Ok(mut snapshot) = self.routes.targets.write()
-            && *snapshot != targets
+    pub(crate) fn update(&self, targets: impl Iterator<Item = HoverTarget> + Clone) {
+        if self
+            .routes
+            .targets
+            .read()
+            .is_ok_and(|snapshot| snapshot.iter().copied().eq(targets.clone()))
         {
-            *snapshot = targets;
+            return;
+        }
+        if let Ok(mut snapshot) = self.routes.targets.write() {
+            snapshot.clear();
+            snapshot.extend(targets);
         }
     }
 
@@ -102,7 +109,10 @@ impl HoverWheel {
 
 impl Drop for HoverWheel {
     fn drop(&mut self) {
-        self.update(Vec::new());
+        if let Some(worker) = &self.routes.raw_console {
+            worker.stop();
+        }
+        self.update(std::iter::empty());
         // SAFETY: the live worker has already created its private thread-message queue.
         if unsafe { PostThreadMessageW(self.thread_id, WM_QUIT, 0, 0) } != 0
             && let Some(worker) = self.worker.take()
@@ -180,22 +190,25 @@ impl Routes {
         if !matches!(message, WM_MOUSEWHEEL | WM_MOUSEHWHEEL) || delta == 0 {
             return false;
         }
-        let Ok(targets) = self.targets.try_read() else {
-            return false;
-        };
-        let mut matching = targets
-            .iter()
-            .filter(|target| contains(target.bounds, point));
-        if matching.clone().next().is_none() {
+        if !self
+            .targets
+            .try_read()
+            .is_ok_and(|targets| targets.iter().any(|target| contains(target.bounds, point)))
+        {
             return false;
         }
         // SAFETY: opaque HWND queries ensure neither a menu nor another application at the
         // cursor can be bypassed to scroll a window that happens to lie underneath.
         let root = unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) };
-        let Some(target) = matching.find(|target| target.window.hwnd() == root) else {
+        let Some(target) = self.targets.try_read().ok().and_then(|targets| {
+            targets
+                .iter()
+                .find(|target| target.window.hwnd() == root && contains(target.bounds, point))
+                .copied()
+        }) else {
             return false;
         };
-        if !is_active_target(target) {
+        if !is_active_target(&target) {
             return false;
         }
         let modifiers = explicit_modifiers.unwrap_or_else(modifiers);
@@ -206,10 +219,10 @@ impl Routes {
             && console_has_scrollback(root)
             && let Ok(mut ticks) = self.console_ticks.try_lock()
         {
-            if ticks.len() >= 128 && !ticks.contains_key(&target.window) {
+            if ticks.len() >= 128 && !ticks.contains_key(&target.claim) {
                 ticks.clear();
             }
-            let remainder = ticks.entry(target.window).or_default();
+            let remainder = ticks.entry(target.claim).or_default();
             let pages = self.wheel_lines == u32::MAX;
             let motion = (i32::from(delta)
                 * if pages {
@@ -221,16 +234,19 @@ impl Routes {
                 .clamp(-512 * WHEEL_DELTA as i32, 512 * WHEEL_DELTA as i32);
             let count = motion / WHEEL_DELTA as i32;
             *remainder = motion % WHEEL_DELTA as i32;
+            drop(ticks);
             let command = match (pages, count > 0) {
                 (true, true) => SB_PAGEUP,
                 (true, false) => SB_PAGEDOWN,
                 (false, true) => SB_LINEUP,
                 (false, false) => SB_LINEDOWN,
             };
-            for _ in 0..count.unsigned_abs() {
+            for delivered in 0..count.unsigned_abs() {
                 // SAFETY: posts a system scroll action to the verified console HWND.
                 if unsafe { PostMessageW(root, WM_VSCROLL, command as usize, 0) } == 0 {
-                    return false;
+                    // Keeping the original event after a partial delivery scrolls
+                    // the target and the foreground application for one gesture.
+                    return delivered != 0;
                 }
             }
             return true;

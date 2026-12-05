@@ -30,8 +30,8 @@ pub use models::{
 pub use recovery::{
     LaunchMatch, ProcessIdentity, ProjectRole, ProjectState, RunningRoleMatch, ShortcutRecovery,
     ShortcutState, WindowObservation, find_shortcut, match_running_roles,
-    match_running_roles_where, plan_project, plan_project_with_shortcuts, shortcut_allows_reattach,
-    shortcut_plan,
+    match_running_roles_where, match_running_roles_with_shortcuts, plan_project,
+    plan_project_with_shortcuts, shortcut_allows_reattach, shortcut_plan,
 };
 pub use task_services::{
     IssueInfo, PullRequest, TaskCheck, TaskServiceError, lookup_issue, pull_request,

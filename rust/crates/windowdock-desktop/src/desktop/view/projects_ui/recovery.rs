@@ -425,7 +425,7 @@ impl Desktop {
                         Report::new("RecoveryReport.ShortcutManual"),
                     );
                 }
-            } else if role.recovery_shortcut_id.is_some() {
+            } else if role.explicit_shortcut_id().is_some() {
                 self.projects.reports.insert(
                     role.id.clone(),
                     Report::new("RecoveryReport.ShortcutUnavailable"),
@@ -496,20 +496,17 @@ impl Desktop {
                 } else {
                     ResumeChoice::Normal
                 };
+                let available = self.session.catalog_including_minimized(true)?;
                 let open = self
-                    .plan_project(project, &self.session.catalog_including_minimized(true)?)?
+                    .plan_project(project, &available)?
                     .into_iter()
                     .find(|possible| possible.command_id == command.id);
                 if let Some(open) = open {
                     if open.state == ProjectState::Connect
                         && open.saved_role_id.as_ref() == Some(&role.id)
                     {
-                        match self.execute_project_role(
-                            project,
-                            &open,
-                            &self.session.catalog_including_minimized(true)?,
-                            choice.clone(),
-                        ) {
+                        match self.execute_project_role(project, &open, &available, choice.clone())
+                        {
                             Ok(true) => attached += 1,
                             Ok(false) => {}
                             Err(error) => {
@@ -551,7 +548,7 @@ impl Desktop {
                 }
             } else if let Some(shortcut) = find_shortcut(&role, &shortcuts) {
                 self.schedule_shortcut(&role, shortcut.clone(), false);
-            } else if role.recovery_shortcut_id.is_some() {
+            } else if role.explicit_shortcut_id().is_some() {
                 self.projects
                     .reports
                     .insert(role.id, Report::new("RecoveryReport.ShortcutUnavailable"));
@@ -885,7 +882,7 @@ fn terminal_layout_roles<'a>(
         .filter(|role| {
             role.class_name == TERMINAL
                 && only.is_none_or(|roles| roles.contains(&role.id))
-                && role.recovery_shortcut_id.is_none()
+                && role.explicit_shortcut_id().is_none()
                 && project_command(projects, role).is_none()
                 && find_shortcut(role, shortcuts).is_none()
         })

@@ -204,6 +204,10 @@ impl Appearance {
         self.next.is_some() || (self.motion && (self.beams || flow))
     }
 
+    pub fn animating_beams(&self) -> bool {
+        self.motion && self.beams
+    }
+
     pub fn tick(&mut self, flow: bool) -> bool {
         if self.next.is_some_and(|due| Instant::now() >= due)
             && let Some(worker) = &self.worker

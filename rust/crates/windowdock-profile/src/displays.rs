@@ -344,32 +344,23 @@ fn restore_slots(
             .filter(|&index| index < MAX_CAPACITY)
     };
     let mut free = [true; MAX_CAPACITY];
-    let mut positioned = HashSet::new();
     tab.layout_slot_count = count.min(MAX_CAPACITY);
-    for panel in panels
-        .iter_mut()
-        .filter(|panel| panel.workspace_id == tab.id && live.contains(&panel.id))
-    {
-        if let Some(index) = order(&panel.id).filter(|&index| free[index]) {
-            reserve_slot(panel, &mut free, &mut tab.layout_slot_count, index);
-            positioned.insert(panel.id.clone());
+    for prioritize_live in [true, false] {
+        // A newly added window keeps its current slot only after reserving the
+        // recorded slots for windows in the same live or pending group.
+        let mut unpositioned = Vec::new();
+        for panel in panels.iter_mut().filter(|panel| {
+            panel.workspace_id == tab.id && live.contains(&panel.id) == prioritize_live
+        }) {
+            if let Some(index) = order(&panel.id).filter(|&index| free[index]) {
+                reserve_slot(panel, &mut free, &mut tab.layout_slot_count, index);
+            } else {
+                unpositioned.push(panel);
+            }
         }
-    }
-    for panel in panels.iter_mut().filter(|panel| {
-        panel.workspace_id == tab.id && live.contains(&panel.id) && !positioned.contains(&panel.id)
-    }) {
-        reserve_slot(panel, &mut free, &mut tab.layout_slot_count, panel.order);
-    }
-    for panel in panels
-        .iter_mut()
-        .filter(|panel| panel.workspace_id == tab.id && !live.contains(&panel.id))
-    {
-        reserve_slot(
-            panel,
-            &mut free,
-            &mut tab.layout_slot_count,
-            order(&panel.id).unwrap_or(panel.order),
-        );
+        for panel in unpositioned {
+            reserve_slot(panel, &mut free, &mut tab.layout_slot_count, panel.order);
+        }
     }
 }
 
@@ -541,6 +532,50 @@ mod tests {
                 .into_iter()
                 .any(|saved| saved.name == "Studio")
         );
+    }
+
+    #[test]
+    fn topology_restore_reserves_saved_pending_slots_before_new_pending_windows() {
+        let mut profile = Profile::default();
+        let tab = profile.settings.current().id.clone();
+        let screens = ["Laptop".to_owned(), "Dock".to_owned()];
+        let pending = HashSet::new();
+        profile.groups.panels.push(SavedPanel {
+            id: "Saved".into(),
+            workspace_id: tab.clone(),
+            order: 1,
+            ..SavedPanel::default()
+        });
+        profile
+            .switch_display_layout(&screens, "Dock", &pending)
+            .unwrap();
+        profile
+            .switch_display_layout(&screens[..1], "Laptop", &pending)
+            .unwrap();
+        profile.groups.panels[0].order = 0;
+        profile.groups.panels.insert(
+            0,
+            SavedPanel {
+                id: "Added on laptop".into(),
+                workspace_id: tab,
+                order: 1,
+                ..SavedPanel::default()
+            },
+        );
+
+        let mut with_live_panel = profile.clone();
+        profile
+            .switch_display_layout(&screens, "Dock", &pending)
+            .unwrap();
+        assert_eq!(profile.groups.panels[1].order, 1);
+        assert_eq!(profile.groups.panels[0].order, 0);
+
+        let live = HashSet::from(["Added on laptop".to_owned()]);
+        with_live_panel
+            .switch_display_layout(&screens, "Dock", &live)
+            .unwrap();
+        assert_eq!(with_live_panel.groups.panels[0].order, 1);
+        assert_eq!(with_live_panel.groups.panels[1].order, 0);
     }
 
     #[test]

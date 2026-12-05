@@ -226,7 +226,7 @@ fn supported_migration_version(old: &Path, new: &Path) -> io::Result<bool> {
     Ok(old.zip(new).is_some_and(|(old, new)| old <= new))
 }
 
-fn pin_installation(executable: &Path) -> io::Result<(PathBuf, PathBuf, Vec<File>)> {
+pub(crate) fn pin_installation(executable: &Path) -> io::Result<(PathBuf, PathBuf, Vec<File>)> {
     let executable = std::path::absolute(executable)?;
     let name = executable
         .file_name()
@@ -256,12 +256,14 @@ fn pin_installation(executable: &Path) -> io::Result<(PathBuf, PathBuf, Vec<File
     Ok((root.canonicalize()?, name.into(), guards))
 }
 
-fn installed_files(inventory: &FileInventory, executable: &Path) -> io::Result<Vec<PathBuf>> {
+pub(crate) fn installed_files(
+    inventory: &FileInventory,
+    executable: &Path,
+) -> io::Result<Vec<PathBuf>> {
     let mut files = inventory.paths()?;
-    if executable != Path::new(EXE_NAME)
-        && files
-            .iter()
-            .any(|path| normalized(path) == normalized(executable))
+    let executable_key = normalized(executable);
+    if executable_key != EXE_NAME.to_ascii_uppercase()
+        && files.iter().any(|path| normalized(path) == executable_key)
     {
         return Err(invalid(
             "The renamed executable conflicts with another packaged file.",
@@ -273,7 +275,7 @@ fn installed_files(inventory: &FileInventory, executable: &Path) -> io::Result<V
     Ok(files)
 }
 
-fn require_single_entry_point(root: &Path, executable: &Path) -> io::Result<()> {
+pub(crate) fn require_single_entry_point(root: &Path, executable: &Path) -> io::Result<()> {
     if normalized(executable) != EXE_NAME.to_ascii_uppercase()
         && plain_path(&root.join(EXE_NAME), false)?
     {

@@ -9,6 +9,8 @@ use crate::archive::{
     valid_windows_name,
 };
 use crate::release::{UpdateNotes, bounded_utf16, invalid};
+#[cfg(windows)]
+use crate::win32::move_new;
 
 const PROFILE_FILES: &[&str] = &[
     "settings.json",
@@ -49,6 +51,7 @@ impl Deployment {
         job: &Path,
         executable: &str,
         payload: &StagedPackage,
+        installed_files: &[PathBuf],
     ) -> io::Result<Self> {
         if !valid_windows_name(executable) || !executable.to_ascii_lowercase().ends_with(".exe") {
             return Err(invalid(
@@ -68,6 +71,10 @@ impl Deployment {
         let saved_profile = job.join("saved-profile");
         let mut files = payload.files.iter().collect::<Vec<_>>();
         files.sort_by_key(|file| file.as_path() == Path::new("WindowDock.exe"));
+        let installed_files: HashSet<_> = installed_files
+            .iter()
+            .map(|path| normalized(path))
+            .collect();
         let mut targets = HashSet::new();
         let mut program = Vec::with_capacity(files.len());
         for source in files {
@@ -90,6 +97,12 @@ impl Deployment {
             }
             require_parent_directories(&root, &target)?;
             let present = plain_path(&target, false)?;
+            if present && !installed_files.contains(&normalized(relative)) {
+                return Err(invalid(format!(
+                    "The update would overwrite an unlisted file: {}.",
+                    relative.display()
+                )));
+            }
             let source = payload.directory.join(source);
             if !plain_path(&source, false)? {
                 return Err(invalid("A staged update file disappeared."));
@@ -145,7 +158,7 @@ impl Deployment {
                 &self.root,
                 target.parent().expect("installed file has a parent"),
             )?;
-            replace_with_file(&change.source, target)?;
+            install_file(&change.source, target, change.backup.saved.is_some())?;
             self.applied += 1;
         }
         self.wrote_notes = true;
@@ -178,7 +191,7 @@ impl Deployment {
 fn restore(root: &Path, backup: &Backup) -> io::Result<()> {
     require_parent_directories(root, &backup.original)?;
     if let Some(saved) = &backup.saved {
-        replace_with_file(saved, &backup.original)
+        install_file(saved, &backup.original, true)
     } else if plain_path(&backup.original, false)? {
         fs::remove_file(&backup.original)
     } else {
@@ -256,17 +269,20 @@ pub(crate) fn copy_durable(source: &Path, target: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn replace_with_file(source: &Path, target: &Path) -> io::Result<()> {
+fn install_file(source: &Path, target: &Path, replace_existing: bool) -> io::Result<()> {
     let mut source = open_plain(source)?;
-    write_atomic_with(target, |output| io::copy(&mut source, output).map(|_| ()))
+    write_atomic_with(target, replace_existing, |output| {
+        io::copy(&mut source, output).map(|_| ())
+    })
 }
 
 pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> io::Result<()> {
-    write_atomic_with(target, |file| file.write_all(bytes))
+    write_atomic_with(target, true, |file| file.write_all(bytes))
 }
 
 fn write_atomic_with(
     target: &Path,
+    replace_existing: bool,
     write: impl FnOnce(&mut File) -> io::Result<()>,
 ) -> io::Result<()> {
     plain_path(target, false)?;
@@ -281,6 +297,12 @@ fn write_atomic_with(
     let written = write(&mut output).and_then(|()| output.sync_all());
     drop(output);
     written?;
+    if !replace_existing {
+        #[cfg(windows)]
+        return move_new(&cleanup.0, target);
+        #[cfg(not(windows))]
+        return fs::hard_link(&cleanup.0, target);
+    }
     for step in 0..=12 {
         plain_path(target, false)?;
         match fs::rename(&cleanup.0, target) {
@@ -344,8 +366,9 @@ mod tests {
                 .map(PathBuf::from)
                 .collect(),
         };
+        let installed = ["renamed.exe".into(), "core.dll".into()];
         let mut transaction =
-            Deployment::prepare(root, &profile, &job, "renamed.exe", &staged).unwrap();
+            Deployment::prepare(root, &profile, &job, "renamed.exe", &staged, &installed).unwrap();
         let notes = UpdateNotes {
             version: "0.4.0".into(),
             notes: "Release fixture".into(),
@@ -416,7 +439,11 @@ mod tests {
                 .map(PathBuf::from)
                 .collect(),
         };
-        assert!(Deployment::prepare(root, &profile, &job, "WindowDock.exe", &stage).is_err());
+        let installed = ["WindowDock.exe".into()];
+        assert!(
+            Deployment::prepare(root, &profile, &job, "WindowDock.exe", &stage, &installed)
+                .is_err()
+        );
         assert_eq!(fs::read(profile.join("other.txt")).unwrap(), b"private");
 
         write_fixture(&root.join("assets"), "an unrelated user file");
@@ -429,7 +456,10 @@ mod tests {
                 .map(PathBuf::from)
                 .collect(),
         };
-        assert!(Deployment::prepare(root, &profile, &job, "WindowDock.exe", &stage).is_err());
+        assert!(
+            Deployment::prepare(root, &profile, &job, "WindowDock.exe", &stage, &installed)
+                .is_err()
+        );
         assert_eq!(
             fs::read(root.join("WindowDock.exe")).unwrap(),
             b"old executable"
@@ -439,5 +469,46 @@ mod tests {
             b"an unrelated user file"
         );
         assert!(!job.join("saved-program").exists());
+    }
+
+    #[test]
+    fn update_leaves_an_unlisted_file_at_a_new_destination_untouched() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path();
+        let job = root.join("fixture-job");
+        let profile = root.join("profile");
+        let payload = job.join("incoming");
+        fs::create_dir_all(&payload).unwrap();
+        fs::create_dir(&profile).unwrap();
+        write_fixture(&root.join("WindowDock.exe"), "old executable");
+        write_fixture(&payload.join("WindowDock.exe"), "new executable");
+        write_fixture(&payload.join("new.txt"), "added by update");
+        let foreign_file = root.join("new.txt");
+        write_fixture(&foreign_file, "user-owned file");
+        let stage = StagedPackage {
+            directory: payload,
+            files: vec!["WindowDock.exe".into(), "new.txt".into()],
+        };
+        let installed = ["WindowDock.exe".into()];
+        let prepare =
+            || Deployment::prepare(root, &profile, &job, "WindowDock.exe", &stage, &installed);
+        assert!(prepare().unwrap_err().to_string().contains("unlisted file"));
+        assert_eq!(fs::read(&foreign_file).unwrap(), b"user-owned file");
+
+        fs::remove_file(&foreign_file).unwrap();
+        let mut transaction = prepare().unwrap();
+        write_fixture(&foreign_file, "created during update");
+        let notes = UpdateNotes {
+            version: "0.4.0".into(),
+            notes: "Release fixture".into(),
+        };
+        assert!(transaction.deploy(&notes).is_err());
+        transaction.rollback().unwrap();
+        assert_eq!(fs::read(&foreign_file).unwrap(), b"created during update");
+        assert_eq!(
+            fs::read(root.join("WindowDock.exe")).unwrap(),
+            b"old executable"
+        );
+        assert!(!profile.join(NOTES_FILE).exists());
     }
 }

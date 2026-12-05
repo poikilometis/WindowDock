@@ -73,7 +73,11 @@ impl Agents {
         remember_conversation: impl Fn(&str) -> bool,
     ) -> Vec<InboxEntry> {
         let mut notifications = Vec::new();
-        while let Ok(request) = self.worker.requests.try_recv() {
+        let mut acknowledgements = Vec::new();
+        for _ in 0..16 {
+            let Ok(request) = self.worker.requests.try_recv() else {
+                break;
+            };
             let now = current_ticks();
             match request {
                 Request::Live {
@@ -84,20 +88,26 @@ impl Agents {
                     if Instant::now() >= expires {
                         continue;
                     }
-                    let (accepted, notification) = if signal.test_id.is_some() {
-                        (Some(self.observe_probe(session, &signal)), None)
+                    if signal.test_id.is_some() {
+                        let _ = reply.try_send(self.observe_probe(session, &signal));
                     } else {
-                        self.observe(session, signal, now, &remember_conversation)
-                    };
-                    if let Some(accepted) = accepted {
-                        let _ = reply.try_send(accepted);
+                        let (accepted, notification) =
+                            self.observe(session, signal, now, &remember_conversation);
+                        acknowledgements.push((reply, accepted));
+                        notifications.extend(notification);
                     }
-                    notifications.extend(notification);
                 }
                 Request::Replay { items, reply } => {
                     self.record_replay(session, &items, now);
-                    let _ = reply.try_send(self.flush());
+                    acknowledgements.push((reply, true));
                 }
+            }
+        }
+        // All durable events in this batch share a single write. Closing an unanswered
+        // channel after a failed write tells the callback to use its outbox.
+        if !acknowledgements.is_empty() && self.flush() {
+            for (reply, accepted) in acknowledgements {
+                let _ = reply.try_send(accepted);
             }
         }
         if let Some(test) = &mut self.hook_test {
@@ -124,7 +134,7 @@ impl Agents {
         signal: AgentSignal,
         now: i64,
         remember_conversation: impl Fn(&str) -> bool,
-    ) -> (Option<bool>, Option<InboxEntry>) {
+    ) -> (bool, Option<InboxEntry>) {
         let identity = identities(session);
         let outcome = self.activity.observe(
             signal.clone(),
@@ -152,7 +162,7 @@ impl Agents {
             .as_ref()
             .and_then(|id| self.inbox.recent(now).find(|entry| &entry.id == id))
             .cloned();
-        (self.flush().then_some(outcome.acknowledged), notification)
+        (outcome.acknowledged, notification)
     }
 
     fn record_replay(&mut self, session: &Session, items: &[OutboxItem], now: i64) {

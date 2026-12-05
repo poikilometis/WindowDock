@@ -129,15 +129,40 @@ pub fn match_running_roles_where<'a>(
     windows: &[WindowObservation],
     eligible: impl Fn(&SavedPanel, &WindowObservation) -> bool,
 ) -> Vec<RunningRoleMatch<'a>> {
+    match_running_roles_scored(roles, windows, |_, role, window| {
+        if eligible(role, window) {
+            window_score(role, window)
+        } else {
+            0
+        }
+    })
+}
+
+pub fn match_running_roles_with_shortcuts<'a>(
+    roles: &'a [SavedPanel],
+    windows: &[WindowObservation],
+    shortcuts: &[RecoveryShortcut],
+) -> Vec<RunningRoleMatch<'a>> {
+    let launchers = roles
+        .iter()
+        .map(|role| find_shortcut(role, shortcuts))
+        .collect::<Vec<_>>();
+    match_running_roles_scored(roles, windows, |index, role, window| {
+        saved_window_score(role, window, launchers[index])
+    })
+}
+
+fn match_running_roles_scored<'a>(
+    roles: &'a [SavedPanel],
+    windows: &[WindowObservation],
+    score: impl Fn(usize, &SavedPanel, &WindowObservation) -> i32,
+) -> Vec<RunningRoleMatch<'a>> {
     let mut by_role = vec![(0, 0, 0); roles.len()];
     let mut by_window = HashMap::new();
     let windows = unique_candidates(windows.iter());
     for (index, role) in roles.iter().enumerate() {
         for window in &windows {
-            if !eligible(role, window) {
-                continue;
-            }
-            let score = window_score(role, window);
+            let score = score(index, role, window);
             if score == 0 {
                 continue;
             }
@@ -186,22 +211,19 @@ pub fn find_shortcut<'a>(
     role: &SavedPanel,
     shortcuts: &'a [RecoveryShortcut],
 ) -> Option<&'a RecoveryShortcut> {
-    shortcuts
-        .iter()
-        .filter(|shortcut| shortcut.valid())
-        .find(|shortcut| Some(&shortcut.id) == role.recovery_shortcut_id.as_ref())
-        .or_else(|| {
-            let mut matching = shortcuts.iter().filter(|shortcut| {
-                shortcut.valid()
-                    && matches_app(
-                        shortcut,
-                        &role.process_name,
-                        &role.class_name,
-                        role.executable_path.as_deref().map(Path::new),
-                    )
-            });
-            matching.next().filter(|_| matching.next().is_none())
-        })
+    let mut valid = shortcuts.iter().filter(|shortcut| shortcut.valid());
+    if let Some(id) = role.explicit_shortcut_id() {
+        return valid.find(|shortcut| shortcut.id == id);
+    }
+    let mut matching = valid.filter(|shortcut| {
+        matches_app(
+            shortcut,
+            &role.process_name,
+            &role.class_name,
+            role.executable_path.as_deref().map(Path::new),
+        )
+    });
+    matching.next().filter(|_| matching.next().is_none())
 }
 
 /// A shortcut can share its executable and title with a regular terminal.
@@ -211,15 +233,52 @@ pub fn shortcut_allows_reattach(
     shortcut: &RecoveryShortcut,
     window: &WindowObservation,
 ) -> bool {
+    original_window(role, window) || configured_output(shortcut, window)
+}
+
+/// A lost explicit shortcut still reserves the role for its original window.
+fn saved_window_allows_reattach(
+    role: &SavedPanel,
+    shortcut: Option<&RecoveryShortcut>,
+    window: &WindowObservation,
+) -> bool {
+    match shortcut {
+        Some(shortcut) => shortcut_allows_reattach(role, shortcut, window),
+        None => role.explicit_shortcut_id().is_none() || original_window(role, window),
+    }
+}
+
+fn saved_window_score(
+    role: &SavedPanel,
+    window: &WindowObservation,
+    shortcut: Option<&RecoveryShortcut>,
+) -> i32 {
+    if !saved_window_allows_reattach(role, shortcut, window) {
+        return 0;
+    }
+    let score = window_score(role, window);
+    if shortcut.is_some_and(|shortcut| configured_output(shortcut, window)) {
+        // An explicitly configured launcher title can identify a different
+        // terminal host after reboot. Rank it below the original window identity.
+        score.max(950)
+    } else {
+        score
+    }
+}
+
+fn configured_output(shortcut: &RecoveryShortcut, window: &WindowObservation) -> bool {
+    shortcut
+        .launch_title
+        .as_ref()
+        .is_some_and(|title| !title.trim().is_empty())
+        && matches_output(shortcut, window)
+}
+
+fn original_window(role: &SavedPanel, window: &WindowObservation) -> bool {
     role.handle == window.handle
         && role.process_id == window.process.pid
         && role.process_start_ticks > 0
         && role.process_start_ticks == window.process.start_ticks
-        || shortcut
-            .launch_title
-            .as_ref()
-            .is_some_and(|title| !title.trim().is_empty())
-            && matches_output(shortcut, window)
 }
 
 /// Review an already-authorized shortcut before asking the shell to start it.
@@ -402,11 +461,9 @@ pub fn plan_project_with_shortcuts(
             [] => {
                 let shortcut = saved.and_then(|role| find_shortcut(role, shortcuts));
                 let allowed = |window: &&WindowObservation| {
-                    saved.zip(shortcut).is_none_or(|(role, shortcut)| {
-                        shortcut_allows_reattach(role, shortcut, window)
-                    })
+                    saved.is_none_or(|role| saved_window_allows_reattach(role, shortcut, window))
                 };
-                let mut matches = best_for(saved, windows.iter().copied().filter(allowed));
+                let mut matches = best_for(saved, windows.iter().copied(), shortcut);
                 if matches.is_empty()
                     && !command.reuse_process.is_empty()
                     && !command.reuse_title.is_empty()
@@ -494,6 +551,7 @@ pub fn plan_project_with_shortcuts(
 fn best_for<'a>(
     saved: Option<&SavedPanel>,
     windows: impl Iterator<Item = &'a WindowObservation>,
+    shortcut: Option<&RecoveryShortcut>,
 ) -> Vec<&'a WindowObservation> {
     let Some(saved) = saved else {
         return Vec::new();
@@ -501,7 +559,7 @@ fn best_for<'a>(
     let mut highest = 0;
     let mut matches = Vec::new();
     for window in windows {
-        let score = window_score(saved, window);
+        let score = saved_window_score(saved, window, shortcut);
         if score > highest {
             highest = score;
             matches.clear();

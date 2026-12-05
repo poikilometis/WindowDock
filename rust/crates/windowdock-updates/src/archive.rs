@@ -34,8 +34,12 @@ impl StagedPackage {
     }
 
     #[cfg(windows)]
-    pub fn verify_windows_build(&self, requested_version: &str) -> io::Result<()> {
-        self.verify_inventory()?;
+    pub fn verify_rust_build(&self, requested_version: &str) -> io::Result<()> {
+        if self.verify_inventory()?.runtime.as_deref() != Some("rust") {
+            return Err(invalid(
+                "This installation requires a native Rust update package.",
+            ));
+        }
         if crate::product_version(&self.directory.join(EXE_NAME))? != requested_version {
             return Err(invalid(
                 "The archive does not contain the requested WindowDock build.",
@@ -44,17 +48,7 @@ impl StagedPackage {
         Ok(())
     }
 
-    #[cfg(windows)]
-    pub fn verify_rust_build(&self, requested_version: &str) -> io::Result<()> {
-        if FileInventory::read(&self.directory)?.runtime.as_deref() != Some("rust") {
-            return Err(invalid(
-                "This installation requires a native Rust update package.",
-            ));
-        }
-        self.verify_windows_build(requested_version)
-    }
-
-    pub(crate) fn verify_inventory(&self) -> io::Result<()> {
+    fn verify_inventory(&self) -> io::Result<FileInventory> {
         verify_hook_manifest(&self.directory.join(INTEGRATION_NAME))?;
         let inventory = FileInventory::read(&self.directory)?;
         let listed: HashSet<_> = inventory
@@ -73,7 +67,8 @@ impl StagedPackage {
                 "The files in the portable update differ from its published inventory.",
             ));
         }
-        inventory.verify_files(&self.directory, Path::new(EXE_NAME), false)
+        inventory.verify_files(&self.directory, Path::new(EXE_NAME), false)?;
+        Ok(inventory)
     }
 }
 
@@ -217,10 +212,12 @@ pub fn stage_verified(
     let mut unpacked = 0;
     for index in 0..zip.len() {
         let entry = zip.by_index_raw(index).map_err(invalid)?;
-        let name = entry.name().replace('\\', "/");
+        let name = entry.name().map_err(invalid)?.replace('\\', "/");
         let folder = name.ends_with('/');
         let path = archive_path(&name, folder)?;
-        let end = entry.data_start().checked_add(entry.compressed_size());
+        let end = entry
+            .data_start()
+            .and_then(|start| start.checked_add(entry.compressed_size()));
         if entry.is_symlink()
             || entry.encrypted()
             || !matches!(
@@ -244,6 +241,7 @@ pub fn stage_verified(
             files.push((index, path, size));
         }
     }
+    zip.validate_header_consistency().map_err(invalid)?;
 
     if plain_path(destination, true)? {
         if destination.read_dir()?.next().is_some() {

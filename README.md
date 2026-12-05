@@ -24,7 +24,7 @@
   [![Languages](https://img.shields.io/badge/languages-11-578778)](#languages)
   [![MIT](https://img.shields.io/badge/license-MIT-728e83)](LICENSE)
 
-  [Quick start](#quick-start) · [Features](#workflows) · [Agent integrations](#agent-integrations) · [Changes in 0.3.0](https://github.com/poikilometis/WindowDock/releases/tag/v0.3.0) · [Report a bug](https://github.com/poikilometis/WindowDock/issues/new/choose)
+  [Quick start](#quick-start) · [Features](#workflows) · [Agent integrations](#agent-integrations) · [Changes in 0.4.0](https://github.com/poikilometis/WindowDock/releases/tag/v0.4.0) · [Report a bug](https://github.com/poikilometis/WindowDock/issues/new/choose)
 </div>
 
 ---
@@ -41,7 +41,7 @@ WindowDock groups **existing application windows** into a single workspace. Keep
 4. Open **…** for layout, appearance, recovery, projects, and agent settings.
 
 > [!NOTE]
-> Release notes describe the installation and upgrade steps for each published build. The source in this checkout builds the native Rust package.
+> Version 0.4.0 is the first native Rust release. Upgrading from a .NET portable copy uses a one-time migration command that keeps your profile and executable path. [Migration guide](rust/PORTABLE.md#migrate-a-net-portable-installation)
 
 Close WindowDock to return the docked windows to the desktop while their sessions keep running. See [Updates, profiles, and uninstall](#updates-profiles-and-uninstall) when upgrading an existing copy.
 

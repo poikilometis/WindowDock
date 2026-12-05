@@ -4,6 +4,8 @@
 
 WindowDock batches foreign-window moves with `DeferWindowPos`. It synchronizes pane positions in the native Windows move loop and clips the visible viewport without resizing or rescaling partly visible windows. Wallpaper decoding runs off the UI thread, and the worker drops obsolete requests when the active background changes. Windows Terminal pane selection uses a worker with a bounded wait; repeated notification clicks retain the most recent pending destination.
 
+WindowDock reuses native tab and panel controls as their captions and positions change. Moving the host reuses the buffer for screen coordinates. Animation invalidates the visible controls that use flowing gradients. Background autosave keeps one profile write in flight, and the inbox acknowledges pending callbacks after their shared write completes.
+
 Run `./build.ps1 -Test -Publish` to exercise geometry, focus-preserving scrolling, recovery, local agent delivery, and portable installation using isolated Windows fixtures. Comparing end-to-end speed against 0.3.0 requires the same workload and display configuration on both builds.
 
 ## Historical .NET builds

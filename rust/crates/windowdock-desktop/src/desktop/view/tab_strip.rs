@@ -53,25 +53,24 @@ impl Desktop {
         state.visible = visible;
         state.bounds = Some(Rect::new(0, 0, right.max(0), height + 2 * margin));
         let shown = workspaces.iter().skip(state.first).take(visible);
-        if !self
-            .tabs
-            .iter()
-            .map(|(id, _)| id)
-            .eq(shown.clone().map(|tab| &tab.id))
-        {
-            self.tabs = shown
+        if self.tabs.len() < shown.len() {
+            let added = shown
                 .clone()
                 .enumerate()
+                .skip(self.tabs.len())
                 .map(|(index, tab)| {
                     Ok((
                         tab.id.clone(),
                         Button::create(self.window, FIRST_TAB + index as u16, &tab.name)?,
                     ))
                 })
-                .collect::<io::Result<_>>()?;
+                .collect::<io::Result<Vec<_>>>()?;
+            self.tabs.extend(added);
         }
+        self.tabs.truncate(shown.len());
         let width = wanted.min(available);
-        for (index, ((_, button), workspace)) in self.tabs.iter_mut().zip(shown).enumerate() {
+        for (index, ((id, button), workspace)) in self.tabs.iter_mut().zip(shown).enumerate() {
+            id.clone_from(&workspace.id);
             if button.label != workspace.name {
                 button.label(workspace.name.clone());
             }

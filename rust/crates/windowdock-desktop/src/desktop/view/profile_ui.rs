@@ -11,8 +11,8 @@ use std::{
 
 use windowdock_l10n::Locale;
 use windowdock_profile::{
-    MAX_CAPACITY, Profile, ProfileStore, SavedPanel, SnapshotChange, Workspace, WorkspaceSnapshot,
-    WorkspaceTemplate,
+    MAX_CAPACITY, Profile, ProfileStore, ResetOptions, SavedPanel, SnapshotChange, Workspace,
+    WorkspaceSnapshot, WorkspaceTemplate,
 };
 use windowdock_windows::monitors;
 use windows_sys::Win32::{
@@ -240,32 +240,45 @@ impl Desktop {
             self.set_status(self.locale.get("ProfileReset.Busy").to_owned());
             return Ok(false);
         }
-        let path = self.session.path().to_path_buf();
-        let selection = reset_dialog(self.window, self.locale, &path.to_string_lossy())?;
+        let selection = reset_dialog(
+            self.window,
+            self.locale,
+            &self.session.path().to_string_lossy(),
+        )?;
         if let Some(options) = selection {
-            let pending = self
-                .session
-                .profile
-                .groups
-                .panels
-                .iter()
-                .filter(|role| !self.session.live.contains_key(&role.id))
-                .map(|role| role.id.clone())
-                .collect();
-            let store = ProfileStore::new(path);
-            store
-                .queue_reset(options, &pending)
-                .map_err(io::Error::other)?;
-            // SAFETY: Post a payload-free close to the window's UI thread after this
-            // command returns. WM_CLOSE saves and releases windows before restarting.
-            if unsafe { PostMessageW(self.window, WM_CLOSE, 0, 0) } == 0 {
-                let error = io::Error::last_os_error();
-                store.cancel_reset().map_err(io::Error::other)?;
-                return Err(error);
-            }
-            self.restart_for_reset = true;
+            self.queue_profile_reset(options)?;
         }
         Ok(false)
+    }
+
+    fn queue_profile_reset(&mut self, options: ResetOptions) -> io::Result<()> {
+        // A queued reset seals the saved profile. Finish the preceding autosave
+        // and persist unselected changes before writing the request.
+        self.cancel_gesture();
+        self.end_divider_resize(true);
+        self.save_workspace_state()?;
+        let pending = self
+            .session
+            .profile
+            .groups
+            .panels
+            .iter()
+            .filter(|role| !self.session.live.contains_key(&role.id))
+            .map(|role| role.id.clone())
+            .collect();
+        let store = ProfileStore::new(self.session.path());
+        store
+            .queue_reset(options, &pending)
+            .map_err(io::Error::other)?;
+        // SAFETY: The payload-free close runs on the owner UI thread and returns
+        // foreign windows before the queued reset can apply in the next process.
+        if unsafe { PostMessageW(self.window, WM_CLOSE, 0, 0) } == 0 {
+            let error = io::Error::last_os_error();
+            store.cancel_reset().map_err(io::Error::other)?;
+            return Err(error);
+        }
+        self.restart_for_reset = true;
+        Ok(())
     }
 }
 

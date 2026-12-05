@@ -284,6 +284,12 @@ fn worker_output(command: &mut Command) -> io::Result<String> {
     let deadline = Instant::now() + Duration::from_millis(4500);
     let result = (|| {
         loop {
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    ErrorKind::TimedOut,
+                    "The terminal worker timed out.",
+                ));
+            }
             let status = worker.try_wait()?;
             let output_read = read_available(&mut stdout, &mut bytes, MAX_WORKER_OUTPUT)?;
             let diagnostic_read = read_available(&mut stderr, &mut diagnostic, 8_192)?;
@@ -300,12 +306,6 @@ fn worker_output(command: &mut Command) -> io::Result<String> {
                         String::from_utf8_lossy(&diagnostic).trim()
                     )))
                 };
-            }
-            if Instant::now() >= deadline {
-                return Err(io::Error::new(
-                    ErrorKind::TimedOut,
-                    "The terminal worker timed out.",
-                ));
             }
             thread::sleep(Duration::from_millis(10));
         }

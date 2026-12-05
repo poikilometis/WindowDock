@@ -499,6 +499,14 @@ pub struct SavedPanel {
     pub extra: Extra,
 }
 
+impl SavedPanel {
+    pub fn explicit_shortcut_id(&self) -> Option<&str> {
+        self.recovery_shortcut_id
+            .as_deref()
+            .filter(|id| !id.trim().is_empty())
+    }
+}
+
 pub fn new_id() -> String {
     Uuid::new_v4().simple().to_string()
 }

@@ -311,7 +311,8 @@ fn save_respects_writer_lock_and_default_preview_data_path() {
     let guard = OpenOptions::new()
         .read(true)
         .write(true)
-        .create_new(true)
+        .create(true)
+        .truncate(false)
         .open(fixture.0.join(".windowdock-profile.lock"))
         .unwrap();
     guard.try_lock().unwrap();
@@ -327,6 +328,82 @@ fn save_respects_writer_lock_and_default_preview_data_path() {
         default.path().file_name().unwrap(),
         Path::new("data").as_os_str()
     );
+}
+
+#[cfg(windows)]
+#[test]
+fn interrupted_profile_save_finishes_both_files_after_releasing_the_groups_lock() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+
+    let fixture = Scratch::new();
+    let store = fixture.store();
+    let mut profile = store.load().unwrap().profile;
+    let old_tab = profile.settings.current().id.clone();
+    profile.groups.panels.push(SavedPanel {
+        id: "window".into(),
+        workspace_id: old_tab.clone(),
+        ..SavedPanel::default()
+    });
+    store.save(&profile).unwrap();
+    let guard = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .open(fixture.0.join("groups.json"))
+        .unwrap();
+
+    let new_tab = profile.settings.new_workspace("Destination").id.clone();
+    profile.settings.workspaces.retain(|tab| tab.id == new_tab);
+    profile.settings.selected_workspace.clone_from(&new_tab);
+    profile.groups.panels[0].workspace_id.clone_from(&new_tab);
+    assert!(matches!(store.save(&profile), Err(ProfileError::Io { .. })));
+    assert!(fixture.0.join(".windowdock-profile-save.json").is_file());
+    assert_eq!(fixture.read("settings.json")["SelectedWorkspace"], new_tab);
+    assert_eq!(
+        fixture.read("groups.json")["Panels"][0]["WorkspaceId"],
+        old_tab
+    );
+    assert!(store.load().is_err());
+
+    drop(guard);
+    let recovered = fixture.store().load().unwrap().profile;
+    assert_eq!(recovered.settings.selected_workspace, new_tab);
+    assert_eq!(recovered.groups.panels[0].workspace_id, new_tab);
+    assert_eq!(
+        fixture.read("settings.json.bak")["SelectedWorkspace"],
+        old_tab
+    );
+    assert_eq!(
+        fixture.read("groups.json.bak")["Panels"][0]["WorkspaceId"],
+        old_tab
+    );
+    assert!(fs::read_dir(&fixture.0).unwrap().all(|entry| {
+        let name = entry.unwrap().file_name();
+        !name.to_string_lossy().contains(".tmp-") && name != ".windowdock-profile-save.json"
+    }));
+}
+
+#[test]
+fn full_reset_recovers_when_an_interrupted_save_cannot_be_read() {
+    let fixture = Scratch::new();
+    let store = fixture.store().with_default_workspace("Проекты");
+    let mut profile = store.load().unwrap().profile;
+    profile.settings.theme_id = "frost".into();
+    profile.groups.panels.push(SavedPanel {
+        id: "old".into(),
+        ..SavedPanel::default()
+    });
+    store.save(&profile).unwrap();
+    fs::write(fixture.0.join(".windowdock-profile-save.json"), b"corrupt").unwrap();
+    assert!(matches!(store.load(), Err(ProfileError::Invalid { .. })));
+    store
+        .queue_reset(ResetOptions::ALL, &HashSet::new())
+        .unwrap();
+    assert_eq!(store.apply_pending_reset().unwrap(), ResetOptions::ALL);
+    let reset = store.load().unwrap().profile;
+    assert_eq!(reset.settings.current().name, "Проекты");
+    assert!(reset.groups.panels.is_empty());
+    assert!(!fixture.0.join(".windowdock-profile-save.json").exists());
 }
 
 #[test]

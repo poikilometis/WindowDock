@@ -49,6 +49,21 @@ jobs:
           }
           [IO.File]::WriteAllText("$legacy.sha256", "$digest  WindowDock-0.3.0-win-x64.zip")
           ./build.ps1 -Test -Publish -LegacyArchive $legacy
+      - name: Test tab and pane routing in Windows Terminal
+        run: |
+          $archiveName = 'Microsoft.WindowsTerminal_1.25.3131.0_x64.zip'
+          $archive = Join-Path $env:RUNNER_TEMP $archiveName
+          $digest = '273d6f1502eca1b5bd95c43f5d4d7ec72cc503df340102f8659717e5bead3437'
+          Invoke-WebRequest -Uri "https://github.com/microsoft/terminal/releases/download/v1.25.3131.0/$archiveName" -OutFile $archive -TimeoutSec 120
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $digest) {
+            throw 'The downloaded Windows Terminal fixture checksum differs from the pinned version.'
+          }
+          $extract = Join-Path $env:RUNNER_TEMP 'windowdock-terminal-fixture'
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract
+          $terminal = @(Get-ChildItem -LiteralPath $extract -Filter 'WindowsTerminal.exe' -File -Recurse)
+          if ($terminal.Count -ne 1) { throw 'Expected one portable Windows Terminal executable.' }
+          New-Item -ItemType File -Path (Join-Path $terminal[0].DirectoryName '.portable') -Force | Out-Null
+          cargo test --locked -p windowdock-windows --test native_windows -- --terminal-fixture $terminal[0].FullName
       - name: Verify the Rust source archive from a separate directory
         run: |
           $source = ./tools/Package-Source.ps1

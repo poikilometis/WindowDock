@@ -50,6 +50,20 @@ fn stable_offers_require_a_new_canonical_version_and_exact_asset_pair() {
     legacy["assets"][1]["name"] = json!("WindowDock-0.4.0-win-x64.zip.sha256");
     assert!(parse(&legacy, "0.3.0").is_none());
 
+    let mut invalid_digest = payload.clone();
+    invalid_digest["assets"][0]["digest"] = json!("sha256:incomplete");
+    assert!(ReleaseOffer::parse(&serde_json::to_vec(&invalid_digest).unwrap(), "0.3.0").is_err());
+    invalid_digest["assets"][0]["digest"] = serde_json::Value::Null;
+    assert!(
+        parse(&invalid_digest, "0.3.0")
+            .unwrap()
+            .published_digest
+            .is_none()
+    );
+    payload["assets"][1]["size"] = json!(4097);
+    assert!(parse(&payload, "0.3.0").is_none());
+    payload["assets"][1]["size"] = json!(300);
+
     payload["assets"][0]["size"] = json!(MAX_ARCHIVE_BYTES + 1);
     assert!(parse(&payload, "0.3.0").is_none());
     payload["assets"][0]["size"] = json!(50);

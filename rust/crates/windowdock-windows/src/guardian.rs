@@ -1,19 +1,24 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, BufWriter, ErrorKind, Read, Write};
+use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER;
+use windows_sys::Win32::Foundation::{ERROR_INVALID_PARAMETER, ERROR_LOCK_VIOLATION};
+use windows_sys::Win32::Storage::FileSystem::{
+    FILE_STANDARD_INFO, FileStandardInfo, GetFileInformationByHandleEx, LockFile, UnlockFile,
+};
 use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, INFINITE};
 
 use crate::backend::RecoveryWindow;
-use crate::native::ProcessHandle;
+use crate::native::{ProcessHandle, ok};
 
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+const RECOVERY_LOCK_OFFSET: u32 = MAX_FILE_BYTES as u32;
 const JOURNAL_PREFIX: &str = "native-session-";
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -198,6 +203,10 @@ fn read_journal(path: &Path) -> io::Result<Option<Journal>> {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
         result => result?,
     };
+    parse_journal(&file, path).map(Some)
+}
+
+fn parse_journal(file: &File, path: &Path) -> io::Result<Journal> {
     if file.metadata()?.len() > MAX_FILE_BYTES {
         return Err(io::Error::new(
             ErrorKind::InvalidData,
@@ -215,13 +224,31 @@ fn read_journal(path: &Path) -> io::Result<Option<Journal>> {
             "The journal name does not match its window host.",
         ));
     }
-    Ok(Some(journal))
+    Ok(journal)
 }
 
 fn restore_journal(path: &Path, host: HostIdentity) -> io::Result<usize> {
-    let Some(journal) = read_journal(path)? else {
-        return Ok(0);
+    let file = match File::open(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(0),
+        result => result?,
     };
+    // The guardian and a new host can both observe the same crash. Serialize recovery on
+    // this file before reading any claims that can change the original windows.
+    let _lock = RecoveryLock::acquire(&file)?;
+    let mut info = FILE_STANDARD_INFO::default();
+    // SAFETY: this is a live file handle and `info` has the layout and size for this query.
+    ok(unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            FileStandardInfo,
+            (&mut info as *mut FILE_STANDARD_INFO).cast(),
+            size_of::<FILE_STANDARD_INFO>() as u32,
+        )
+    })?;
+    if info.DeletePending || info.NumberOfLinks == 0 {
+        return Ok(0);
+    }
+    let journal = parse_journal(&file, path)?;
     if journal.host != host {
         return Err(io::Error::new(
             ErrorKind::InvalidData,
@@ -246,9 +273,90 @@ fn restore_journal(path: &Path, host: HostIdentity) -> io::Result<usize> {
     Ok(restored)
 }
 
+struct RecoveryLock<'a>(&'a File);
+
+impl<'a> RecoveryLock<'a> {
+    fn acquire(file: &'a File) -> io::Result<Self> {
+        let deadline = Instant::now() + Duration::from_millis(250);
+        loop {
+            match Self::try_acquire(file)? {
+                Some(lock) => return Ok(lock),
+                None if Instant::now() >= deadline => {
+                    return Err(io::Error::new(
+                        ErrorKind::WouldBlock,
+                        "Another process is restoring the same native recovery journal.",
+                    ));
+                }
+                None => thread::sleep(Duration::from_millis(10)),
+            }
+        }
+    }
+
+    fn try_acquire(file: &'a File) -> io::Result<Option<Self>> {
+        // SAFETY: lock a single byte outside every valid journal, so status readers can
+        // still read the payload. LockFile returns immediately if another handle owns it.
+        match ok(unsafe { LockFile(file.as_raw_handle(), RECOVERY_LOCK_OFFSET, 0, 1, 0) }) {
+            Ok(()) => Ok(Some(Self(file))),
+            Err(error) if error.raw_os_error() == Some(ERROR_LOCK_VIOLATION as i32) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+impl Drop for RecoveryLock<'_> {
+    fn drop(&mut self) {
+        // SAFETY: the same live handle owns this exact byte-range lock.
+        unsafe { UnlockFile(self.0.as_raw_handle(), RECOVERY_LOCK_OFFSET, 0, 1, 0) };
+    }
+}
+
 fn remove_if_present(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
         result => result,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recovery_lock_blocks_a_second_handle_without_locking_journal_data() -> io::Result<()> {
+        struct TestJournal(PathBuf);
+
+        impl Drop for TestJournal {
+            fn drop(&mut self) {
+                let _ = remove_if_present(&self.0);
+            }
+        }
+
+        let host = HostIdentity {
+            pid: std::process::id(),
+            start_ticks: 2,
+            nonce: uuid::Uuid::new_v4().as_u128() as u64,
+        };
+        let path = std::env::temp_dir().join(host.file_name());
+        let mut output = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&path)?;
+        let path = TestJournal(path);
+        let journal = Journal {
+            host,
+            windows: vec![],
+        };
+        serde_json::to_writer(&mut output, &journal).map_err(io::Error::other)?;
+        drop(output);
+        let first = File::open(&path.0)?;
+        let second = File::open(&path.0)?;
+        let lock = RecoveryLock::try_acquire(&first)?.unwrap();
+        assert!(RecoveryLock::try_acquire(&second)?.is_none());
+        assert!(read_journal(&path.0)?.is_some_and(|journal| journal.host == host));
+        drop(lock);
+        assert!(RecoveryLock::try_acquire(&second)?.is_some());
+        assert_eq!(restore_journal(&path.0, host)?, 0);
+        assert_eq!(restore_journal(&path.0, host)?, 0);
+        Ok(())
     }
 }
