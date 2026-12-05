@@ -52,6 +52,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Compile the macOS desktop probe
+        if: runner.os == 'macOS'
+        run: |
+          MACOSX_DEPLOYMENT_TARGET=13.0 xcrun swiftc -swift-version 6 -parse-as-library \
+            rust/crates/windowdock-macos/tests/fixtures/package_smoke.swift \
+            -o "$RUNNER_TEMP/windowdock-package-smoke"
       - name: Install Linux build and desktop fixture dependencies
         if: runner.os == 'Linux'
         run: |
@@ -213,10 +219,8 @@ jobs:
           WINDOWDOCK_MACOS_LIVE_TEST: if-granted
         run: |
           unpack="$RUNNER_TEMP/windowdock-package-test"
-          MACOSX_DEPLOYMENT_TARGET=13.0 xcrun swiftc -swift-version 6 -parse-as-library \
-            rust/crates/windowdock-macos/tests/fixtures/package_smoke.swift -o "$unpack/package-smoke"
           status=0
-          "$unpack/package-smoke" "$unpack/WindowDock.app" || status=$?
+          "$RUNNER_TEMP/windowdock-package-smoke" "$unpack/WindowDock.app" || status=$?
           if [[ $status == 77 ]]; then
             printf '%s\n' '::notice::macOS desktop launch skipped because this runner has no WindowServer session or active display.'
           else
