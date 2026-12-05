@@ -232,10 +232,11 @@ jobs:
         timeout-minutes: 8
         run: |
           sudo apt-get install -y --no-install-recommends \
-            gir1.2-gtk-3.0 orca speech-dispatcher speech-dispatcher-audio-plugins
+            gir1.2-gtk-3.0 orca speech-dispatcher speech-dispatcher-audio-plugins wtype
           executable=("$RUNNER_TEMP"/windowdock-package-test/WindowDock-*/windowdock)
           test "${#executable[@]}" = 1
           /usr/bin/python3 rust/crates/windowdock-desktop/tests/linux_orca.py "${executable[0]}"
+          /usr/bin/python3 rust/crates/windowdock-desktop/tests/linux_orca.py "${executable[0]}" --sway
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-${{ matrix.platform }}-${{ matrix.arch }}

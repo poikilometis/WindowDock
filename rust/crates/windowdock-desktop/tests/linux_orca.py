@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Check real Orca utterances on a private X11 desktop with a silent audio sink."""
+"""Check real Orca utterances on a private desktop with a silent audio sink."""
 
 import argparse
 import contextlib
 from html import unescape
+import json
 import os
 from pathlib import Path
 import re
@@ -188,22 +189,133 @@ def guest_text(process_id, guest):
     return None
 
 
-def run_fixture(executable, scratch, module_dir):
-    command(
-        "gdbus", "call", "--session", "--dest", "org.a11y.Bus",
-        "--object-path", "/org/a11y/bus", "--method", "org.freedesktop.DBus.Properties.Set",
-        "org.a11y.Status", "ScreenReaderEnabled", "<true>",
+def start_sway(scratch, processes):
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    config = scratch / "sway.conf"
+    config.write_text("xwayland disable\noutput * resolution 1280x900\n", encoding="utf-8")
+    processes.enter_context(process(
+        ["sway", "--config", config], scratch / "sway.log",
+        env=dict(os.environ, WLR_BACKENDS="headless", WLR_RENDERER="pixman",
+                 WLR_HEADLESS_OUTPUTS="1", WLR_LIBINPUT_NO_DEVICES="1"),
+    ))
+    for variable, pattern in (("WAYLAND_DISPLAY", "wayland-*"), ("SWAYSOCK", "sway-ipc.*.sock")):
+        socket = wait_for(
+            lambda: next((path for path in runtime.glob(pattern) if path.is_socket()), None),
+            f"Sway did not open its private {variable} socket",
+        )
+        os.environ[variable] = str(socket)
+
+
+def sway_message(*args):
+    return command("swaymsg", "-s", os.environ["SWAYSOCK"], *args)
+
+
+def sway_window(node, process_id):
+    if node.get("pid") == process_id and node.get("name") == "WindowDock":
+        return node["id"]
+    for child in node.get("nodes", []) + node.get("floating_nodes", []):
+        if window := sway_window(child, process_id):
+            return window
+    return None
+
+
+def run_sway_workspace(executable, scratch, speech, processes):
+    # Keep an actual keyboard on the otherwise device-free Wayland seat.
+    processes.enter_context(process(["wtype", "-s", "60000"], scratch / "wtype.log"))
+    wait_for(
+        lambda: any(device.get("type") == "keyboard"
+                    for seat in json.loads(sway_message("-t", "get_seats"))
+                    for device in seat.get("devices", [])),
+        "Sway did not register the private virtual keyboard",
     )
-    Atspi.init()
+    child = processes.enter_context(process(
+        [executable, "--language", "en", "--data-dir", scratch / "profile"], scratch / "windowdock.log",
+    ))
+    window = wait_for(
+        lambda: sway_window(json.loads(sway_message("-t", "get_tree")), child.pid),
+        "WindowDock did not open on the private Sway compositor",
+    )
+    sway_message(f"[con_id={window}] focus")
+    app = wait_for(
+        lambda: next((node for node in children(Atspi.get_desktop(0))
+                      if node.get_process_id() == child.pid and node.get_child_count()), None),
+        "WindowDock did not register on the private AT-SPI bus",
+    )
+
+    def speak_control(name, role):
+        node = wait_for(
+            lambda: next((item for item in tree(app)
+                          if item.get_name() == name and item.get_role() == role), None),
+            f"{name!r} missing from the Wayland accessibility tree",
+        )
+        phase = speech.mark()
+        if node.get_state_set().contains(Atspi.StateType.FOCUSED):
+            command("wtype", "-k", "Tab")
+
+        def reached():
+            if node.get_state_set().contains(Atspi.StateType.FOCUSED):
+                return True
+            command("wtype", "-k", "Tab")
+            return False
+
+        wait_for(reached, f"Keyboard navigation did not focus {name!r} on Sway")
+        speech.expect(name, phase)
+
+    speak_control("New tab", Atspi.Role.PUSH_BUTTON)
+    command("wtype", "-k", "Return")
+    speak_control("Tab 2", Atspi.Role.TOGGLE_BUTTON)
+    speak_control("Projects", Atspi.Role.TOGGLE_BUTTON)
+    command("wtype", "-k", "Return")
+    speak_control("New project", Atspi.Role.PUSH_BUTTON)
+    sway_message(f"[con_id={window}] kill")
+    assert child.wait(timeout=8) == 0
+
+
+def run_x11_workspace(executable, scratch, speech, processes):
+    guests = {
+        guest: processes.enter_context(process(
+            [sys.executable, __file__, "--guest", guest], scratch / f"{guest}.log",
+        )) for guest in GUESTS
+    }
+    for guest, guest_process in guests.items():
+        wait_for(
+            lambda: guest_window(guest_process.pid, guest),
+            f"{title(guest)} did not appear on Xvfb",
+        )
+    profile = scratch / "profile"
+    child = processes.enter_context(process(
+        [executable, "--language", "en", "--data-dir", profile], scratch / "windowdock.log",
+    ))
+    app = Fixture(child.pid)
+    check_workspace(
+        app, speech, profile, {guest: guest_process.pid for guest, guest_process in guests.items()},
+    )
+    command("xdotool", "windowactivate", "--sync", app.window)
+    key("Alt+F4")
+    assert child.wait(timeout=8) == 0
+    assert all(guest_process.poll() is None for guest_process in guests.values())
+
+
+def run_fixture(executable, scratch, module_dir, sway):
     speech_args, speech_env, socket, speech_log = speech_dispatcher(scratch, module_dir)
     speech = Speech(speech_log)
     try:
         with contextlib.ExitStack() as processes:
-            processes.enter_context(process(["openbox", "--sm-disable"], scratch / "openbox.log"))
-            wait_for(
-                lambda: "window id #" in command("xprop", "-root", "_NET_SUPPORTING_WM_CHECK"),
-                "Openbox did not start",
+            if sway:
+                start_sway(scratch, processes)
+                speech_env.update(WAYLAND_DISPLAY=os.environ["WAYLAND_DISPLAY"])
+            command(
+                "gdbus", "call", "--session", "--dest", "org.a11y.Bus",
+                "--object-path", "/org/a11y/bus", "--method", "org.freedesktop.DBus.Properties.Set",
+                "org.a11y.Status", "ScreenReaderEnabled", "<true>",
             )
+            Atspi.init()
+            if not sway:
+                processes.enter_context(process(["openbox", "--sm-disable"], scratch / "openbox.log"))
+                wait_for(
+                    lambda: "window id #" in command("xprop", "-root", "_NET_SUPPORTING_WM_CHECK"),
+                    "Openbox did not start",
+                )
             processes.enter_context(process(speech_args, scratch / "speechd.log", env=speech_env))
             wait_for(socket.is_socket, "Private Speech Dispatcher socket did not open")
             address = f"unix_socket:{socket}"
@@ -212,29 +324,11 @@ def run_fixture(executable, scratch, module_dir):
                 env=dict(speech_env, SPEECHD_ADDRESS=address),
             ))
             wait_for(lambda: speech.messages(0), "Orca never sent its startup utterance")
-            guests = {
-                guest: processes.enter_context(process(
-                    [sys.executable, __file__, "--guest", guest], scratch / f"{guest}.log",
-                )) for guest in GUESTS
-            }
-            for guest, guest_process in guests.items():
-                wait_for(
-                    lambda: guest_window(guest_process.pid, guest),
-                    f"{title(guest)} did not appear on Xvfb",
-                )
-            profile = scratch / "profile"
-            child = processes.enter_context(process(
-                [executable, "--language", "en", "--data-dir", profile], scratch / "windowdock.log",
-            ))
-            app = Fixture(child.pid)
-            check_workspace(
-                app, speech, profile, {guest: guest_process.pid for guest, guest_process in guests.items()},
-            )
-            command("xdotool", "windowactivate", "--sync", app.window)
-            key("Alt+F4")
-            assert child.wait(timeout=8) == 0
+            if sway:
+                run_sway_workspace(executable, scratch, speech, processes)
+            else:
+                run_x11_workspace(executable, scratch, speech, processes)
             assert orca.poll() is None
-            assert all(child.poll() is None for child in guests.values())
     except Exception:
         print(f"Most recent utterances: {speech.messages(0)[-25:]}", file=sys.stderr)
         for log in (speech_log, scratch / "orca-debug.log"):
@@ -251,17 +345,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("--speech-module-dir", type=Path)
+    parser.add_argument("--sway", action="store_true", help="Use a private headless Sway compositor with wtype")
     parser.add_argument("--private-session", type=Path, help=argparse.SUPPRESS)
     options = parser.parse_args()
     executable = options.executable.resolve(strict=True)
     if scratch := options.private_session:
         assert os.environ["WINDOWDOCK_ORCA_FIXTURE"] == str(scratch)
-        run_fixture(executable, scratch, options.speech_module_dir)
+        run_fixture(executable, scratch, options.speech_module_dir, options.sway)
         return
     with tempfile.TemporaryDirectory(prefix="windowdock-orca-") as directory:
         scratch = Path(directory)
-        env = dict(os.environ, GSETTINGS_BACKEND="memory", LANG="C.UTF-8", GDK_BACKEND="x11",
-                   XDG_SESSION_TYPE="x11", LIBGL_ALWAYS_SOFTWARE="1", WINDOWDOCK_ORCA_FIXTURE=directory,
+        session_type = "wayland" if options.sway else "x11"
+        env = dict(os.environ, GSETTINGS_BACKEND="memory", LANG="C.UTF-8", GDK_BACKEND=session_type,
+                   XDG_SESSION_TYPE=session_type, LIBGL_ALWAYS_SOFTWARE="1", WINDOWDOCK_ORCA_FIXTURE=directory,
                    PULSE_SERVER=f"unix:{scratch}/no-audio", PIPEWIRE_RUNTIME_DIR=str(scratch / "runtime_dir"))
         for variable in (
             "DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SWAYSOCK",
@@ -273,12 +369,11 @@ def main():
             path = scratch / name.lower()
             path.mkdir(mode=0o700)
             env[f"XDG_{name}"] = str(path)
-        subprocess.run(
-            ["xvfb-run", "-a", "-s", "-screen 0 1280x960x24 -nolisten tcp",
-             "dbus-run-session", "--", sys.executable, __file__, *sys.argv[1:],
-             "--private-session", scratch],
-            env=env, check=True,
-        )
+        session = ["dbus-run-session", "--", sys.executable, __file__, *sys.argv[1:],
+                   "--private-session", scratch]
+        if not options.sway:
+            session[:0] = ["xvfb-run", "-a", "-s", "-screen 0 1280x960x24 -nolisten tcp"]
+        subprocess.run(session, env=env, check=True)
 
 
 if __name__ == "__main__":
