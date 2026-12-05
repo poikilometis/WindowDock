@@ -389,6 +389,20 @@ fn read_report(path: &Path) -> Value {
 }
 
 #[cfg(windows)]
+fn assert_working_directory(reported: &Value, expected: &Path) {
+    let actual = Path::new(
+        reported
+            .as_str()
+            .expect("launcher reported a working directory"),
+    );
+    // PowerShell can expand a short Windows path when reporting Get-Location.
+    assert_eq!(
+        actual.canonicalize().unwrap(),
+        expected.canonicalize().unwrap()
+    );
+}
+
+#[cfg(windows)]
 #[test]
 fn windows_process_receives_exact_quoted_argv_and_scoped_environment() {
     use windowdock_projects::EnvironmentEntry;
@@ -435,7 +449,7 @@ fn windows_process_receives_exact_quoted_argv_and_scoped_environment() {
     assert_eq!(observed["Label"], "複数 🧪 & ()");
     assert_eq!(observed["Empty"], "");
     assert_eq!(observed["Tail"], r"tail space\");
-    assert_eq!(observed["Folder"], fixture.0.to_string_lossy().as_ref());
+    assert_working_directory(&observed["Folder"], &fixture.0);
     assert_eq!(
         observed["Profile"],
         context.profile_dir.to_string_lossy().as_ref()
@@ -533,7 +547,7 @@ fn shortcut_launch_preserves_its_arguments_and_original_start_in_folder() {
         prepare_launch(&project, &command, &context, None, ResumeChoice::Normal).unwrap();
     start_launch(prepared).unwrap();
     let result = read_report(&report);
-    assert_eq!(result["Folder"], worktree.0.to_string_lossy().as_ref());
+    assert_working_directory(&result["Folder"], &worktree.0);
     assert_eq!(result["Label"], "Unicode ☘ & ()");
     assert_eq!(std::fs::read(&shortcut).unwrap(), before);
     std::fs::remove_file(&report).unwrap();
@@ -549,7 +563,7 @@ fn shortcut_launch_preserves_its_arguments_and_original_start_in_folder() {
     let recovery = ShortcutRecovery::start("role", &saved, &[], true, None).unwrap();
     assert_eq!(recovery.role_id, "role");
     let result = read_report(&report);
-    assert_eq!(result["Folder"], fixture.0.to_string_lossy().as_ref());
+    assert_working_directory(&result["Folder"], &fixture.0);
     assert_eq!(result["Label"], "Unicode ☘ & ()");
     assert_eq!(std::fs::read(&shortcut).unwrap(), before);
 }
