@@ -108,10 +108,12 @@ fn compact_toolbar_and_overflow_tabs_work_on_the_windows_desktop() {
         || control_text(host.window, FIRST_TAB) == "Overflow tab 35"
     ));
     assert_eq!(child(host.window, FIRST_TAB), first_tab);
-    assert_eq!(
-        store.load().unwrap().profile.settings.selected_workspace,
-        workspace
-    );
+    assert!(visible(first.window) && visible(second.window));
+    assert!(wait_for(|| store.load().is_ok_and(|saved| saved
+        .profile
+        .settings
+        .selected_workspace
+        == workspace)));
 
     let renamed = title("Панель сеансов Ω");
     post(

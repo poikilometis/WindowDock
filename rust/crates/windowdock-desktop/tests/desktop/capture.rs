@@ -159,15 +159,14 @@ fn automatic_rules_and_global_search_operate_on_real_windows() {
             link_bounds.bottom
         )
     );
-    let saved = store.load().unwrap().profile;
-    let linked_panel = saved
-        .groups
-        .panels
-        .iter()
-        .find(|panel| panel.linked)
-        .unwrap();
-    assert_eq!(linked_panel.workspace_id, second);
-    assert_eq!(linked_panel.order, 0);
+    assert!(wait_for(|| store.load().is_ok_and(|saved| {
+        saved
+            .profile
+            .groups
+            .panels
+            .iter()
+            .any(|panel| panel.linked && panel.workspace_id == second && panel.order == 0)
+    })));
 
     let modifiers = MOD_ALT | MOD_CONTROL | MOD_SHIFT;
     // SAFETY: checks that the active host really registered its chosen

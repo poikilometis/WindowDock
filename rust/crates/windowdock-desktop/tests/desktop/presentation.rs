@@ -223,13 +223,13 @@ fn detached_workspace_moves_scrolls_and_returns_live_native_windows() {
         }),
         "returning the tab must reparent its panes before destroying the detached HWND"
     );
-    assert!(wait_for(|| store
-        .load()
-        .unwrap()
-        .profile
-        .settings
-        .workspace(&tab)
-        .is_some_and(|tab| tab.presentation_display.is_none())));
+    assert!(wait_for(|| store.load().is_ok_and(|saved| {
+        saved
+            .profile
+            .settings
+            .workspace(&tab)
+            .is_some_and(|tab| tab.presentation_display.is_none())
+    })));
     drop(host);
     assert_eq!([owner(first.window), owner(second.window)], original_owners);
     assert_eq!(
