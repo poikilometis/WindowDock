@@ -300,7 +300,7 @@ impl DockHost {
 
     pub fn set_hover_enabled(&mut self, enabled: bool) -> io::Result<()> {
         if enabled && self.hover.is_none() {
-            self.hover = Some(HoverWheel::start()?);
+            self.hover = Some(HoverWheel::start(self.host)?);
             self.update_hover();
         } else if !enabled {
             self.hover = None;

@@ -1,5 +1,7 @@
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Write};
+use std::os::windows::ffi::OsStrExt;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -8,13 +10,18 @@ use std::sync::{OnceLock, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use windowdock_windows::{
-    DockHost, Placement, Rect, WindowHandle, candidate_for, enumerate_windows, foreground_window,
-    monitors, recover_orphans, run_guardian,
+    DockHost, Placement, Rect, TerminalWindow, WindowCandidate, WindowHandle, candidate_for,
+    enumerate_windows, foreground_window, monitors, read_terminal_history, recover_orphans,
+    run_guardian, terminal_cli,
 };
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{CreateRectRgn, GetWindowRgnBox, SetWindowRgn};
+use windows_sys::Win32::System::Console::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows_sys::Win32::System::Threading::{
+    CREATE_NO_WINDOW, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW, TerminateProcess,
+    WaitForSingleObject,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const FIXTURE_CLASS: *const u16 = windows_sys::w!("WindowDock.Test.ForeignWindow");
@@ -22,11 +29,22 @@ const WHEEL_RECEIVED: *const u16 = windows_sys::w!("WindowDock.Test.WheelReceive
 
 pub fn run() -> std::io::Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let Some(result) = terminal_cli(&args) {
+        return result;
+    }
     match args.as_slice() {
         [command, journal] if command == "--native-guard" => run_guardian(Path::new(journal)),
         [command] if command == "--fixture-windows" => {
             foreign_window_fixture();
             Ok(())
+        }
+        [command, kind, title, result] if command == "--fixture-console" => {
+            let result = Path::new(result);
+            let outcome = console_fixture(kind == "alternate", title.to_str().unwrap(), result);
+            if let Err(error) = &outcome {
+                let _ = fs::write(result.with_extension("failure"), error.to_string());
+            }
+            outcome
         }
         [command, profile, handle] if command == "--fixture-dock" => {
             dock_fixture(
@@ -44,7 +62,266 @@ pub fn run() -> std::io::Result<()> {
             println!(
                 "PASS crash guardian returns the original foreign window and removes the journal"
             );
+            classic_console_access();
+            println!(
+                "PASS inactive classic console scrollback, Unicode snapshot and raw alternate-buffer wheel input"
+            );
             Ok(())
+        }
+    }
+}
+
+fn console_fixture(alternate: bool, title: &str, result: &Path) -> io::Result<()> {
+    let title: Vec<_> = title.encode_utf16().chain([0]).collect();
+    // SAFETY: this is a dedicated console fixture. All console modes and buffer sizes apply
+    // only to its own newly created classic console.
+    unsafe {
+        let input = GetStdHandle(STD_INPUT_HANDLE);
+        let output = GetStdHandle(STD_OUTPUT_HANDLE);
+        let mut mode = 0;
+        let mut screen = CONSOLE_SCREEN_BUFFER_INFO::default();
+        if GetConsoleMode(output, &mut mode) == 0
+            || GetConsoleScreenBufferInfo(output, &mut screen) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        let content = if alternate {
+            if SetConsoleMode(output, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) == 0
+                || SetConsoleMode(
+                    input,
+                    ENABLE_MOUSE_INPUT | ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS,
+                ) == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            "\u{1b}[?1049hWindowDock mouse input fixture".to_owned()
+        } else {
+            if SetConsoleScreenBufferSize(
+                output,
+                COORD {
+                    X: screen.dwSize.X,
+                    Y: screen.dwSize.Y.max(512),
+                },
+            ) == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            (1..=240)
+                .map(|row| format!("WindowDock scrollback résumé 窗口 {row}\r\n"))
+                .collect::<String>()
+        };
+        let content: Vec<_> = content.encode_utf16().collect();
+        let mut written = 0;
+        if WriteConsoleW(
+            output,
+            content.as_ptr(),
+            content.len() as u32,
+            &mut written,
+            null(),
+        ) == 0
+            || SetConsoleTitleW(title.as_ptr()) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        let mut record = INPUT_RECORD::default();
+        let mut read = 0;
+        while ReadConsoleInputW(input, &mut record, 1, &mut read) != 0 && read == 1 {
+            if alternate && record.EventType == MOUSE_EVENT as u16 {
+                let event = record.Event.MouseEvent;
+                if event.dwEventFlags == MOUSE_WHEELED {
+                    fs::write(result, ((event.dwButtonState >> 16) as i16).to_string())?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+struct ConsoleFixture(OwnedHandle);
+
+impl Drop for ConsoleFixture {
+    fn drop(&mut self) {
+        // SAFETY: this is the exact isolated conhost process created for the test.
+        unsafe {
+            TerminateProcess(self.0.as_raw_handle(), 0);
+            WaitForSingleObject(self.0.as_raw_handle(), 1000);
+        }
+    }
+}
+
+fn start_console(alternate: bool, profile: &Profile) -> (ConsoleFixture, WindowCandidate, PathBuf) {
+    let title = format!(
+        "WindowDock {} {}",
+        if alternate {
+            "alternate wheel"
+        } else {
+            "scrollback"
+        },
+        profile.0.file_name().unwrap().to_string_lossy()
+    );
+    let conhost =
+        PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/conhost.exe");
+    let result = profile.0.join("wheel.txt");
+    let exe = std::env::current_exe().unwrap();
+    let application: Vec<_> = conhost.as_os_str().encode_wide().chain([0]).collect();
+    let mut command: Vec<_> = format!(
+        "\"{}\" \"{}\" --fixture-console {} \"{title}\" \"{}\"",
+        conhost.display(),
+        exe.display(),
+        if alternate { "alternate" } else { "history" },
+        result.display()
+    )
+    .encode_utf16()
+    .chain([0])
+    .collect();
+    let startup = STARTUPINFOW {
+        cb: size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
+    let mut process = PROCESS_INFORMATION::default();
+    // SAFETY: the command consists of exact fixture paths and a generated title. The mutable
+    // command buffer and output structure stay live, with no inherited redirected handles.
+    let started = unsafe {
+        CreateProcessW(
+            application.as_ptr(),
+            command.as_mut_ptr(),
+            null(),
+            null(),
+            0,
+            0,
+            null(),
+            null(),
+            &startup,
+            &mut process,
+        )
+    };
+    assert_ne!(
+        started,
+        0,
+        "start private classic console: {}",
+        io::Error::last_os_error()
+    );
+    // SAFETY: CreateProcess transferred ownership of both of these handles.
+    let (fixture, _thread) = unsafe {
+        (
+            ConsoleFixture(OwnedHandle::from_raw_handle(process.hProcess)),
+            OwnedHandle::from_raw_handle(process.hThread),
+        )
+    };
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let candidate = loop {
+        if let Some(candidate) = enumerate_windows(false)
+            .unwrap()
+            .into_iter()
+            .find(|window| window.class_name == "ConsoleWindowClass" && window.title == title)
+        {
+            break candidate;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the isolated classic console did not open: {title}, driver: {:?}",
+            fs::read_to_string(result.with_extension("failure")).ok()
+        );
+        std::thread::sleep(Duration::from_millis(40));
+    };
+    (fixture, candidate, result)
+}
+
+fn console_scroll(window: WindowHandle) -> SCROLLINFO {
+    let mut scroll = SCROLLINFO {
+        cbSize: size_of::<SCROLLINFO>() as u32,
+        fMask: SIF_POS | SIF_RANGE | SIF_PAGE,
+        ..Default::default()
+    };
+    // SAFETY: the isolated console HWND is valid and `scroll` provides the full Win32 buffer.
+    let success = unsafe { GetScrollInfo(window.0 as HWND, SB_VERT, &mut scroll) };
+    assert_ne!(success, 0);
+    scroll
+}
+
+fn classic_console_access() {
+    for alternate in [false, true] {
+        let profile = Profile::new();
+        let (_process, candidate, result) = start_console(alternate, &profile);
+        let host = window(
+            "WindowDock isolated console host",
+            70,
+            75,
+            710,
+            450,
+            null_mut(),
+        );
+        let target = candidate.handle;
+        let handle = WindowHandle(host.0 as isize);
+        // SAFETY: all window mutations are limited to the exact console fixture and this test host.
+        unsafe { ShowWindow(host.0, SW_SHOWNOACTIVATE) };
+        let mut backend = DockHost::new(handle).unwrap();
+        backend.set_hover_enabled(true).unwrap();
+        backend.attach(&candidate).unwrap();
+        backend
+            .synchronize(
+                true,
+                &[Placement {
+                    window: target,
+                    bounds: Rect {
+                        x: 100,
+                        y: 120,
+                        width: 650,
+                        height: 370,
+                    },
+                }],
+            )
+            .unwrap();
+        // SAFETY: the test arranges only its own host and target, with no synthetic global input.
+        unsafe {
+            SetForegroundWindow(host.0);
+            SetWindowPos(
+                target.0 as HWND,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+            );
+        }
+        let before = console_scroll(target);
+        assert_eq!(
+            before.nMax - before.nMin + 1 == before.nPage as i32,
+            alternate
+        );
+        let bounds = rect(target.0 as HWND);
+        let point = ((bounds.x + 30) as u16 as u32) | (((bounds.y + 30) as u16 as u32) << 16);
+        let foreground = foreground_window();
+        assert_ne!(foreground, Some(target), "fixture console must be inactive");
+        assert!(backend.forward_wheel(WM_MOUSEWHEEL, 120 << 16, point as isize));
+        let deadline = Instant::now() + Duration::from_secs(4);
+        loop {
+            let delivered = if alternate {
+                fs::read_to_string(&result).is_ok_and(|text| text == "120")
+            } else {
+                console_scroll(target).nPos < before.nPos
+            };
+            if delivered {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "console did not receive the hover wheel (alternate={alternate})"
+            );
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert_eq!(foreground_window(), foreground);
+        if !alternate {
+            let terminal =
+                TerminalWindow::verify(target, candidate.process_id, candidate.process_start_ticks)
+                    .unwrap();
+            let history = read_terminal_history(&terminal).unwrap();
+            assert!(history.contains("WindowDock scrollback résumé 窗口 240"));
+        }
+        backend.release(target).unwrap();
+        if result.exists() {
+            fs::remove_file(result).unwrap();
         }
     }
 }

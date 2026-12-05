@@ -1,0 +1,574 @@
+use std::{
+    io,
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
+};
+
+use windowdock_agent::{InboxEntry, Status, current_ticks};
+use windowdock_windows::{TerminalWindow, WindowHandle, focus_terminal_pane, terminal_single_pane};
+use windows_sys::Win32::{
+    Foundation::{HWND, LPARAM},
+    UI::WindowsAndMessaging::{
+        GetForegroundWindow, IsIconic, KillTimer, PostMessageW, SW_RESTORE, SW_SHOW, SetTimer,
+        ShowWindow,
+    },
+};
+
+use super::{AGENTS, Desktop};
+use crate::desktop::{
+    agent_card::{Action, AgentCard, Mode, Row, Target},
+    agent_tray::{Tray, TrayAction},
+    agents::{AGENT_EVENTS, status_key},
+    ui::{Palette, popup, redraw},
+};
+
+pub(in crate::desktop) const HIGHLIGHT_TIMER: usize = 2;
+const HIGHLIGHT_TIME: Duration = Duration::from_secs(4);
+
+pub(super) struct TerminalActivation {
+    result: mpsc::Receiver<io::Result<bool>>,
+    panel: String,
+    handle: WindowHandle,
+    inbox_id: Option<String>,
+}
+
+impl Desktop {
+    pub(in crate::desktop) fn update_agent_events(&mut self) {
+        self.poll_terminal_ui();
+        self.finish_terminal_activation();
+        let Some(agents) = &mut self.agents else {
+            return;
+        };
+        let notices = agents.drain(&mut self.session);
+        for notice in notices {
+            if notice.status == Status::Done && !self.session.profile.settings.notify_on_completion
+            {
+                continue;
+            }
+            let label = self.entry_label(&notice);
+            if let Some(tray) = &mut self.tray {
+                tray.notify(notice.id, &label);
+            }
+        }
+        self.refresh_agent_controls();
+    }
+
+    pub(super) fn refresh_agent_controls(&mut self) {
+        let Some(agents) = &self.agents else {
+            return;
+        };
+        let now = current_ticks();
+        let unread = agents.inbox.unread(now).count();
+        let label = if unread == 0 {
+            self.locale.get("Workflow.AgentActivity").to_owned()
+        } else {
+            self.locale
+                .get("AgentInbox.UnreadCount")
+                .replace("{0}", &unread.to_string())
+        };
+        self.toolbar[usize::from(AGENTS - 1)].label(label);
+        for pane in &mut self.panes {
+            let status = agents
+                .activity
+                .panel(&pane.id)
+                .map_or(Status::Clear, |value| value.status);
+            let caption = if matches!(status, Status::Clear | Status::Probe) {
+                pane.caption.clone()
+            } else {
+                format!("{} · {}", pane.caption, self.locale.get(status_key(status)))
+            };
+            pane.header.label(caption);
+        }
+        let Some(mode) = self.card.as_ref().map(|card| card.mode) else {
+            return;
+        };
+        let rows = match mode {
+            Mode::Inbox | Mode::History => {
+                let mut entries: Vec<_> = agents
+                    .inbox
+                    .recent(now)
+                    .filter(|entry| mode == Mode::History || entry.is_unread(now))
+                    .collect();
+                entries.sort_by(|first, second| {
+                    first
+                        .project_label
+                        .cmp(&second.project_label)
+                        .then_with(|| second.received_utc.cmp(&first.received_utc))
+                });
+                entries
+                    .into_iter()
+                    .map(|entry| Row {
+                        label: self.entry_label(entry),
+                        target: Target::Inbox(entry.id.clone()),
+                    })
+                    .collect()
+            }
+            Mode::Live => agents
+                .activity
+                .activities()
+                .into_iter()
+                .map(|activity| {
+                    let panel = activity
+                        .panel_id
+                        .as_deref()
+                        .and_then(|id| self.panel_caption(id));
+                    let title =
+                        panel.unwrap_or_else(|| self.locale.get("SessionDialogs.NoPanelAssigned"));
+                    Row {
+                        label: format!(
+                            "{title} · {}",
+                            self.locale.get(status_key(activity.signal.status))
+                        ),
+                        target: Target::Live(activity.key.clone()),
+                    }
+                })
+                .collect(),
+        };
+        let empty = self.locale.get(if mode == Mode::Inbox {
+            "AgentInbox.NoUnread"
+        } else {
+            "Workflow.NoAgentActivity"
+        });
+        if let Some(card) = &mut self.card {
+            card.set_rows(rows, empty);
+        }
+    }
+
+    fn panel_caption(&self, id: &str) -> Option<&str> {
+        let panel = self
+            .session
+            .profile
+            .groups
+            .panels
+            .iter()
+            .find(|panel| panel.id == id)?;
+        Some(if panel.alias.is_empty() {
+            &panel.title
+        } else {
+            &panel.alias
+        })
+    }
+
+    fn entry_label(&self, entry: &InboxEntry) -> String {
+        let panel = entry
+            .panel_id
+            .as_deref()
+            .and_then(|id| self.panel_caption(id));
+        let title = panel
+            .or(entry.panel_label.as_deref())
+            .unwrap_or_else(|| self.locale.get("SessionDialogs.NoPanelAssigned"));
+        let status = self.locale.get(if entry.status == Status::Waiting {
+            "AgentInbox.RequestedInput"
+        } else {
+            status_key(entry.status)
+        });
+        if let Some(project) = &entry.project_label {
+            format!("{project}  /  {title} · {status}")
+        } else {
+            format!("{title} · {status}")
+        }
+    }
+
+    pub(super) fn toggle_agent_card(&mut self, anchor: HWND) -> io::Result<bool> {
+        if self.card.take().is_none() {
+            if self.agents.is_none() {
+                self.set_status(self.locale.get("Workflow.NoAgentActivity").to_owned());
+                return Ok(false);
+            }
+            self.card = Some(AgentCard::open(self.window, anchor, self.dpi, self.locale)?);
+            self.refresh_agent_controls();
+        }
+        Ok(false)
+    }
+
+    pub(in crate::desktop) fn card_action(&mut self, action: Action) {
+        match action {
+            Action::Close => {
+                self.card.take();
+            }
+            Action::Show(mode) => {
+                if let Some(card) = &mut self.card {
+                    card.mode = mode;
+                }
+                self.refresh_agent_controls();
+            }
+            _ => {
+                let Some(target) = self.card.as_ref().and_then(AgentCard::selected).cloned() else {
+                    return;
+                };
+                match (action, target) {
+                    (Action::Open, Target::Inbox(id)) => self.open_inbox_entry(&id),
+                    (Action::Open, Target::Live(key)) => self.open_live(&key),
+                    (Action::Rebind, target) => self.rebind(target),
+                    (Action::ToggleRead | Action::Snooze, Target::Inbox(id)) => {
+                        if let Some(agents) = &mut self.agents {
+                            let now = current_ticks();
+                            if action == Action::Snooze {
+                                agents.inbox.toggle_snooze(&id, now);
+                            } else {
+                                let read = agents
+                                    .inbox
+                                    .recent(now)
+                                    .find(|entry| entry.id == id)
+                                    .map(|entry| entry.read);
+                                if let Some(read) = read {
+                                    agents.inbox.mark_read(&id, !read, now);
+                                }
+                            }
+                            agents.flush();
+                        }
+                        self.refresh_agent_controls();
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    pub(in crate::desktop) fn tray_message(&mut self, message: u32, parameter: LPARAM) -> bool {
+        let action = self
+            .tray
+            .as_mut()
+            .and_then(|tray| tray.message(message, parameter));
+        match action {
+            Some(TrayAction::Activate(id)) => {
+                self.open_inbox_entry(&id);
+                true
+            }
+            Some(TrayAction::Open) => {
+                let anchor = self.toolbar[usize::from(AGENTS - 1)].hwnd;
+                self.show_workspace();
+                if let Err(error) = self.toggle_agent_card(anchor) {
+                    self.set_status(error.to_string());
+                }
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub(super) fn configure_tray(&mut self) {
+        if self.session.profile.settings.agent_notifications {
+            self.tray.get_or_insert_with(|| Tray::new(self.window));
+        } else {
+            self.tray.take();
+        }
+    }
+
+    fn open_inbox_entry(&mut self, id: &str) {
+        let now = current_ticks();
+        let Some(agents) = &self.agents else {
+            return;
+        };
+        let Some(entry) = agents
+            .inbox
+            .recent(now)
+            .find(|entry| entry.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        let Some(panel) = agents.route(&self.session, &entry) else {
+            self.show_agent_issue("AgentInbox.TargetMissing");
+            return;
+        };
+        self.focus_agent_panel(&panel, &entry.key, Some(id));
+    }
+
+    fn open_live(&mut self, key: &str) {
+        let panel = self
+            .agents
+            .as_ref()
+            .and_then(|agents| agents.activity.activity(key))
+            .and_then(|activity| activity.panel_id.clone());
+        if let Some(panel) = panel {
+            self.focus_agent_panel(&panel, key, None);
+        } else {
+            self.show_agent_issue("AgentInbox.TargetMissing");
+        }
+    }
+
+    fn rebind(&mut self, target: Target) {
+        let Some(agents) = &self.agents else {
+            return;
+        };
+        let key = match &target {
+            Target::Inbox(id) => agents
+                .inbox
+                .recent(current_ticks())
+                .find(|entry| &entry.id == id)
+                .map(|entry| entry.key.clone()),
+            Target::Live(key) => Some(key.clone()),
+        };
+        let Some(key) = key.filter(|key| !key.starts_with("panel:")) else {
+            return;
+        };
+        let current_panel = match &target {
+            Target::Inbox(id) => agents
+                .inbox
+                .recent(current_ticks())
+                .find(|entry| &entry.id == id)
+                .and_then(|entry| agents.route(&self.session, entry)),
+            Target::Live(_) => agents
+                .activity
+                .activity(&key)
+                .and_then(|activity| activity.panel_id.clone()),
+        };
+        if let Some(panel) = current_panel
+            && self
+                .session
+                .profile
+                .groups
+                .panels
+                .iter()
+                .any(|role| role.id == panel && role.class_name == "CASCADIA_HOSTING_WINDOW_CLASS")
+        {
+            if let Err(error) = self.edit_terminal_pane(&panel, &key) {
+                self.set_status(error.to_string());
+            }
+            return;
+        }
+        let windows: Vec<_> = self
+            .session
+            .profile
+            .groups
+            .panels
+            .iter()
+            .filter(|panel| {
+                self.session
+                    .live
+                    .get(&panel.id)
+                    .is_some_and(|handle| self.session.host.is_alive(*handle))
+            })
+            .map(|panel| {
+                (
+                    panel.id.clone(),
+                    if panel.alias.is_empty() {
+                        panel.title.clone()
+                    } else {
+                        panel.alias.clone()
+                    },
+                )
+            })
+            .collect();
+        let anchor = self.toolbar[usize::from(AGENTS - 1)].hwnd;
+        if let Some(index) = popup(
+            self.window,
+            anchor,
+            windows.iter().map(|(_, label)| (label.clone(), true)),
+        ) && let Some(agents) = &mut self.agents
+            && agents.bind(&mut self.session, &key, &windows[index].0)
+        {
+            match target {
+                Target::Inbox(id) => self.open_inbox_entry(&id),
+                Target::Live(key) => self.open_live(&key),
+            }
+        }
+    }
+
+    fn show_workspace(&self) {
+        // SAFETY: The host belongs to this UI thread, and the callback represents an explicit user action.
+        unsafe {
+            ShowWindow(
+                self.window,
+                if IsIconic(self.window) != 0 {
+                    SW_RESTORE
+                } else {
+                    SW_SHOW
+                },
+            );
+        }
+    }
+
+    fn show_agent_issue(&mut self, key: &str) {
+        self.set_status(self.locale.get(key).to_owned());
+        self.show_workspace();
+        self.sync();
+        if self.card.is_none() {
+            let anchor = self.toolbar[usize::from(AGENTS - 1)].hwnd;
+            if let Err(error) = self.toggle_agent_card(anchor) {
+                self.set_status(error.to_string());
+            }
+        }
+    }
+
+    pub(super) fn focus_agent_panel(&mut self, id: &str, key: &str, inbox_id: Option<&str>) {
+        let Some(panel) = self
+            .session
+            .profile
+            .groups
+            .panels
+            .iter()
+            .find(|panel| panel.id == id)
+        else {
+            self.show_agent_issue("AgentInbox.TargetMissing");
+            return;
+        };
+        let Some(handle) = self.session.live.get(id).copied() else {
+            self.show_agent_issue("AgentInbox.TargetMissing");
+            return;
+        };
+        let workspace = panel.workspace_id.clone();
+        let needs_exact_terminal_pane =
+            panel.class_name == "CASCADIA_HOSTING_WINDOW_CLASS" && !key.starts_with("panel:");
+        let terminal = needs_exact_terminal_pane.then(|| {
+            (
+                panel.process_id,
+                panel.process_start_ticks as u64,
+                panel
+                    .terminal_targets
+                    .iter()
+                    .find(|target| target["Key"].as_str() == Some(key))
+                    .and_then(|target| {
+                        let name = target["Tab"].as_str()?.to_owned();
+                        let pane =
+                            u32::try_from(target["Pane"].as_u64().unwrap_or_default()).ok()?;
+                        Some((name, pane))
+                    }),
+            )
+        });
+        self.card.take();
+        self.set_status(String::new());
+        self.show_workspace();
+        self.session.select(&workspace);
+        if let Some(tab) = self.session.profile.settings.workspace_mut(&workspace) {
+            tab.active_panel_id = Some(id.to_owned());
+            tab.stack_panel_id = Some(id.to_owned());
+            self.session.changed();
+        }
+        if self.session.zoomed.as_ref().is_some_and(|zoom| zoom != id) {
+            self.session.zoomed = None;
+        }
+        self.update_controls();
+        if !self.placements.iter().any(|(window, _)| *window == handle) {
+            self.session.zoomed = Some(id.to_owned());
+            self.layout_dirty = true;
+            self.sync();
+        }
+        if !self.session.host.activate(handle).unwrap_or(false) {
+            self.show_agent_issue("AgentInbox.TargetUnavailable");
+            return;
+        }
+        if let Some((pid, ticks, target)) = terminal {
+            let (send, receive) = mpsc::sync_channel(1);
+            let window = self.window as isize;
+            let started = thread::Builder::new()
+                .name("windowdock-terminal-focus".into())
+                .spawn(move || {
+                    let result = TerminalWindow::verify(handle, pid, ticks).and_then(|terminal| {
+                        if let Some((tab, pane)) = target {
+                            focus_terminal_pane(&terminal, &tab, pane).map(|()| true)
+                        } else {
+                            terminal_single_pane(&terminal)
+                        }
+                    });
+                    if send.send(result).is_ok() {
+                        // SAFETY: Posts a scalar wake-up message after the bounded worker returns.
+                        unsafe {
+                            PostMessageW(window as HWND, AGENT_EVENTS, 0, 0);
+                        }
+                    }
+                });
+            if started.is_err() {
+                self.show_agent_issue("AgentInbox.TargetUnavailable");
+            } else {
+                self.terminal_activation = Some(TerminalActivation {
+                    result: receive,
+                    panel: id.to_owned(),
+                    handle,
+                    inbox_id: inbox_id.map(str::to_owned),
+                });
+            }
+        } else {
+            self.confirm_agent_open(id, inbox_id);
+        }
+    }
+
+    fn finish_terminal_activation(&mut self) {
+        let Some(pending) = self.terminal_activation.take() else {
+            return;
+        };
+        let result = match pending.result.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Empty) => {
+                self.terminal_activation = Some(pending);
+                return;
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Err(io::Error::other("Terminal reader stopped"))
+            }
+        };
+        if !self.session.host.is_alive(pending.handle) {
+            return;
+        }
+        // SAFETY: GetForegroundWindow returns a scalar handle. It is not dereferenced.
+        if unsafe { GetForegroundWindow() } != pending.handle.0 as HWND {
+            return;
+        }
+        match result {
+            Ok(true) => self.confirm_agent_open(&pending.panel, pending.inbox_id.as_deref()),
+            Ok(false) => self.show_agent_issue("AgentInbox.TargetNeedsSetup"),
+            Err(_) => self.show_agent_issue("AgentInbox.TargetUnavailable"),
+        }
+    }
+
+    fn confirm_agent_open(&mut self, panel: &str, inbox_id: Option<&str>) {
+        self.start_highlight(panel);
+        if let Some(id) = inbox_id
+            && let Some(agents) = &mut self.agents
+        {
+            agents.inbox.confirm_open(id, true, current_ticks());
+            agents.flush();
+        }
+        self.refresh_agent_controls();
+    }
+
+    fn start_highlight(&mut self, id: &str) {
+        self.highlight = Some((id.to_owned(), Instant::now()));
+        // SAFETY: The short-lived animation timer belongs to the current UI thread's host.
+        unsafe {
+            SetTimer(self.window, HIGHLIGHT_TIMER, 32, None);
+        }
+        redraw(self.window);
+    }
+
+    pub(in crate::desktop) fn tick_highlight(&mut self) {
+        let Some((id, start)) = self.highlight.as_ref() else {
+            return;
+        };
+        if let Some(pane) = self.panes.iter().find(|pane| &pane.id == id) {
+            redraw(pane.header.hwnd);
+        }
+        if start.elapsed() >= HIGHLIGHT_TIME {
+            self.highlight = None;
+            // SAFETY: This cancels only the animation timer created for the live host.
+            unsafe {
+                KillTimer(self.window, HIGHLIGHT_TIMER);
+            }
+        }
+        redraw(self.window);
+    }
+
+    pub(super) fn highlight_palette(&self, panel_id: &str) -> Palette {
+        let mut palette = self.palette;
+        let Some((id, start)) = &self.highlight else {
+            return palette;
+        };
+        if id != panel_id {
+            return palette;
+        }
+        let phase = (start.elapsed().as_secs_f32() * 1.75).rem_euclid(3.0);
+        let colors: [[u8; 3]; 3] = [[55, 205, 182], [123, 97, 255], [73, 161, 255]];
+        let index = phase as usize;
+        let fraction = phase.fract();
+        let blend = |channel: usize| {
+            let first = f32::from(colors[index][channel]);
+            let next = f32::from(colors[(index + 1) % colors.len()][channel]);
+            (first + (next - first) * fraction) as u8
+        };
+        palette.border = u32::from_le_bytes([blend(0), blend(1), blend(2), 0]);
+        palette.focus = palette.border;
+        palette
+    }
+}

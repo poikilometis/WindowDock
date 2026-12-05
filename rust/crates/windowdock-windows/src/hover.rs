@@ -14,6 +14,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, IsWindow
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::catalog::claim;
+use crate::console::ConsoleWheel;
 use crate::native::{Rect, WindowHandle, owner};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -29,6 +30,7 @@ pub(crate) struct HoverTarget {
 struct Routes {
     targets: RwLock<Vec<HoverTarget>>,
     console_ticks: Mutex<HashMap<WindowHandle, i32>>,
+    raw_console: Option<ConsoleWheel>,
     wheel_lines: u32,
 }
 
@@ -44,7 +46,7 @@ pub(crate) struct HoverWheel {
 }
 
 impl HoverWheel {
-    pub(crate) fn start() -> io::Result<Self> {
+    pub(crate) fn start(host: WindowHandle) -> io::Result<Self> {
         let mut lines = 3;
         // SAFETY: SPI_GETWHEELSCROLLLINES writes one u32 to the provided address.
         unsafe {
@@ -58,6 +60,7 @@ impl HoverWheel {
         let routes = Arc::new(Routes {
             targets: RwLock::new(Vec::new()),
             console_ticks: Mutex::new(HashMap::new()),
+            raw_console: ConsoleWheel::start(host).ok(),
             wheel_lines: lines,
         });
         let (ready, waiting) = mpsc::sync_channel(1);
@@ -230,6 +233,22 @@ impl Routes {
                     return false;
                 }
             }
+            return true;
+        }
+
+        if target.console
+            && modifiers == 0
+            && self.raw_console.as_ref().is_some_and(|worker| {
+                worker.send(
+                    target.window,
+                    target.host,
+                    target.claim,
+                    message,
+                    point,
+                    delta,
+                )
+            })
+        {
             return true;
         }
 

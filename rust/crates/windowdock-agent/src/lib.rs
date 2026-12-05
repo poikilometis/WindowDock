@@ -6,6 +6,8 @@ mod disk;
 mod inbox;
 mod outbox;
 mod payload;
+#[cfg(windows)]
+mod pipe;
 mod resume;
 mod signal;
 
@@ -19,6 +21,8 @@ pub use command::{
 pub use inbox::{DirectoryHint, Inbox, InboxContext, InboxEntry, InboxMode, MAX_INBOX_ENTRIES};
 pub use outbox::{MAX_OUTBOX_ENTRIES, OUTBOX_DIRECTORY, Outbox, OutboxItem};
 pub use payload::{HookContext, MAX_HOOK_BYTES, parse_hook_payload};
+#[cfg(windows)]
+pub use pipe::{HookDelivery, PipeRequest, PipeServer, deliver_hook, send_signal, send_status};
 pub use resume::{ResumeExpectation, ResumeVerdict, SavedAgentSession, WindowIdentity};
 pub use signal::{
     AgentSignal, HOOK_PROTOCOL, HookProcess, MAX_SIGNAL_BYTES, Provider, Status, TestStep,

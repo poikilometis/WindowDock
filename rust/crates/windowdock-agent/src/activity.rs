@@ -132,6 +132,11 @@ fn unique<T>(mut values: impl Iterator<Item = T>) -> Possible<T> {
 }
 
 impl ActivityTracker {
+    /// Includes initial and clear signals, which can still prove a recovered conversation.
+    pub fn signals(&self) -> impl Iterator<Item = &AgentSignal> {
+        self.sessions.values().map(|activity| &activity.signal)
+    }
+
     pub fn activities(&self) -> Vec<&Activity> {
         let mut activities: Vec<_> = self
             .sessions

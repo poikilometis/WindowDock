@@ -1,11 +1,16 @@
-use std::{io, ptr::null};
+use std::{ffi::OsString, io, os::windows::ffi::OsStringExt as _, path::PathBuf, ptr::null};
 
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, WPARAM},
+    System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize},
     System::LibraryLoader::GetModuleHandleW,
     UI::{
         Controls::{EM_SETLIMITTEXT, EM_SETSEL},
         Input::KeyboardAndMouse::SetFocus,
+        Shell::{
+            BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW, SHBrowseForFolderW,
+            SHGetPathFromIDListEx,
+        },
         WindowsAndMessaging::*,
     },
 };
@@ -14,6 +19,50 @@ use super::ui::wide;
 
 const EDIT: i32 = 200;
 const MAX_LEN: usize = 48;
+
+pub(super) fn pick_directory(owner: HWND, caption: &str) -> io::Result<Option<PathBuf>> {
+    let caption = wide(caption);
+    let mut name = [0; 260];
+    let mut path = vec![0; 32_768];
+    // SAFETY: COM is initialized and balanced on this UI thread. The dialog copies no Rust
+    // pointers beyond its return, and the shell-allocated item is freed once converted.
+    unsafe {
+        let com = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
+        if com < 0 {
+            return Err(io::Error::other(format!(
+                "Could not open the folder picker ({com:#x})."
+            )));
+        }
+        let dialog = BROWSEINFOW {
+            hwndOwner: owner,
+            pszDisplayName: name.as_mut_ptr(),
+            lpszTitle: caption.as_ptr(),
+            ulFlags: BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE,
+            ..BROWSEINFOW::default()
+        };
+        let item = SHBrowseForFolderW(&dialog);
+        let result = if item.is_null() {
+            Ok(None)
+        } else {
+            let converted =
+                SHGetPathFromIDListEx(item, path.as_mut_ptr(), path.len() as u32, 0) != 0;
+            CoTaskMemFree(item.cast());
+            if converted {
+                let end = path
+                    .iter()
+                    .position(|&unit| unit == 0)
+                    .unwrap_or(path.len());
+                Ok(Some(PathBuf::from(OsString::from_wide(&path[..end]))))
+            } else {
+                Err(io::Error::other(
+                    "The selected folder has no filesystem path.",
+                ))
+            }
+        };
+        CoUninitialize();
+        result
+    }
+}
 
 struct RenameDialog {
     initial: Vec<u16>,

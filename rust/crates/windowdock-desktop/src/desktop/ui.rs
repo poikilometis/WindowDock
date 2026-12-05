@@ -153,6 +153,21 @@ impl Button {
     }
 }
 
+impl Button {
+    pub fn label(&mut self, label: String) {
+        if self.label == label {
+            return;
+        }
+        let text = wide(&label);
+        // SAFETY: The control belongs to this UI thread. Win32 copies the terminated label.
+        unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::SetWindowTextW(self.hwnd, text.as_ptr());
+        }
+        self.label = label;
+        redraw(self.hwnd);
+    }
+}
+
 impl Drop for Button {
     fn drop(&mut self) {
         // SAFETY: The child controls are destroyed on their creation thread, before the parent.

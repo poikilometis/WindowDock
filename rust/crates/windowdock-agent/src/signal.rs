@@ -381,7 +381,10 @@ pub(crate) fn hash_hex(bytes: &[u8]) -> String {
 pub fn profile_pipe_name(install_dir: &Path, profile: &Path) -> io::Result<String> {
     let installation = absolute_path(install_dir)?;
     let directory = absolute_path(profile)?;
-    let install_hash = hash_hex(invariant_upper(&installation.to_string_lossy()).as_bytes());
+    let installation = installation.to_string_lossy();
+    let install_hash = hash_hex(
+        invariant_upper(installation.trim_end_matches(std::path::MAIN_SEPARATOR)).as_bytes(),
+    );
     let profile = directory.to_string_lossy();
     let identity = if cfg!(windows) {
         invariant_upper(&profile)
